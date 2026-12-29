@@ -21,3 +21,5 @@
 #-renamesourcefileattribute SourceFile
 # Gemma: its native code looks these classes up by name.
 -keep class com.google.ai.edge.litertlm.** { *; }
+# The wake word: ONNX Runtime does the same.
+-keep class ai.onnxruntime.** { *; }

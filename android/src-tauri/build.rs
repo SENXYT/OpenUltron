@@ -3,7 +3,7 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         println!("cargo:rustc-link-arg=-Wl,-z,max-page-size=16384");
     }
-    // The plugins live in this app (Kotlin: VoicePlugin.kt, BrainPlugin.kt, PilotPlugin.kt, CommandPlugin.kt, NoticePlugin.kt): declare
+    // The plugins live in this app (Kotlin: VoicePlugin.kt, BrainPlugin.kt, PilotPlugin.kt, CommandPlugin.kt, NoticePlugin.kt, LivePlugin.kt): declare
     // their commands so the HUD may call them (capabilities/default.json).
     let plugin = |commands: &'static [&'static str]| {
         tauri_build::InlinedPlugin::new()
@@ -32,7 +32,11 @@ fn main() {
             )
             .plugin("ultronpilot", plugin(&["state", "allow", "prompt", "fly", "halt", "learn", "replay", "lessons", "unlearn"]))
             .plugin("ultroncommand", plugin(&["run", "lookup"]))
-            .plugin("ultronnotice", plugin(&["list", "allow", "reply"])),
+            .plugin("ultronnotice", plugin(&["list", "allow", "reply"]))
+            .plugin(
+                "ultronlive",
+                plugin(&["state", "start", "stop", "set", "awake", "woken", "ready", "busy", "allowOrb", "front"]),
+            ),
     )
     .expect("tauri build");
 }

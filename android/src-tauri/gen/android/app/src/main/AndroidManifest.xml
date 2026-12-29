@@ -5,6 +5,15 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
+    <!-- "Ultron läuft im Hintergrund" (LiveService.kt): only after you switch it on. The notification and the orb
+         over other apps are asked for then, too. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Only from the wake word until the answer is spoken. Granted without asking. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- Vision: asked for the first time you open the camera. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- "Wake me at 7": hands it to your clock app. Android grants this without asking. -->
@@ -44,6 +53,13 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Listens for "Ultron" and shows the orb, until you switch it off: also after you swipe the app away. -->
+        <service
+            android:name=".LiveService"
+            android:exported="false"
+            android:foregroundServiceType="microphone"
+            android:stopWithTask="false" />
 
         <!-- Pilot: off until you switch it on in Android's Accessibility settings. Only Android can start it. -->
         <service

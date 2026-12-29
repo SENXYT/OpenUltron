@@ -81,6 +81,9 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3") // reads the PC's link code
     // Gemma on the phone. 0.17+ needs a newer Kotlin than this project has.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+    // The wake word. 1.29 and newer start Microsoft's telemetry by themselves in every Android app: stay on 1.28.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.28.0") // the same for the computer that runs the tests
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")

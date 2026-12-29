@@ -59,6 +59,57 @@ fn notice<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// Ultron in the background: its name, the floating orb, the notification.
+fn live<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultronlive")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "LivePlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
+/// What happens to the app when its window goes (you swipe it away) while LiveService keeps running.
+#[cfg(target_os = "android")]
+mod outlive {
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri::{AppHandle, RunEvent, Runtime, WebviewWindowBuilder};
+
+    static KEEP: AtomicBool = AtomicBool::new(false);
+
+    /// LivePlugin.kt, LiveNative.keep: is the service running?
+    #[no_mangle]
+    pub extern "system" fn Java_com_ultron_phone_LiveNative_keep(_env: *mut c_void, _this: *mut c_void, on: u8) {
+        KEEP.store(on != 0, Ordering::SeqCst);
+    }
+
+    pub fn handle<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
+        match event {
+            // Without its last window the app would end, and the service with it.
+            RunEvent::ExitRequested { code: None, api, .. } if KEEP.load(Ordering::SeqCst) => api.prevent_exit(),
+            // You opened it again: a new window in the old process. The plugins still hold the old one, so they start over first.
+            RunEvent::ActivityRequested { activity_id, .. } => {
+                let again = app
+                    .plugin(super::voice())
+                    .and_then(|_| app.plugin(super::brain()))
+                    .and_then(|_| app.plugin(super::pilot()))
+                    .and_then(|_| app.plugin(super::command()))
+                    .and_then(|_| app.plugin(super::notice()))
+                    .and_then(|_| app.plugin(super::live()))
+                    .and_then(|_| WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]))
+                    .and_then(|window| window.activity_id(activity_id).build());
+                if let Err(e) = again {
+                    eprintln!("Ultron could not open its window again: {e}");
+                    std::process::exit(1); // the next tap on the icon starts afresh, instead of a black screen for good
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -67,6 +118,11 @@ pub fn run() {
         .plugin(pilot())
         .plugin(command())
         .plugin(notice())
-        .run(tauri::generate_context!())
-        .expect("error while running Ultron");
+        .plugin(live())
+        .build(tauri::generate_context!())
+        .expect("error while running Ultron")
+        .run(|_app, _event| {
+            #[cfg(target_os = "android")]
+            outlive::handle(_app, _event);
+        });
 }
