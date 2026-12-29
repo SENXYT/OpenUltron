@@ -56,6 +56,25 @@ Sie gehen ohne KI, die meisten auch ohne Internet:
 
 Erinnerungen gehen bis 24 Stunden im Voraus, denn sie stehen in deiner Uhr-App.
 
+## Hintergrund: „Ultron“ in jeder App
+
+1. Öffne **Einstellungen > Hintergrund** und schalte **Ultron läuft** ein. Android fragt nach Mikrofon und Benachrichtigungen.
+2. Erlaube **Über anderen Apps einblenden**. Das braucht die Kugel, und Ultron braucht es, um aus einer anderen App heraus etwas zu öffnen.
+3. Sag „Ultron“, warte auf die leuchtende Kugel und stell deine Frage. Oder tippe auf die Kugel.
+
+- Nach der Antwort hört Ultron noch kurz zu. Sagst du nichts, wartet er wieder auf seinen Namen.
+- **Ausschalten:** Schalter in der App, **Stopp** in der Benachrichtigung oder lange auf die Kugel drücken.
+- **Ton:** Bis zum Wort „Ultron“ hört nur das Tablet selbst zu. Nichts davon wird gespeichert oder gesendet. Danach schreibt die
+  Spracherkennung von Android deine Frage auf, und die kann Google-Server nutzen.
+- **Gesperrtes Tablet:** Nur Timer, Wecker, Musik, Licht und einfache Fragen. Alles Persönliche erst nach dem Entsperren.
+- **Fehler gehören dazu:** Manchmal überhört er dich, manchmal wacht er bei einem ähnlichen Wort auf.
+- **Nach einem Neustart** des Tablets öffne die App einmal, dann läuft er wieder. Android erlaubt es nicht anders.
+
+**Akku.** Damit Samsung Ultron nicht beendet: **Einstellungen > Apps > Mein Ultron > Akku > Nicht eingeschränkt**. So misst du den Verbrauch:
+Lade auf 100 %, schalte Ultron ein und lass das Tablet zwei Stunden mit ausgeschaltetem Bildschirm liegen. Notiere den Akkustand.
+Mach am nächsten Tag dasselbe mit ausgeschaltetem Ultron. Der Unterschied ist sein Verbrauch.
+**Bildschirm anlassen** braucht mit Abstand am meisten.
+
 ## Pilot
 
 1. Tippe auf das Fadenkreuz und dann auf **Android-Einstellungen öffnen**.
@@ -66,4 +85,5 @@ Erinnerungen gehen bis 24 Stunden im Voraus, denn sie stehen in deiner Uhr-App.
 - Pilot fragt vor dem Senden, Kaufen, Löschen und Installieren. **STOPP** oder zweimal „Leiser“ hält ihn an.
 - Er tippt nie in Passwortfelder und bleibt aus Banking-, Bezahl- und Passwort-Apps draußen. Sperrst du das Tablet, hört er auf.
 - Steuern dürfen ihn nur Google, NVIDIA und OpenRouter mit geprüften Modellen. Andere müssen erst einen Test bestehen: **Einstellungen > Pilot**.
+- Nach 5 Minuten ohne Aufgabe schaltet er sich ab. Unter **Einstellungen > Hintergrund** gehen auch 15, 30 Minuten oder nie.
 - Pilot kann sich vertippen. Schau ihm zu.

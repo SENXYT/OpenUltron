@@ -10,14 +10,14 @@ import { APP_VERSION, NOTES } from '../lib/releaseNotes';
 type Props = Parameters<typeof PhoneSettings>[0];
 const settings: Props['settings'] = {
   accent: 'ultron', ears: 'browser', lang: 'en-IN', engine: 'ultron', browserVoice: '', kokoroVoice: 'bf_emma', rate: 1, model: 'ultron-free',
-  replyStyle: 'short', callMe: 'sir', creator: '', autoListen: false, wakeWord: true, sensitivity: 3, pauseMs: 1600, bargeIn: true, look: 'orb', orb: 'neural',
+  replyStyle: 'short', callMe: 'sir', creator: '', autoListen: false, wakeWord: true, screenOn: false, pilotMin: 5, sensitivity: 3, pauseMs: 1600, bargeIn: true, look: 'orb', orb: 'neural',
 };
 const color = (label: string) => ({ label, c: '#f00' });
 const html = (page: SettingsPage, more: Partial<Props> = {}) =>
   renderToStaticMarkup(
     <PhoneSettings page={page} onPage={vi.fn()} settings={settings} update={vi.fn()} onReset={vi.fn()} onLook={vi.fn()}
       accents={{ ultron: color('Ultron-Rot'), neon: color('Neon'), arc: color('Arc'), crimson: color('Crimson'), gold: color('Gold'), emerald: color('Emerald'), violet: color('Violett') }}
-      pcVoices={[['bm_george', 'George'], ['bf_emma', 'Emma']]} phoneVoices={[]} link={loadLink()} linked={false} onLink={vi.fn()} onSave={vi.fn()}
+      pcVoices={[['bm_george', 'George'], ['bf_emma', 'Emma']]} phoneVoices={[]} live={null} onLive={vi.fn()} refreshLive={vi.fn()} link={loadLink()} linked={false} onLink={vi.fn()} onSave={vi.fn()}
       onScan={vi.fn()} onForget={vi.fn()} adhd={null} onAdhd={vi.fn()}
       {...more} />,
   ).replace(/<style>.*?<\/style>/gs, '');
@@ -27,10 +27,18 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
 });
 
+it('shows what runs in the background and what is missing', () => {
+  const live = { on: true, wanted: true, mic: true, notes: true, overlay: false, word: true, wordOn: true, orb: true, locked: false };
+  const page = html('live', { live });
+  for (const t of ['Ultron läuft', 'Auf „Ultron“ hören', 'Schwebende Kugel', 'einblenden“ erlauben', 'Bildschirm anlassen', '30 Min.', 'Nicht eingeschränkt']) expect(page).toContain(t);
+  expect(html('live', { live: { ...live, overlay: true } })).not.toContain('einblenden“ erlauben');
+  expect(html('live', { live: { ...live, word: false } })).toContain('gerade nicht');
+});
+
 it('lists every topic with its value now, About and help last', () => {
   const menu = html('menu');
   const names = [...menu.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
-  expect(names).toEqual(['KI und Schlüssel', 'Pilot', 'Dein PC', 'Stimme und Sprache', 'Gespräch', 'Aussehen', 'Info und Hilfe']);
+  expect(names).toEqual(['KI und Schlüssel', 'Pilot', 'Hintergrund', 'Dein PC', 'Stimme und Sprache', 'Gespräch', 'Aussehen', 'Info und Hilfe']);
   for (const now of ['Kostenlosen Schlüssel hinzufügen', 'Weiblich, Englisch (Indien)', 'Kurze Antworten, nennt dich sir', 'Neuronale Kugel, Ultron-Rot', `Version ${APP_VERSION}`]) expect(menu).toContain(now);
 });
 

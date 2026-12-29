@@ -6,6 +6,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.3.0',
+    items: [
+      ['Ultron läuft im Hintergrund', 'Schalte ihn unter Einstellungen, Hintergrund ein. Er läuft, bis du ihn ausmachst.'],
+      ['Sag „Ultron“', 'Auch in anderen Apps. Das Wort erkennt nur dein Tablet, vorher verlässt kein Ton das Tablet.'],
+      ['Schwebende Kugel', 'Sie liegt über anderen Apps. Verschieben, antippen, oder ganz ausschalten.'],
+      ['Pilot-Zeit und Bildschirm', 'Du bestimmst, wann Pilot sich abschaltet und ob der Bildschirm anbleibt.'],
+    ],
+  },
+  {
     version: '2.2.0',
     items: [
       ['Alles auf Deutsch', 'Ultron spricht und zeigt jetzt Deutsch.'],

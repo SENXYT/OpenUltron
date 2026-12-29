@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, Ear, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage, why } from '../lib/brain';
 import { onWebPhone, type PhoneLink } from '../lib/phone';
 import { APP_VERSION, NOTES, type Notes } from '../lib/releaseNotes';
 import { candidates, isProven, testPilot } from '../lib/pilotTest';
 import { pilotRoutes } from '../lib/pilot';
 import type { Settings } from '../pages/UltronPage';
+import type { Live } from '../lib/live';
+import { BackgroundSettings } from './BackgroundSettings';
 import { OtherAi, PhoneLinkSettings, WebLinkSettings } from './PhoneLink';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
 
@@ -13,7 +15,7 @@ import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
  * Settings on the phone, laid out like Android's own: a short menu with the current value under
  * each name, every topic on its own page, and "About and help" last. The PC keeps its drawer.
  */
-export type SettingsPage = 'menu' | 'ai' | 'gemma' | 'other' | 'pilot' | 'pc' | 'voice' | 'talk' | 'look' | 'about' | 'help' | 'notes';
+export type SettingsPage = 'menu' | 'ai' | 'gemma' | 'other' | 'pilot' | 'live' | 'pc' | 'voice' | 'talk' | 'look' | 'about' | 'help' | 'notes';
 const PARENT: Partial<Record<SettingsPage, SettingsPage>> = { gemma: 'ai', other: 'ai', help: 'about', notes: 'about' };
 /** Where "back" goes; null closes Settings. */
 export const pageBefore = (page: SettingsPage): SettingsPage | null => (page === 'menu' ? null : PARENT[page] ?? 'menu');
@@ -24,6 +26,7 @@ const TITLES: Record<SettingsPage, string> = {
   gemma: 'Gemma auf dem Tablet',
   other: 'Andere KI',
   pilot: 'Pilot',
+  live: 'Hintergrund',
   pc: 'Dein PC',
   voice: 'Stimme und Sprache',
   talk: 'Gespräch',
@@ -52,6 +55,7 @@ const lookOf = (s: Settings): LookId => (s.look === 'humanoid' ? 'humanoid' : s.
 const HELP: [title: string, text: string, say?: string][] = [
   ['Sprechen', 'Tippe auf die Kugel und sprich, oder schreib unten.', 'Wie wird das Wetter in Köln?'],
   ['Sofortbefehle', 'Wecker, Timer, Musik, Lautstärke und Apps öffnen gehen sofort und ohne KI.', 'Stell einen Timer auf 10 Minuten'],
+  ['Im Hintergrund', 'Schalte unter Einstellungen, Hintergrund „Ultron läuft“ ein. Dann reicht sein Name, auch in anderen Apps.', 'Ultron, wie spät ist es?'],
   ['Etwas zeigen', 'Tippe auf die Kamera, halte sie auf eine Speisekarte, eine Pflanze oder eine Seite und frag.', 'Übersetze das'],
   ['Apps bedienen lassen', 'Tippe auf das Fadenkreuz und sag die Aufgabe. Pilot fragt vor dem Senden, Kaufen und Löschen. STOPP hält ihn an.', 'Öffne den Rechner und rechne 5 plus 4'],
   ['Merken', 'Ultron merkt sich, was du ihm sagst, auf dem Tablet.', 'Merk dir, dass ich auf Ebene 3 parke'],
@@ -71,6 +75,9 @@ type Props = {
   accents: Record<Settings['accent'], { label: string; c: string }>;
   pcVoices: readonly (readonly [id: string, name: string])[];
   phoneVoices: SpeechSynthesisVoice[];
+  live: Live | null; // the background service; null: not there
+  onLive: (l: Live | null) => void;
+  refreshLive: () => Promise<Live | null>;
   link: PhoneLink;
   linked: boolean; // the PC answers right now
   onLink: (l: PhoneLink) => void;
@@ -109,6 +116,7 @@ export function PhoneSettings(p: Props) {
             <Card>
               {!web && <Row icon={KeyRound} name="KI und Schlüssel" now={clouds.join(', ') || (gemma?.state === 'ready' ? 'Gemma auf dem Tablet' : 'Kostenlosen Schlüssel hinzufügen')} onClick={() => go('ai')} />}
               {!web && <Row icon={Crosshair} name="Pilot" now="Welche KI ihn steuern darf" onClick={() => go('pilot')} />}
+              {!web && <Row icon={Ear} name="Hintergrund" now={p.live?.on ? 'Ultron läuft und hört auf seinen Namen' : 'Aus. Ultron auch in anderen Apps benutzen'} onClick={() => go('live')} />}
               <Row icon={Monitor} name="Dein PC" now={!web && link.standalone ? 'Nicht benutzt' : p.linked ? 'Verbunden' : (web || link.address) && link.key ? 'Antwortet nicht' : 'Nicht verbunden'} onClick={() => go('pc')} />
             </Card>
             <Card>
@@ -136,6 +144,7 @@ export function PhoneSettings(p: Props) {
         )}
         {page === 'gemma' && <div className="pu ps-pu"><GemmaStep link={link} gemma={gemma} onSave={p.onSave} /></div>}
         {page === 'pilot' && <PilotTest link={link} />}
+        {page === 'live' && <BackgroundSettings live={p.live} onLive={p.onLive} refresh={p.refreshLive} settings={s} update={update} />}
         {page === 'other' && <OtherAi link={link} onChange={p.onLink} onSave={p.onSave} />}
 
         {page === 'pc' && (
@@ -296,9 +305,9 @@ export function WhatsNew({ notes, onClose }: { notes: Notes; onClose: () => void
 }
 
 const Changes = ({ notes }: { notes: Notes }) => notes.items.map(([name, text]) => <div key={name} className="ps-text"><b>{name}</b><p>{text}</p></div>);
-const Card = ({ children }: { children: ReactNode }) => <div className="ps-card">{children}</div>;
+export const Card = ({ children }: { children: ReactNode }) => <div className="ps-card">{children}</div>;
 
-function Row({ icon: Icon, name, now, out, onClick }: { icon?: LucideIcon; name: string; now: string; out?: boolean; onClick: () => void }) {
+export function Row({ icon: Icon, name, now, out, onClick }: { icon?: LucideIcon; name: string; now: string; out?: boolean; onClick: () => void }) {
   return (
     <button className="ps-row" onClick={onClick}>
       {Icon && <Icon size={24} strokeWidth={1.75} aria-hidden />}
@@ -308,7 +317,7 @@ function Row({ icon: Icon, name, now, out, onClick }: { icon?: LucideIcon; name:
   );
 }
 
-function Switch({ name, now, on, onFlip }: { name: string; now: string; on: boolean; onFlip: (on: boolean) => void }) {
+export function Switch({ name, now, on, onFlip }: { name: string; now: string; on: boolean; onFlip: (on: boolean) => void }) {
   return (
     <label className="ps-row">
       <span><b>{name}</b><small>{now}</small></span>
@@ -318,7 +327,7 @@ function Switch({ name, now, on, onFlip }: { name: string; now: string; on: bool
 }
 
 /** One of two: both are in sight, one tap. */
-function Pick<T extends string>({ name, now, from, onPick }: { name: string; now: T; from: [T, string][]; onPick: (v: T) => void }) {
+export function Pick<T extends string>({ name, now, from, onPick }: { name: string; now: T; from: [T, string][]; onPick: (v: T) => void }) {
   return (
     <div className="ps-pick">
       <span>{name}</span>

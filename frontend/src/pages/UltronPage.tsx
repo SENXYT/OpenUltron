@@ -1,3 +1,6 @@
+import { liveBusy, liveState } from '../lib/live';
+import { useLive } from '../lib/useLive';
+import { UNLOCK, worksLocked } from '../lib/locked';
 import { calledWith } from '../lib/wakeWord';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
@@ -31,7 +34,7 @@ import { forCloud, forGemma, isPrivate, type Turn } from '../lib/private';
 import { answer, awake as awakeRoutes, cloudNames, errorText, forgetPcKeys, gemmaState, openKeyPage, pcKeys, routes as phoneRoutes, warmGemma, why } from '../lib/brain';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
-import { dropReply, noticeCommand, replyWaits } from '../lib/notices';
+import { dropReply, noticeAsk, noticeCommand, replyWaits } from '../lib/notices';
 import { routineCommand } from '../lib/routines';
 import { fly, pilotAway, pilotState, whenPilotReady } from '../lib/pilot';
 import { lessons, parseTask, runTask } from '../lib/teach';
@@ -99,6 +102,8 @@ export type Settings = {
   creator: string; // used only on this PC, never sent to the cloud model
   autoListen: boolean; // start listening automatically without pressing Space
   wakeWord: boolean;
+  screenOn: boolean; // tablet: keep the screen on while Ultron runs in the background
+  pilotMin: 0 | 5 | 15 | 30; // Pilot switches itself off after this much quiet; 0 = never
   sensitivity: number; // 1 (noisy room) .. 5 (quiet room)
   pauseMs: number; // silence that ends your sentence
   bargeIn: boolean; // talking while Ultron speaks interrupts it
@@ -120,6 +125,8 @@ const DEFAULTS: Settings = {
   creator: '',
   autoListen: false,
   wakeWord: false,
+  screenOn: false,
+  pilotMin: 5,
   sensitivity: 3,
   pauseMs: 1600,
   bargeIn: true,
@@ -408,10 +415,10 @@ export function UltronPage() {
 
   const [phase, setPhase] = useState<Phase>('idle');
   useEffect(() => {
-    if (!flying || phase !== 'idle') return;
-    const quiet = setTimeout(() => setFlying(false), 5 * 60_000);
+    if (!flying || phase !== 'idle' || !settings.pilotMin) return;
+    const quiet = setTimeout(() => setFlying(false), settings.pilotMin * 60_000);
     return () => clearTimeout(quiet);
-  }, [flying, phase]);
+  }, [flying, phase, settings.pilotMin]);
   const [log, setLog] = useState<Line[]>([]);
   // Looks again whenever the chat grows: at the start Ultron's server may not answer yet. Never over an answer or Pilot.
   useEffect(() => {
@@ -997,14 +1004,21 @@ export function UltronPage() {
   startRecognitionRef.current = startRecognition;
 
   /** Back to listening if the mic is live, else standby. */
+  const liveOnRef = useRef(false);
   const resume = useCallback(() => {
     if (onNativePhone()) {
       // Android: the phone's recognizer, one sentence at a time, while the mic is on.
       if (!phoneEarsRef.current) return go('idle');
       go('listening');
-      void listenOnce(settingsRef.current.lang).then(
+      // Ultron runs in the background: its service lets go of the microphone first.
+      void (liveOnRef.current ? liveBusy().catch(() => undefined) : Promise.resolve()).then(() => (phoneEarsRef.current ? listenOnce(settingsRef.current.lang) : '')).then(
         (said) => {
           if (!phoneEarsRef.current || phaseRef.current !== 'listening') return;
+          if (!said && liveOnRef.current) {
+            // Nothing more to say: from here only its name or a tap wakes it, and Android's recognizer hears nothing.
+            phoneEarsRef.current = false;
+            return go('idle');
+          }
           if (!said) return resumeRef.current();
           // The phone's recognizer gives no audio to check: refused while a yes is pending (#81).
           void checkNoAudio().then((v) => {
@@ -1119,6 +1133,27 @@ export function UltronPage() {
       say({ role: 'user', text });
       if (!onPhone() && LEARN_VOICE.test(text)) setTour(VOICE);
 
+      /** Says it and is done with this question. */
+      const tell = async (line: string) => {
+        say({ role: 'ultron', text: line });
+        go('speaking');
+        await playBrowser(line, runId);
+        if (runId !== runIdRef.current) return;
+        abortRef.current = null;
+        resume();
+      };
+      // Locked: anyone could be talking to it.
+      const now = liveOnRef.current ? await liveState() : null;
+      const locked = !!now?.locked;
+      if (runId !== runIdRef.current) return;
+      if (locked) {
+        const command = parseCommand(text, isSynced());
+        if (command && worksLocked(command)) return tell(await runCommand(command) || UNLOCK);
+        const theirs = command || isSynced() || asksPrivate || flyingRef.current || visionRef.current || NEW_CHAT.test(text) || cameraCommand(text, camRef.current) || noticeAsk(text) || replyWaits() || parseTask(text, []) || memoryHits(text).length || /(?<!\p{L})(?:vergiss|merke? dir|routine|benachrichtigung\p{L}*|nachricht(?:en)?|kalender|termine?|erinnerungen|pilot|foto\p{L}*)(?!\p{L})/iu.test(text);
+        if (theirs) return tell(UNLOCK);
+      }
+
+      const mine = onNativePhone() && !locked; // may it read or change what is yours?
       const view = onPhone() ? cameraCommand(text, camRef.current) : null;
       if (view) {
         setVision(view !== 'off');
@@ -1132,10 +1167,10 @@ export function UltronPage() {
         return go('idle');
       }
       // Your notifications; also the yes or no to a reply, so before anything else.
-      const noticed = onNativePhone() && !visionRef.current ? await noticeCommand(text, isSynced()) : null;
+      const noticed = mine && !visionRef.current ? await noticeCommand(text, isSynced()) : null;
       // A task you taught comes first: its name may read like a command ("open YouTube and…").
-      const known = onNativePhone() && !noticed ? await lessons() : [];
-      const task = onNativePhone() && !noticed ? parseTask(text, known.map((l) => l.name)) : null;
+      const known = mine && !noticed ? await lessons() : [];
+      const task = mine && !noticed ? parseTask(text, known.map((l) => l.name)) : null;
       if (task && (task.do === 'learn' || task.do === 'replay')) {
         const state = await pilotState();
         if (state !== 'ready') {
@@ -1146,9 +1181,11 @@ export function UltronPage() {
       }
       const newLook = onNativePhone() && !task && !noticed ? lookCommand(text) : null;
       if (newLook) setLook(newLook);
-      const routine = onNativePhone() && !task && !newLook && !noticed ? await routineCommand(text, () => runId === runIdRef.current) : null;
+      const routine = mine && !task && !newLook && !noticed ? await routineCommand(text, () => runId === runIdRef.current) : null;
       const command = onNativePhone() && !task && !newLook && !noticed && !routine ? parseCommand(text, isSynced()) : null;
-      const remembered = onNativePhone() && !isSynced() && !noticed && !task && !newLook && !routine ? memoryCommand(text) : null;
+      if (command && now && !now.overlay && document.hidden && !['volume', 'torch', 'battery', 'play', 'pause', 'next', 'previous'].includes(command.action))
+        return tell('Das geht aus einer anderen App heraus erst, wenn du „Über anderen Apps einblenden“ erlaubst: Einstellungen, Hintergrund.');
+      const remembered = mine && !isSynced() && !noticed && !task && !newLook && !routine ? memoryCommand(text) : null;
       // Your messages and memories aren't read out by an online voice either.
       offlineVoice.current = asksPrivate || !!noticed || !!remembered;
       const did =
@@ -1232,10 +1269,11 @@ export function UltronPage() {
       const alonePhone = onNativePhone() && !online;
       const hands = alonePhone && !visionRef.current ? HANDS_NOTE : '';
       const found = alonePhone && !secret ? await facts(text, abort.signal) : ''; // a private question isn't looked up online
-      const looked = hands + (alonePhone && loadLink().shareMemory ? memoryNote() : '') + found;
+      const looked = hands + (alonePhone && loadLink().shareMemory && !locked ? memoryNote() : '') + found;
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
-      const messages = [{ role: 'system', content: systemPrompt(s) + looked + language }, ...persona, ...forCloud(historyRef.current).slice(-HISTORY_LIMIT)];
+      const talk = locked ? historyRef.current.slice(-1) : historyRef.current; // locked: nothing of what you said before
+      const messages = [{ role: 'system', content: systemPrompt(s) + looked + language }, ...persona, ...forCloud(talk).slice(-HISTORY_LIMIT)];
 
       // Sentences are voiced as soon as they complete, in order, so speech
       // starts long before the whole reply has been generated.
@@ -1439,7 +1477,7 @@ export function UltronPage() {
         author = route.name === 'Gemma' ? (secret ? PRIVATE : 'Gemma auf dem Tablet') : route.name;
         try {
           // Gemma gets the short rules and no worked example: every word costs it time.
-          const asked = route.name === 'Gemma' ? [{ role: 'system', content: systemPrompt(s, true) + hands + memoryNote() + found + language }, ...forGemma(historyRef.current).slice(-HISTORY_LIMIT)] : messages;
+          const asked = route.name === 'Gemma' ? [{ role: 'system', content: systemPrompt(s, true) + hands + (locked ? '' : memoryNote()) + found + language }, ...forGemma(talk).slice(-HISTORY_LIMIT)] : messages;
           for await (const delta of answer(route, asked, image, abort.signal)) {
             if (runId !== runIdRef.current) return;
             feed(delta);
@@ -1727,6 +1765,19 @@ export function UltronPage() {
     } else if (streamRef.current) stopMic();
     else void startMic();
   }, [interrupt, resume, startMic, stopMic]);
+
+  // Its name was heard, or the floating orb tapped, maybe over another app.
+  const { live, setLive, refresh: refreshLive } = useLive(phase, settings.screenOn, () => {
+    const p = phaseRef.current;
+    if (p === 'thinking' || p === 'speaking') interrupt();
+    else if (p === 'listening') return;
+    phoneEarsRef.current = true;
+    awakeRef.current = Date.now() + FOLLOW_UP_MS; // its name was already said
+    setAwakeUntil(awakeRef.current);
+    orbBeat('wakeAt');
+    resume();
+  });
+  liveOnRef.current = !!live?.on;
 
   const ask = (t: string) => {
     interrupt();
@@ -2575,6 +2626,9 @@ export function UltronPage() {
           accents={ACCENTS_DE}
           pcVoices={KOKORO_VOICES}
           phoneVoices={voices}
+          live={live}
+          onLive={setLive}
+          refreshLive={refreshLive}
           link={phoneLink}
           linked={link === 'synced'}
           onLink={setPhoneLink}
