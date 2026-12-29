@@ -9,7 +9,7 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 |---|---|
 | 1 Grundlage | fertig, geprüft |
 | 2 Deutsch, Tablet, KI | gebaut, wird geprüft |
-| 3 Hintergrund | offen |
+| 3 Hintergrund | in Arbeit |
 | 4 bis 6 | erst nach dem OK des Nutzers |
 
 ## Signaturschlüssel
@@ -38,6 +38,17 @@ Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates me
 - **Pilot-Schutz deutsch:** `PilotRules.kt` (`RISKY_DE`, `BLOCKED_DE`, `SECRET_DE`, `agreesToRisk`).
 - **Oberfläche:** `components/PhoneHud.tsx`; quer nebeneinander ab 700 px Breite. Geprüft mit Playwright in 7 Größen, nicht am Gerät.
 - **Gemma auf Deutsch:** 16 Fragen auf einem Server. Sprache gut, Wissen schwach (WM 2014 falsch), etwa 25 Token/s dort.
+
+## Phase 3: wo was liegt
+
+- **Dienst:** `LiveService.kt` (Vordergrunddienst, Benachrichtigung), `LivePlugin.kt` (Befehle), `LiveOrb.kt` (Kugel), `WakeWord.kt`
+  (Weckwort), `LiveRules.kt` (Schwelle und alles Testbare). Die Seite macht den Rest: `lib/live.ts`, `lib/useLive.ts`, `UltronPage.tsx`.
+- **Mikrofon:** Es hat immer nur einer: der Dienst oder die Spracherkennung der Seite. `liveBusy` nimmt es dem Dienst weg, `liveReady` gibt es zurück.
+- **Gesperrtes Tablet:** `lib/locked.ts` und der Abschnitt `locked` in `respond`. Persönliches, Apps, Pilot und PC erst nach dem Entsperren.
+- **ONNX Runtime bleibt bei 1.28:** Ab 1.29 startet sie von selbst Microsoft-Telemetrie.
+- **Weckwort-Modell** `assets/wake/ultron.onnx`: selbst trainiert, `scripts/wakeword/` zeigt wie. Messwerte stehen dort im README.
+- **Wegwischen** der App beendet den Dienst nicht (`lib.rs`, Modul `outlive`).
+- Kein Neustart nach dem Hochfahren: Android erlaubt einem Mikrofondienst den Start nur aus der sichtbaren App.
 
 ## Bauen im Container
 

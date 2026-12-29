@@ -67,7 +67,10 @@ object Live {
     }
 
     fun missed() = mail.missed(SystemClock.elapsedRealtime())
-    fun pageGone() { waiting = null }
+    fun pageGone() {
+        waiting = null
+        LiveService.on?.ready() // it can't say so itself any more
+    }
     fun fresh() = mail.forget()
 
     // Your choices, kept until you change them. wanted: you switched Ultron on, and not off since.

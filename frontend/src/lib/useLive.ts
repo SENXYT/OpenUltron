@@ -8,11 +8,13 @@ const LOOKS: Record<string, LiveLook> = { idle: 'idle', listening: 'listen', thi
  * "Ultron läuft": the service (LiveService.kt) waits for its name or a tap on the floating orb, here we do the rest.
  * Only one of the two may hold the microphone: ours while the phase isn't idle.
  */
-export function useLive(phase: string, screenOn: boolean, onWoken: (by: 'word' | 'orb') => void) {
+export function useLive(phase: string, screenOn: boolean, onWoken: (by: 'word' | 'orb') => void, onStopped: () => void) {
   const [live, setLive] = useState<Live | null>(null);
   const on = !!live?.on;
   const woken = useRef(onWoken);
   woken.current = onWoken;
+  const stopped = useRef(onStopped);
+  stopped.current = onStopped;
   const refresh = useCallback(() => liveState().then((s) => (setLive(s), s)), []);
 
   useEffect(() => {
@@ -33,7 +35,10 @@ export function useLive(phase: string, screenOn: boolean, onWoken: (by: 'word' |
       while (!dead) {
         const by: Woken = await liveWoken().catch(() => 'stop' as const);
         if (dead || by === 'replaced') return;
-        if (by === 'stop') return void refresh();
+        if (by === 'stop') {
+          stopped.current(); // off means off: no more talking or listening either
+          return void refresh();
+        }
         woken.current(by);
       }
     })();

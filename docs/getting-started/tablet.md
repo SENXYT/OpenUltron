@@ -62,11 +62,12 @@ Erinnerungen gehen bis 24 Stunden im Voraus, denn sie stehen in deiner Uhr-App.
 2. Erlaube **Über anderen Apps einblenden**. Das braucht die Kugel, und Ultron braucht es, um aus einer anderen App heraus etwas zu öffnen.
 3. Sag „Ultron“, warte auf die leuchtende Kugel und stell deine Frage. Oder tippe auf die Kugel.
 
-- Nach der Antwort hört Ultron noch kurz zu. Sagst du nichts, wartet er wieder auf seinen Namen.
+- Nach der Antwort hört Ultron noch kurz zu. Sagst du nichts, wartet er wieder auf seinen Namen. Nach sechs Fragen auch.
 - **Ausschalten:** Schalter in der App, **Stopp** in der Benachrichtigung oder lange auf die Kugel drücken.
 - **Ton:** Bis zum Wort „Ultron“ hört nur das Tablet selbst zu. Nichts davon wird gespeichert oder gesendet. Danach schreibt die
   Spracherkennung von Android deine Frage auf, und die kann Google-Server nutzen.
 - **Gesperrtes Tablet:** Nur Timer, Wecker, Musik, Licht und einfache Fragen. Alles Persönliche erst nach dem Entsperren.
+  Einen Wecker, den du bei gesperrtem Tablet stellst, prüfe bitte in der Uhr-App.
 - **Fehler gehören dazu:** Manchmal überhört er dich, manchmal wacht er bei einem ähnlichen Wort auf.
 - **Nach einem Neustart** des Tablets öffne die App einmal, dann läuft er wieder. Android erlaubt es nicht anders.
 

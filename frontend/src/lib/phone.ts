@@ -225,13 +225,20 @@ export async function fetchHistory(limit = 30): Promise<HistoryEntry[]> {
 
 /** Listen for one sentence. Resolves '' on silence or no match. */
 export async function listenOnce(lang: string): Promise<string> {
-  const r = await invoke<{ text?: string }>('plugin:ultronvoice|listen', { lang });
+  const r = await atMost(45_000, invoke<{ text?: string }>('plugin:ultronvoice|listen', { lang }));
   return r?.text ?? '';
+}
+
+/** Android's recognizer or voice sometimes never says that it is done. Then this does, or Ultron would stay deaf for good. */
+function atMost<T>(ms: number, work: Promise<T>): Promise<T | undefined> {
+  let late: ReturnType<typeof setTimeout>;
+  const end = new Promise<undefined>((r) => (late = setTimeout(() => (stopNative(), r(undefined)), ms)));
+  return Promise.race([work, end]).finally(() => clearTimeout(late));
 }
 
 /** *offline*: only a voice that is on the tablet; Google's online voices would get the text. */
 export async function speakNative(text: string, lang: string, male: boolean, rate: number, offline = false): Promise<void> {
-  await invoke('plugin:ultronvoice|speak', { text, lang, male, rate, offline });
+  await atMost(15_000 + (text.length * 160) / Math.max(rate, 0.5), invoke('plugin:ultronvoice|speak', { text, lang, male, rate, offline }));
 }
 
 export function stopNative(): void {

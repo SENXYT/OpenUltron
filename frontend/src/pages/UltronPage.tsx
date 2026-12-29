@@ -1,6 +1,6 @@
 import { liveBusy, liveState } from '../lib/live';
 import { useLive } from '../lib/useLive';
-import { UNLOCK, worksLocked } from '../lib/locked';
+import { needsFront, NOT_BEHIND, UNLOCK, unsure, worksLocked } from '../lib/locked';
 import { calledWith } from '../lib/wakeWord';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
@@ -1005,15 +1005,23 @@ export function UltronPage() {
 
   /** Back to listening if the mic is live, else standby. */
   const liveOnRef = useRef(false);
+  const earsRun = useRef(0); // which listening is the current one
+  const followUps = useRef(0); // since you last called it or tapped
   const resume = useCallback(() => {
     if (onNativePhone()) {
       // Android: the phone's recognizer, one sentence at a time, while the mic is on.
       if (!phoneEarsRef.current) return go('idle');
+      // Running in the background, a television could keep it talking for hours: after a while it wants its name again.
+      if (liveOnRef.current && ++followUps.current > 6) {
+        phoneEarsRef.current = false;
+        return go('idle');
+      }
+      const turn = ++earsRun.current;
       go('listening');
       // Ultron runs in the background: its service lets go of the microphone first.
       void (liveOnRef.current ? liveBusy().catch(() => undefined) : Promise.resolve()).then(() => (phoneEarsRef.current ? listenOnce(settingsRef.current.lang) : '')).then(
         (said) => {
-          if (!phoneEarsRef.current || phaseRef.current !== 'listening') return;
+          if (turn !== earsRun.current || !phoneEarsRef.current || phaseRef.current !== 'listening') return;
           if (!said && liveOnRef.current) {
             // Nothing more to say: from here only its name or a tap wakes it, and Android's recognizer hears nothing.
             phoneEarsRef.current = false;
@@ -1028,6 +1036,7 @@ export function UltronPage() {
           });
         },
         (e) => {
+          if (turn !== earsRun.current) return;
           phoneEarsRef.current = false;
           go('idle');
           setLog((l) => [...l, { role: 'system', text: `Mikrofon: ${(e as Error)?.message ?? e}` }]);
@@ -1143,12 +1152,16 @@ export function UltronPage() {
         resume();
       };
       // Locked: anyone could be talking to it.
-      const now = liveOnRef.current ? await liveState() : null;
-      const locked = !!now?.locked;
+      const now = onNativePhone() ? await liveState() : null;
+      const locked = onNativePhone() && (now ? now.locked : document.hidden); // no answer: better careful
       if (runId !== runIdRef.current) return;
       if (locked) {
         const command = parseCommand(text, isSynced());
-        if (command && worksLocked(command)) return tell(await runCommand(command) || UNLOCK);
+        if (command && worksLocked(command)) {
+          if (needsFront(command) && !now?.overlay) return tell(NOT_BEHIND);
+          const done = await runCommand(command);
+          return tell(done ? done + unsure(command) : UNLOCK);
+        }
         const theirs = command || isSynced() || asksPrivate || flyingRef.current || visionRef.current || NEW_CHAT.test(text) || cameraCommand(text, camRef.current) || noticeAsk(text) || replyWaits() || parseTask(text, []) || memoryHits(text).length || /(?<!\p{L})(?:vergiss|merke? dir|routine|benachrichtigung\p{L}*|nachricht(?:en)?|kalender|termine?|erinnerungen|pilot|foto\p{L}*)(?!\p{L})/iu.test(text);
         if (theirs) return tell(UNLOCK);
       }
@@ -1183,8 +1196,7 @@ export function UltronPage() {
       if (newLook) setLook(newLook);
       const routine = mine && !task && !newLook && !noticed ? await routineCommand(text, () => runId === runIdRef.current) : null;
       const command = onNativePhone() && !task && !newLook && !noticed && !routine ? parseCommand(text, isSynced()) : null;
-      if (command && now && !now.overlay && document.hidden && !['volume', 'torch', 'battery', 'play', 'pause', 'next', 'previous'].includes(command.action))
-        return tell('Das geht aus einer anderen App heraus erst, wenn du „Über anderen Apps einblenden“ erlaubst: Einstellungen, Hintergrund.');
+      if (command && now && !now.overlay && document.hidden && needsFront(command)) return tell(NOT_BEHIND);
       const remembered = mine && !isSynced() && !noticed && !task && !newLook && !routine ? memoryCommand(text) : null;
       // Your messages and memories aren't read out by an online voice either.
       offlineVoice.current = asksPrivate || !!noticed || !!remembered;
@@ -1542,10 +1554,13 @@ export function UltronPage() {
   /** Speak a server event (fired reminder, morning brief) without asking the model. */
   const announce = useCallback(
     async (text: string) => {
-      const runId = ++runIdRef.current;
       const s = settingsRef.current;
       const shown = cleanForSpeech(text, s.creator);
+      // Locked: not out loud, you read it later.
+      if (onNativePhone() && document.hidden && (await liveState())?.locked !== false) return say({ role: 'ultron', text: shown });
+      const runId = ++runIdRef.current;
       say({ role: 'ultron', text: shown });
+
       spokenRef.current = shown;
       go('speaking');
       for (const part of shown.match(/[^.!?…।]+[.!?…।]*\s*/g) || [shown]) {
@@ -1617,6 +1632,7 @@ export function UltronPage() {
       }
       const ignore = (why: string) => {
         if (said) setLog((l) => [...l, { role: 'system', text: onPhone() ? `Überhört: „${said}“ (${why}).` : `Ignored “${said}” (${why}).` }]);
+        if (liveOnRef.current) phoneEarsRef.current = false; // that wasn't for it: wait for its name again
         resume();
       };
       // Whisper hallucinates short filler on near-silence; ignore it.
@@ -1760,6 +1776,7 @@ export function UltronPage() {
       resume();
     } else if (onNativePhone()) {
       phoneEarsRef.current = !phoneEarsRef.current;
+      followUps.current = 0;
       if (!phoneEarsRef.current) stopNative();
       resume();
     } else if (streamRef.current) stopMic();
@@ -1770,12 +1787,18 @@ export function UltronPage() {
   const { live, setLive, refresh: refreshLive } = useLive(phase, settings.screenOn, () => {
     const p = phaseRef.current;
     if (p === 'thinking' || p === 'speaking') interrupt();
-    else if (p === 'listening') return;
+    else if (p === 'listening') stopNative(); // it may hang: start over
+    followUps.current = 0;
     phoneEarsRef.current = true;
     awakeRef.current = Date.now() + FOLLOW_UP_MS; // its name was already said
     setAwakeUntil(awakeRef.current);
     orbBeat('wakeAt');
     resume();
+  }, () => {
+    phoneEarsRef.current = false;
+    earsRun.current++;
+    interrupt();
+    go('idle');
   });
   liveOnRef.current = !!live?.on;
 
