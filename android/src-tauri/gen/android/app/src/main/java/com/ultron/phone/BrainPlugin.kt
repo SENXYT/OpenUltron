@@ -447,11 +447,11 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
             "google" to "https://aistudio.google.com/apikey",
             "claude" to "https://platform.claude.com/settings/keys",
             "openai" to "https://platform.openai.com/api-keys",
-            "star" to "https://github.com/codeWithNitish01/OpenUltron",
-            "problem" to "https://github.com/codeWithNitish01/OpenUltron/issues/new",
-            "releases" to "https://github.com/codeWithNitish01/OpenUltron/releases",
-            "privacy" to "https://github.com/codeWithNitish01/OpenUltron#privacy",
-            "credits" to "https://github.com/codeWithNitish01/OpenUltron/blob/main/android/CREDITS.md",
+            "original" to "https://github.com/codeWithNitish01/OpenUltron",
+            "star" to "https://github.com/SENXYT/OpenUltron",
+            "releases" to "https://github.com/SENXYT/OpenUltron/releases/latest",
+            "privacy" to "https://github.com/SENXYT/OpenUltron#privacy",
+            "credits" to "https://github.com/SENXYT/OpenUltron/blob/main/android/CREDITS.md",
             "instagram" to "https://www.instagram.com/mrashwathama",
         )
         // Gemma 4 E2B (Apache 2.0), text and pictures, pinned to one published version.

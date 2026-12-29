@@ -2,12 +2,11 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, ExternalLink, Heart, KeyRound, MessageSquareText, Monitor, Palette, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage } from '../lib/brain';
 import { onWebPhone, type PhoneLink } from '../lib/phone';
-import { NOTES, type Notes } from '../lib/releaseNotes';
+import { APP_VERSION, NOTES, type Notes } from '../lib/releaseNotes';
 import type { License } from '../lib/license';
 import type { Settings } from '../pages/UltronPage';
 import { OtherAi, PhoneLinkSettings, WebLinkSettings } from './PhoneLink';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
-import { UpdateRow, type UpdateState } from './PhoneUpdate';
 
 /**
  * Settings on the phone, laid out like Android's own: a short menu with the current value under
@@ -81,7 +80,6 @@ type Props = {
   supporter: License | null;
   onKey: (key: string) => Promise<boolean>;
   onSupport: () => void;
-  updates: UpdateState;
 };
 
 export function PhoneSettings(p: Props) {
@@ -96,8 +94,6 @@ export function PhoneSettings(p: Props) {
   }, [page]);
 
   const clouds = cloudNames(link);
-  const version = p.updates.mine.split('-')[0];
-  const found = p.updates.update?.version;
   const male = s.kokoroVoice[1] === 'm';
   const voiceName = !p.linked || s.engine !== 'browser' ? (male ? 'Male' : 'Female') : 'Phone voice';
 
@@ -122,7 +118,7 @@ export function PhoneSettings(p: Props) {
             </Card>
             <Card>
               <Row icon={Heart} name="Support Ultron" now={p.supporter ? `Thank you, ${p.supporter.who}` : 'Ultron is free. Help keep it going'} onClick={() => go('support')} />
-              <Row icon={CircleHelp} name="About and help" now={web ? 'What you can say, privacy, source code' : found ? `Version ${found} is ready for you` : `Version ${version}`} dot={!!found} onClick={() => go('about')} />
+              <Row icon={CircleHelp} name="About and help" now={web ? 'What you can say, privacy, source code' : `Version ${APP_VERSION}`} onClick={() => go('about')} />
             </Card>
           </>
         )}
@@ -253,12 +249,11 @@ export function PhoneSettings(p: Props) {
 
         {page === 'about' && (
           <>
-            {!web && <UpdateRow s={p.updates} />}
             <Card>
               {!web && <Row name="What’s new" now="What changed in each version" onClick={() => go('notes')} />}
               <Row name="What you can say" now="Examples for everything Ultron does" onClick={() => go('help')} />
             </Card>
-            <Links from={[['problem', 'Report a problem', 'Opens GitHub. Never post your AI keys'], ['privacy', 'Privacy', 'What leaves your phone, and where it goes'], ['star', 'Source code', 'Open source, by Nitish and contributors']]} />
+            <Links from={[['releases', 'Neue Version holen', `Du hast ${APP_VERSION}. Öffnet deine Download-Seite`], ['privacy', 'Privacy', 'What leaves your phone, and where it goes'], ['star', 'Source code', 'Mein Ultron, open source'], ['original', 'Original project', 'Open Ultron, by Nitish and contributors']]} />
             <h3>Credits</h3>
             <Links from={[['instagram', 'Made by Nitish', '@mrashwathama on Instagram'], ...(web ? [] : [['credits', 'Open projects', 'What Pilot builds on'] as ['credits', string, string]])]} />
             <Reset onReset={p.onReset} />
@@ -279,11 +274,10 @@ export function PhoneSettings(p: Props) {
           <>
             {NOTES.map((n) => (
               <section key={n.version} aria-labelledby={`v${n.version}`}>
-                <h3 id={`v${n.version}`}>Version {n.version}{n.version === version && <small>You have this one</small>}</h3>
+                <h3 id={`v${n.version}`}>Version {n.version}{n.version === APP_VERSION && <small>You have this one</small>}</h3>
                 <Card><Changes notes={n} /></Card>
               </section>
             ))}
-            <Links from={[['releases', 'All versions', 'On GitHub']]} />
           </>
         )}
       </div>
@@ -308,11 +302,11 @@ export function WhatsNew({ notes, onClose }: { notes: Notes; onClose: () => void
 const Changes = ({ notes }: { notes: Notes }) => notes.items.map(([name, text]) => <div key={name} className="ps-text"><b>{name}</b><p>{text}</p></div>);
 const Card = ({ children }: { children: ReactNode }) => <div className="ps-card">{children}</div>;
 
-function Row({ icon: Icon, name, now, dot, out, onClick }: { icon?: LucideIcon; name: string; now: string; dot?: boolean; out?: boolean; onClick: () => void }) {
+function Row({ icon: Icon, name, now, out, onClick }: { icon?: LucideIcon; name: string; now: string; out?: boolean; onClick: () => void }) {
   return (
     <button className="ps-row" onClick={onClick}>
       {Icon && <Icon size={24} strokeWidth={1.75} aria-hidden />}
-      <span><b>{name}</b><small className={dot ? 'on' : ''}>{now}</small></span>
+      <span><b>{name}</b><small>{now}</small></span>
       {out ? <ExternalLink size={18} aria-hidden /> : <ChevronRight size={20} aria-hidden />}
     </button>
   );
@@ -410,7 +404,6 @@ const CSS = `
 .ps-row>svg{flex:none;color:var(--muted)}.ps-row>svg:first-child{color:color-mix(in srgb,var(--acc) 62%,#fff)}
 .ps-row span{flex:1;min-width:0}.ps b,.ps-new b{font-weight:500}.ps-row b{display:block;font-size:17px}
 .ps small{display:block;margin-top:2px;font-size:14px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
-.ps small.on{color:var(--text)}.ps small.on::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--acc)}
 .ps legend output{float:none;margin-left:10px;font-size:15px;font-weight:400;color:var(--muted)}
 .ps-pick{display:flex;flex-direction:column;gap:8px;font-size:15px;color:var(--muted)}
 .ps-pick .ph-tabs button,.ps .pl-mode button{min-width:0;padding-inline:8px;overflow-wrap:anywhere}

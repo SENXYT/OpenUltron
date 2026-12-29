@@ -1,0 +1,5 @@
+# For scripts/android_signing_key.py in .github/workflows/android.yml (Python 3.12, Linux x86_64).
+# Pinned by hash: this is the only code that sees the signing passphrase.
+cryptography==51.0.1 --hash=sha256:da039a0be9bf0d9f45d9993dc73335791f254049fb0acedf83b8af86d6dd99d4
+cffi==2.0.0 --hash=sha256:3e17ed538242334bf70832644a32a7aae3d83b57567f9fd60a26257e992b79ba
+pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e

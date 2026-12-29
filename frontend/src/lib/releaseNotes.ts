@@ -6,6 +6,13 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.1.0',
+    items: [
+      ['Mein Ultron', 'Deine eigene App. Sie läuft neben dem Original und hat ihre eigenen Einstellungen.'],
+      ['Keine fremden Updates', 'Neue Versionen kommen nur noch von deiner eigenen Download-Seite.'],
+    ],
+  },
+  {
     version: '1.0.12',
     items: [
       ['Saved chats', 'Open the chat at the top right to start a new one, switch, rename or delete. Each chat remembers only itself.'],
@@ -89,6 +96,9 @@ export const NOTES: Notes[] = [
     items: [['Ultron on your phone', 'Talk, type or show it something with the camera. On its own, or linked to your PC.']],
   },
 ];
+
+/** The version of this build: a test keeps it equal to android/src-tauri/tauri.conf.json. */
+export const APP_VERSION = NOTES[0].version;
 
 const SEEN = 'ultron.notes.seen';
 

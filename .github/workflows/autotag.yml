@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   tag:
+    # The PC version's release tags: this fork only builds the Android app.
+    if: github.repository == 'codeWithNitish01/OpenUltron'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

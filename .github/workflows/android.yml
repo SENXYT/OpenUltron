@@ -1,0 +1,202 @@
+name: Android APK
+
+# Builds "Mein Ultron" for arm64 tablets.
+#   any phase branch: tests + APK, kept as a build artifact
+#   main:             the same, then a release with the APK to download on the tablet
+#
+# Signing: scripts/android_signing_key.py derives the key from the secret ANDROID_SIGNING_SEED.
+# Only the "sign" job sees that secret, and none of the app's npm, Rust or Gradle code runs there.
+# Without the secret the APK is a test build with its own app ID and a throw-away key.
+
+on:
+  push:
+    branches: [main, 'phase-*']
+    paths:
+      - 'android/**'
+      - 'frontend/**'
+      - 'scripts/android_signing*'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  NDK_VERSION: 27.2.12479018
+  BUILD_TOOLS: 36.0.0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      test_build: ${{ steps.kind.outputs.test_build }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Is there a signing key?
+        id: kind
+        env:
+          HAS_KEY: ${{ secrets.ANDROID_SIGNING_SEED != '' }}
+        run: |
+          if [ "$HAS_KEY" = true ]; then
+            echo "test_build=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "test_build=1" >> "$GITHUB_OUTPUT"
+            echo "::warning::ANDROID_SIGNING_SEED is not set: this is a test build that can't be updated later."
+          fi
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: android/src-tauri
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/src-tauri/gen/android/**/*.gradle*', 'android/src-tauri/gen/android/gradle/wrapper/*') }}
+          restore-keys: gradle-
+
+      - name: Android SDK
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Frontend dependencies
+        working-directory: frontend
+        run: |
+          npm install --global npm@11.19.0
+          npm ci
+
+      - name: Frontend tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Build the page
+        working-directory: frontend
+        run: npm run build:tauri
+
+      - name: Build the APK (unsigned)
+        working-directory: android
+        env:
+          ULTRON_TEST_BUILD: ${{ steps.kind.outputs.test_build }}
+        run: |
+          # Android installs an update only if its version code isn't lower than the installed one.
+          CODE=$((2000000 + GITHUB_RUN_NUMBER))
+          ../frontend/node_modules/.bin/tauri android build --apk --target aarch64 \
+            --config "{\"bundle\":{\"android\":{\"versionCode\":$CODE}}}"
+
+      - name: Kotlin tests
+        working-directory: android/src-tauri/gen/android
+        run: ./gradlew :app:testUniversalReleaseUnitTest -x rustBuildUniversalRelease -x rustBuildArm64Release
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-apk
+          path: android/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the release, on main only
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Tools
+        run: |
+          set -euo pipefail
+          pip install --quiet --require-hashes --no-deps -r scripts/android_signing_requirements.txt
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$BUILD_TOOLS" > /dev/null
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned-apk
+          path: unsigned
+
+      - name: Signing key
+        id: key
+        env:
+          TEST_BUILD: ${{ needs.build.outputs.test_build }}
+          ANDROID_SIGNING_SEED: ${{ secrets.ANDROID_SIGNING_SEED }}
+        run: |
+          set -euo pipefail
+          if [ "$TEST_BUILD" = 1 ]; then
+            ANDROID_SIGNING_SEED=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')
+            export ANDROID_SIGNING_SEED
+          fi
+          python scripts/android_signing_key.py "$RUNNER_TEMP/key.pk8" "$RUNNER_TEMP/cert.pem"
+
+      - name: Sign
+        id: sign
+        env:
+          TEST_BUILD: ${{ needs.build.outputs.test_build }}
+        run: |
+          set -euo pipefail
+          TOOLS="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          NAME=mein-ultron-arm64.apk
+          if [ "$TEST_BUILD" = 1 ]; then NAME=mein-ultron-TEST-arm64.apk; fi
+          mkdir -p out
+          "$TOOLS/zipalign" -P 16 -f 4 unsigned/*.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" sign --key "$RUNNER_TEMP/key.pk8" --cert "$RUNNER_TEMP/cert.pem" --out "out/$NAME" "$RUNNER_TEMP/aligned.apk"
+          rm -f "$RUNNER_TEMP/key.pk8" out/*.idsig
+          "$TOOLS/apksigner" verify --verbose --print-certs "out/$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$("$TOOLS/aapt2" dump badging "out/$NAME" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.sign.outputs.name }}
+          path: out/*.apk
+          if-no-files-found: error
+
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TEST_BUILD: ${{ needs.build.outputs.test_build }}
+          VERSION: ${{ steps.sign.outputs.version }}
+          NAME: ${{ steps.sign.outputs.name }}
+        run: |
+          set -euo pipefail
+          SHA=$(sha256sum "out/$NAME" | cut -d' ' -f1)
+          if [ "$TEST_BUILD" = 1 ]; then
+            KIND=(--prerelease --latest=false)
+            NOTE="**Test-Version ohne festen Schlüssel.** Sie läuft neben der richtigen App. Eine neue Test-Version geht nur, wenn du die alte vorher deinstallierst."
+          else
+            KIND=(--latest)
+            NOTE="Lässt sich über die vorhandene App installieren. Einstellungen und Schlüssel bleiben."
+          fi
+          printf '%s\n\nDatei am Tablet antippen: `%s`\n\nSHA-256: `%s`\n' "$NOTE" "$NAME" "$SHA" > notes.md
+          gh release create "tablet-v$VERSION-b$GITHUB_RUN_NUMBER" "out/$NAME" --target "$GITHUB_SHA" \
+            --title "Mein Ultron $VERSION (Build $GITHUB_RUN_NUMBER)" --notes-file notes.md "${KIND[@]}"

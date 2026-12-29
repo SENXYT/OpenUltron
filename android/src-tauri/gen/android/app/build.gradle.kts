@@ -19,7 +19,10 @@ android {
     namespace = "com.ultron.phone"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.ultron.phone"
+        // Our own ID, so this app lives next to the original. The namespace above stays: Tauri and Rust look the classes up by it.
+        applicationId = "io.github.senxyt.meinultron"
+        // A build without the signing key gets its own ID too: it can never block the real app's updates.
+        if (System.getenv("ULTRON_TEST_BUILD") == "1") applicationIdSuffix = ".test"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

@@ -20,9 +20,8 @@ import { checkKey, saveKey } from '../lib/license';
 import { NeuralOrb } from '../lib/neuralOrb';
 import { UltronTour, VOICE } from '../components/UltronTour';
 import { PhoneHud, PilotAbout, PilotButton, useBack, type PilotCard, type Sheet } from '../components/PhoneHud';
-import { notesSeen, unseenNotes, type Notes } from '../lib/releaseNotes';
+import { APP_VERSION, notesSeen, unseenNotes, type Notes } from '../lib/releaseNotes';
 import { PhoneSettings, pageBefore, WhatsNew, type SettingsPage } from '../components/PhoneSettings';
-import { UpdateSheet, useUpdate } from '../components/PhoneUpdate';
 import { LinkQr, PhoneScan } from '../components/PhoneLink';
 import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
 import { Tip } from '../components/Tip';
@@ -1687,15 +1686,14 @@ export function UltronPage() {
   }, [link, setup]);
   const quiet = phase === 'idle' && !flying && !(pilotCard || support || vision || sheet || showSettings || scan || setup);
   const [news, setNews] = useState<Notes | null>(null); // once after an update
-  const updates = useUpdate(quiet && !news);
   useEffect(() => {
-    if (updates.mine) setNews(unseenNotes(updates.mine));
-  }, [updates.mine]);
-  const showNews = !!news && quiet && !updates.open;
-  const closeNews = () => (notesSeen(updates.mine), setNews(null));
+    if (onNativePhone()) setNews(unseenNotes(APP_VERSION));
+  }, []);
+  const showNews = !!news && quiet;
+  const closeNews = () => (notesSeen(APP_VERSION), setNews(null));
   const goSettings = (page: SettingsPage | null) => (page ? setSettingsPage(page) : setShowSettings(false));
-  useBack(onPhone() && (updates.open || showNews || !!pilotCard || !!support || vision || !!sheet || showSettings || scan || !!setup), () =>
-    updates.open ? updates.close() : showNews ? closeNews() : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
+  useBack(onPhone() && (showNews || !!pilotCard || !!support || vision || !!sheet || showSettings || scan || !!setup), () =>
+    showNews ? closeNews() : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
   );
 
   useEffect(() => {
@@ -2019,7 +2017,6 @@ export function UltronPage() {
           onRenameChat={(id, title) => keepChats(() => renameChat(id, title))}
           onDeleteChat={(id) => (id === MAIN && dropQueue(), showChat(() => deleteChat(id)))}
           waking={look === 'humanoid' && !headReady && !vision}
-          update={!!updates.update}
           onLook={() => setLook(look === 'orb' ? 'humanoid' : 'orb')}
           onVision={() => setVision((v) => !v)}
           onSettings={() => (setSettingsPage('menu'), setShowSettings(true))}
@@ -2500,7 +2497,6 @@ export function UltronPage() {
           supporter={supporter}
           onKey={addKey}
           onSupport={() => (setShowSettings(false), openSupport())}
-          updates={updates}
         />
       )}
       {showSettings && !onPhone() && (
@@ -2816,7 +2812,6 @@ export function UltronPage() {
           </aside>
         </div>
       )}
-      <UpdateSheet s={updates} />
       {showNews && <WhatsNew notes={news} onClose={closeNews} />}
     </div>
   );
