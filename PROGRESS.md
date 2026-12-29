@@ -7,9 +7,9 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 
 | Phase | Stand |
 |---|---|
-| 1 Grundlage | fertig, geprüft |
-| 2 Deutsch, Tablet, KI | gebaut, wird geprüft |
-| 3 Hintergrund | offen |
+| 1 Grundlage | fertig, geprüft, veröffentlicht (2.1.0) |
+| 2 Deutsch, Tablet, KI | fertig, geprüft, Funde behoben (2.2.0) |
+| 3 Hintergrund | in Arbeit auf `phase-3-hintergrund` |
 | 4 bis 6 | erst nach dem OK des Nutzers |
 
 ## Signaturschlüssel
