@@ -32,11 +32,11 @@ class LessonsTest {
         assertEquals(0, Lessons.find(listOf(Spot(tube, "Battery, 42% - charging", "", false, "Battery"), spot("Storage")), battery).first)
         // One text of its own, "Kumar, Asha", has no title: Ravi is somebody else.
         assertEquals(null, Lessons.find(listOf(spot("Kumar, Ravi")), tap("Kumar, Asha")).first)
-        assertEquals("Tap \"Battery\"", Lessons.say(battery))
+        assertEquals("„Battery“ antippen", Lessons.say(battery))
     }
 
     @Test fun neverGuesses() {
-        assertEquals("there are 2 called \"Like\"", Lessons.find(listOf(spot("Like", "like"), spot("Like", "like")), tap("Like", "like")).second)
+        assertEquals("„Like“ gibt es hier 2 Mal", Lessons.find(listOf(spot("Like", "like"), spot("Like", "like")), tap("Like", "like")).second)
         // The same row on the screen, but another person in it.
         assertEquals(null, Lessons.find(listOf(spot("Bob", "chat_row")), tap("Asha", "chat_row")).first)
         assertEquals(null, Lessons.find(listOf(spot("Asha", pkg = "com.example.other")), tap("Asha")).first)
@@ -71,7 +71,7 @@ class LessonsTest {
         // Some clocks call it "Expand alarm" for every alarm, and the switch has no words at all.
         fun beside(near: String, label: String = "Expand alarm", code: String = "arrow") = Spot(tube, label, code, false, near = near)
         val expand = Act("click", tube, "Expand alarm", "arrow", near = "9:00 AM")
-        assertEquals(null to "\"Expand alarm\" was next to \"9:00 AM\", but now it's next to \"3:33 AM\"", Lessons.find(listOf(beside("3:33 AM")), expand))
+        assertEquals(null to "„Expand alarm“ war neben „9:00 AM“, jetzt steht dort „3:33 AM“", Lessons.find(listOf(beside("3:33 AM")), expand))
         assertEquals(1, Lessons.find(listOf(beside("3:33 AM"), beside("9:00 AM")), expand).first)
         assertEquals(null, Lessons.find(listOf(beside("3:33 AM", "", "onoff")), Act("click", tube, "", "onoff", on = true, near = "9:00 AM")).first)
         // Taught before rows were kept, or in a row without a number: as before.
@@ -79,8 +79,8 @@ class LessonsTest {
         // Another kind of number, or none to be seen: also not the one you showed.
         assertEquals(null, Lessons.find(listOf(beside("10:30 PM")), expand).first)
         assertEquals(null, Lessons.find(listOf(beside("Kitchen 3")), expand).first)
-        assertEquals(null to "\"Expand alarm\" was next to \"9:00 AM\", but I can't see that now", Lessons.find(listOf(beside("")), expand))
-        assertEquals("\"Expand alarm\" was next to \"9:00 AM\", but now it's next to \"3:33 AM\"", Lessons.find(listOf(beside(""), beside("3:33 AM")), expand).second)
+        assertEquals(null to "„Expand alarm“ war neben „9:00 AM“, das sehe ich jetzt nicht", Lessons.find(listOf(beside("")), expand))
+        assertEquals("„Expand alarm“ war neben „9:00 AM“, jetzt steht dort „3:33 AM“", Lessons.find(listOf(beside(""), beside("3:33 AM")), expand).second)
         assertEquals(null, Lessons.find(listOf(beside("9:00 AM\n11:00 AM")), Act("click", tube, "Expand alarm", "arrow", near = "9:00 AM\n10:00 AM")).first)
 
         assertEquals("9:00 AM", Lessons.near(listOf("Expand alarm", "9:00 AM", "9:00 AM", "Sun, Sat")))
@@ -101,9 +101,37 @@ class LessonsTest {
     }
 
     @Test fun saysTheSteps() {
-        assertEquals("Open Tube", Lessons.say(Act("open", tube), "Tube"))
-        assertEquals("Tap \"more options\"", Lessons.say(tap("", "more_options")))
-        assertEquals("Switch \"Wi-Fi\" on", Lessons.say(tap("Wi-Fi", on = true)))
-        assertEquals("Press Enter", Lessons.say(Act("press", tube, text = "enter")))
+        assertEquals("Tube öffnen", Lessons.say(Act("open", tube), "Tube"))
+        assertEquals("„more options“ antippen", Lessons.say(tap("", "more_options")))
+        assertEquals("„Wi-Fi“ einschalten", Lessons.say(tap("Wi-Fi", on = true)))
+        assertEquals("Enter drücken", Lessons.say(Act("press", tube, text = "enter")))
+    }
+
+    @Test fun germanCountersAndClocks() {
+        fun finds(taught: String, now: String) = Lessons.find(listOf(spot(now, "same")), tap(taught, "same")).first == 0
+        assertTrue(finds("Chats, 3 ungelesene Nachrichten", "Chats, 1 ungelesene Nachricht"))
+        assertTrue(finds("Posteingang 2 neue", "Posteingang 99+ neue"))
+        assertTrue(finds("Telefon, 1 verpasster Anruf", "Telefon, 1.204 verpasste Anrufe"))
+        assertTrue(finds("5 Benachrichtigungen", "1 Benachrichtigung"))
+        assertFalse(finds("3 neue Nachrichten", "2 verpasste Anrufe"))
+        assertFalse(finds("3 neue Nachrichten", "3 neue Anrufe"))
+        assertFalse(finds("Team 1, 3 ungelesen", "Team 2, 3 ungelesen"))
+        assertFalse(finds("9:15 neuer Wecker", "9:45 neuer Wecker"))
+        assertFalse(finds("Licht 1", "Licht 2"))
+
+        assertEquals("9:00 Uhr", Lessons.near(listOf("Wecker maximieren", "9:00 Uhr", "So, Sa")))
+        assertEquals("7 Uhr", Lessons.near(listOf("7 Uhr")))
+        assertEquals("", Lessons.near(listOf("Deine TAN", "482", "913")))
+        assertEquals("", Lessons.near(listOf("Prüfziffer", "123")))
+        val open = Act("click", tube, "Wecker maximieren", "arrow", near = "9:00 Uhr")
+        assertEquals(null, Lessons.find(listOf(Spot(tube, "Wecker maximieren", "arrow", false, near = "3:33 Uhr")), open).first)
+    }
+
+    @Test fun leavesGermanSecretsAlone() {
+        assertTrue(Lessons.secret("TAN eingeben", "", "123456"))
+        assertTrue(Lessons.secret("Kennwort", "", "x"))
+        assertTrue(Lessons.secret("Nachricht", "", "mein Passwort ist 48213"))
+        assertFalse(Lessons.secret("Postleitzahl", "plz", "10115"))
+        assertFalse(Lessons.secret("tan", "fun_tan", "")) // a calculator's tangent
     }
 }

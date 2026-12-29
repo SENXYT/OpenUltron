@@ -1,0 +1,69 @@
+# Mein Ultron auf dem Tablet
+
+Kurze Anleitung für das Samsung Galaxy Tab S10 Plus. Ein PC ist nicht nötig.
+
+## Installieren und aktualisieren
+
+1. Öffne am Tablet **[Mein Ultron herunterladen](https://github.com/SENXYT/OpenUltron/releases/latest/download/mein-ultron-arm64.apk)**.
+2. Tippe auf die geladene Datei und erlaube deinem Browser einmal, Apps zu installieren.
+3. Blockiert Samsung das? Schalte kurz **Einstellungen > Sicherheit und Datenschutz > Automatische Sperre** aus und danach wieder ein.
+
+Ein Update installierst du genauso über die alte App. Einstellungen, Chats und Schlüssel bleiben.
+Die App heißt **Mein Ultron** und läuft neben dem Original.
+
+## KI einrichten
+
+**Einstellungen > KI und Schlüssel.** Trag möglichst mehrere kostenlose Schlüssel ein.
+
+| KI | Kosten | Gut zu wissen |
+|---|---|---|
+| Google | kostenlos | gut mit Fotos; im Gratis-Tarif darf Google Eingaben zur Verbesserung nutzen |
+| NVIDIA | kostenlos | fragt vielleicht nach der Handynummer |
+| OpenRouter | kostenlos | wenige Anfragen am Tag |
+| Groq | kostenlos | sehr schnell, kann Pilot nicht steuern |
+| Gemma | kostenlos | läuft auf dem Tablet, 2,5 GB, ohne Internet |
+| Claude, OpenAI | kostet Geld | nur, wenn du sie selbst einschaltest |
+
+- Ultron fragt von oben nach unten. Mit den Pfeilen änderst du die Reihenfolge.
+- Ist ein Gratis-Limit erreicht, antwortet die nächste KI. Später geht es von selbst zurück.
+- Oben im Bild steht, welche KI antwortet und wie viele Anfragen du heute gemacht hast. Gezählt wird nur, was diese App schickt.
+
+## Privates bleibt auf dem Tablet
+
+- Fängt dein Satz mit „Privat“ oder „Tagebuch“ an, antwortet nur Gemma. Mit dem Schloss über dem Chat gilt das für den ganzen Chat.
+- Fragen zu Gemerktem beantwortet ebenfalls nur Gemma, außer du erlaubst es den Online-KIs in **KI und Schlüssel**.
+- Ohne Gemma sagt Ultron das und schickt nichts ins Internet.
+- **Ausnahme Sprechen:** Aus deiner Stimme macht die Spracherkennung von Android Text. Je nach Einstellung nutzt sie dafür Google-Server.
+  Willst du das nicht, tippe Privates ein.
+
+## Wie gut ist Gemma?
+
+Getestet mit 16 deutschen Fragen (Gemma 4 E2B, auf einem Server, nicht auf dem Tablet):
+
+- **Gut:** Deutsch, einfache Erklärungen, Rechnen (17 mal 24), Übersetzen, kurze Nachrichten, Zuhören.
+- **Schlecht:** Wissen. Beispiel: Als Sieger der Fußball-WM 2014 nannte es Brasilien, richtig ist Deutschland. Auch beim weichen Ei war die Kochzeit zu lang.
+- **Tempo:** Der Server schaffte etwa 25 Wortstücke in der Sekunde. Am Tablet kann es anders sein.
+
+Also: Gemma für Privates und ohne Internet, eine Online-KI für alles, was stimmen muss.
+
+## Sofortbefehle
+
+Sie gehen ohne KI, die meisten auch ohne Internet:
+
+„Stell einen Timer auf 10 Minuten“, „Wecker um halb acht“, „Erinnere mich um 17 Uhr daran, Mama anzurufen“,
+„Öffne YouTube“, „Lauter“, „Lautstärke 40“, „Pause“, „Taschenlampe an“, „Wie voll ist mein Akku?“,
+„Merk dir, dass ich auf Ebene 3 parke“, „Vergiss, wo ich parke“, „Lies meine Benachrichtigungen vor“.
+
+Erinnerungen gehen bis 24 Stunden im Voraus, denn sie stehen in deiner Uhr-App.
+
+## Pilot
+
+1. Tippe auf das Fadenkreuz und dann auf **Android-Einstellungen öffnen**.
+2. Wähle **Installierte Apps > Ultron Pilot** und schalte ihn ein.
+3. Sagt Android „Eingeschränkte Einstellung“? Öffne **Einstellungen > Apps > Mein Ultron**, tippe oben auf die drei Punkte
+   (oder unten auf der Seite) auf **Eingeschränkte Einstellungen zulassen** und versuch es noch einmal.
+
+- Pilot fragt vor dem Senden, Kaufen, Löschen und Installieren. **STOPP** oder zweimal „Leiser“ hält ihn an.
+- Er tippt nie in Passwortfelder und bleibt aus Banking-, Bezahl- und Passwort-Apps draußen. Sperrst du das Tablet, hört er auf.
+- Steuern dürfen ihn nur Google, NVIDIA und OpenRouter mit geprüften Modellen. Andere müssen erst einen Test bestehen: **Einstellungen > Pilot**.
+- Pilot kann sich vertippen. Schau ihm zu.

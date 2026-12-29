@@ -34,13 +34,13 @@ import java.util.concurrent.ConcurrentHashMap
 
 @InvokeArg
 class ListenArgs {
-    var lang: String = "en-US"
+    var lang: String = "de-DE"
 }
 
 @InvokeArg
 class SpeakArgs {
     var text: String = ""
-    var lang: String = "en-US"
+    var lang: String = "de-DE"
     var male: Boolean = true
     var rate: Float = 1f
 }
@@ -100,14 +100,14 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     @PermissionCallback
     private fun micAnswered(invoke: Invoke) {
         if (getPermissionState("microphone") == PermissionState.GRANTED) startListening(invoke)
-        else invoke.reject("Microphone permission denied")
+        else invoke.reject("Ich darf das Mikrofon nicht benutzen. Erlaube es in den Android-Einstellungen.")
     }
 
     private fun startListening(invoke: Invoke) {
         val args = invoke.parseArgs(ListenArgs::class.java)
         activity.runOnUiThread {
             if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
-                invoke.reject("This phone has no speech recognizer")
+                invoke.reject("Dieses Tablet hat keine Spracherkennung.")
                 return@runOnUiThread
             }
             if (pending != null) {
@@ -132,7 +132,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private fun fail(invoke: Invoke, error: Int) {
         if (pending !== invoke) return
         pending = null
-        invoke.reject(if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED) "Your phone's speech service isn't answering. Tap the core to try again." else "Speech recognizer error $error")
+        invoke.reject(if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED) "Die Spracherkennung antwortet nicht. Tippe auf die Kugel und versuch es noch einmal." else "Fehler $error bei der Spracherkennung.")
     }
 
     // One recognizer, reused. Destroying and re-binding it for every sentence makes some
@@ -179,15 +179,15 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            // Android 13 and newer: words of ours it otherwise hears wrong ("orb mode" became "OB mode")
-            putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Ultron", "orb mode", "humanoid mode", "Pilot"))
+            // Android 13 and newer: words of ours it otherwise hears wrong
+            putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Ultron", "Kugel", "Humanoid", "Pilot"))
         })
     }
 
     /** The voice you chose in Settings. Where the phone has none, its usual one, lowered or raised. */
     private fun choose(t: TextToSpeech, want: Locale, male: Boolean) {
         // Without that language Android silently keeps the last one: English read by a Hindi voice.
-        val locale = if (t.setLanguage(want) >= TextToSpeech.LANG_AVAILABLE) want else Locale.US.also { t.language = it }
+        val locale = listOf(want, Locale.GERMANY).firstOrNull { t.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE } ?: Locale.US.also { t.language = it }
         val key = "$locale $male"
         val voice = chosen[key] ?: find(t, locale, male)?.also { if (!it.isNetworkConnectionRequired) chosen[key] = it }
         using = voice?.takeIf { t.setVoice(it) == TextToSpeech.SUCCESS }
@@ -240,7 +240,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(SpeakArgs::class.java)
         val t = tts
         if (t == null || !ttsReady) {
-            invoke.reject("Text-to-speech is not ready")
+            invoke.reject("Die Sprachausgabe ist noch nicht bereit.")
             return
         }
         val id = UUID.randomUUID().toString()
@@ -265,7 +265,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(QrArgs::class.java)
         val gray = Base64.decode(args.gray, Base64.DEFAULT)
         val w = args.width
-        if (w <= 0 || gray.size < w || gray.size > 4_000_000) return invoke.reject("Bad picture")
+        if (w <= 0 || gray.size < w || gray.size > 4_000_000) return invoke.reject("Das Bild ist nicht lesbar.")
         val h = gray.size / w
         val out = JSObject()
         val picture = PlanarYUVLuminanceSource(gray, w, h, 0, 0, w, h, false)

@@ -6,8 +6,9 @@ data class VoiceInfo(val name: String, val lang: String, val country: String, va
 /** Which voice speaks. Android doesn't say whether a voice is male, so its name has to tell. */
 object VoiceRules {
     // Google's voices are named like "en-in-x-end-local"; the three letters are the speaker.
-    private val MALE = setOf("end", "ene", "gbb", "gbd", "rjs", "iol", "iom", "tpd", "hid", "hie", "ptd")
-    private val FEMALE = setOf("ena", "enc", "gba", "gbc", "gbg", "fis", "sfg", "iob", "iog", "tpc", "tpf", "hia", "hic", "cfn", "afs", "pte")
+    // The German ones as in github.com/readium/speech (json/de.json).
+    private val MALE = setOf("end", "ene", "gbb", "gbd", "rjs", "iol", "iom", "tpd", "hid", "hie", "ptd", "deb", "deg")
+    private val FEMALE = setOf("ena", "enc", "gba", "gbc", "gbg", "fis", "sfg", "iob", "iog", "tpc", "tpf", "hia", "hic", "cfn", "afs", "pte", "dea", "nfh")
 
     /** true = male, false = female, null = the name doesn't say. */
     fun isMale(name: String): Boolean? {

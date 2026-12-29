@@ -30,6 +30,7 @@ function applyTheme() {
 }
 
 applyTheme();
+if (onPhone()) document.documentElement.lang = 'de'; // hyphens, quotes and TalkBack
 
 // Fetch the API base URL from the Tauri backend before rendering.
 // This ensures ULTRON_PORT is defined in one place (the Rust backend).

@@ -31,10 +31,12 @@ object Lessons {
 
     // Only a count may change in a name. Any other number says which one it is: the 3:33 alarm, Light 2.
     private val COUNT = Regex("""(?<![\w:.])\d[\d,.]*\+?(?=\s+(?:unread|new|missed|notifications?)\b)""")
-    private fun noCounts(label: String) = words(label).replace(COUNT, "0")
+    // German also bends the words after it: "1 ungelesene Nachricht", "3 ungelesene Nachrichten". Only the beginnings stay.
+    private val COUNT_DE = Regex("""(?<![\p{L}\p{N}_:.])\d[\d,.]*\+?\s+(?:(ungelesen|neu|verpasst)(?:e[nrs]?)?(?!\p{L})(?:\s+(nachricht|anruf|benachrichtigung|mitteilung|e-mail|mail|chat)(?:en|e|s)?(?!\p{L}))?|(benachrichtigung|mitteilung)(?:en)?(?!\p{L}))""")
+    private fun noCounts(label: String) = words(label).replace(COUNT, "0").replace(COUNT_DE) { m -> (listOf("0") + m.groupValues.drop(1).filter { it.isNotEmpty() }).joinToString(" ") }
 
-    // A text that is only a time or a short number: "9:00 AM", "2", "Light 2". Never a longer one: that could be a code.
-    private val WHICH = Regex("""(?:\p{L}+ )?#?\d{1,3}(?:[:.]\d{1,2})*(?:\s?[ap]\.?m\.?)?""", RegexOption.IGNORE_CASE)
+    // A text that is only a time or a short number: "9:00 AM", "9:00 Uhr", "2", "Light 2". Never a longer one: that could be a code.
+    private val WHICH = Regex("""(?:\p{L}+ )?#?\d{1,3}(?:[:.]\d{1,2})*(?:\s?(?:[ap]\.?m\.?|uhr))?""", RegexOption.IGNORE_CASE)
 
     /**
      * The number a row goes by, or two (from, until), one per line. words = the texts in it.
@@ -74,9 +76,9 @@ object Lessons {
         for (way in ways) {
             val hits = here.filter { i -> way(spots[i]) && other(a.near, spots[i].near).also { if (elsewhere?.second.isNullOrEmpty()) elsewhere = it ?: elsewhere } == null }
             if (hits.size == 1) return hits[0] to ""
-            if (hits.size > 1) return null to "there are ${hits.size} called \"${name(a)}\""
+            if (hits.size > 1) return null to "„${name(a)}“ gibt es hier ${hits.size} Mal"
         }
-        return null to (elsewhere?.let { (was, now) -> "\"${name(a)}\" was next to \"$was\", but ${if (now.isEmpty()) "I can't see that now" else "now it's next to \"$now\""}" } ?: "I can't find \"${name(a)}\"")
+        return null to (elsewhere?.let { (was, now) -> "„${name(a)}“ war neben „$was“, ${if (now.isEmpty()) "das sehe ich jetzt nicht" else "jetzt steht dort „$now“"}" } ?: "„${name(a)}“ finde ich nicht")
     }
 
     /** Can it be found again later? A button with no words and no name can't. */
@@ -85,14 +87,14 @@ object Lessons {
     /** Card numbers, codes and passwords are never learned. */
     fun secret(label: String, code: String, text: String) = !PilotRules.typable(text) || PilotRules.secretField(label, code) || PilotRules.redact(text) != text
 
-    fun name(a: Act) = a.title.ifBlank { a.label }.ifBlank { a.code.replace('_', ' ') }.ifBlank { "the text box" }.take(60)
+    fun name(a: Act) = a.title.ifBlank { a.label }.ifBlank { a.code.replace('_', ' ') }.ifBlank { "Textfeld" }.take(60)
 
     /** The step in your words. app = the app's name, for "open". */
     fun say(a: Act, app: String = a.pkg) = when (a.cmd) {
-        "open" -> "Open $app"
-        "type" -> "Type \"${a.text.take(40)}\""
-        "press" -> if (a.text == "back") "Go back" else "Press Enter"
-        else -> if (a.on == null) "Tap \"${name(a)}\"" else "Switch \"${name(a)}\" ${if (a.on) "on" else "off"}"
+        "open" -> "$app öffnen"
+        "type" -> "„${a.text.take(40)}“ schreiben"
+        "press" -> if (a.text == "back") "Zurückgehen" else "Enter drücken"
+        else -> "„${name(a)}“ ${if (a.on == null) "antippen" else if (a.on) "einschalten" else "ausschalten"}"
     }
 }
 

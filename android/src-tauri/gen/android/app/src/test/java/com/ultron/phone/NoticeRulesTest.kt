@@ -27,4 +27,9 @@ class NoticeRulesTest {
         assertFalse("an older Android has no such text", NoticeRules.isHidden("", "", emptyList()))
         assertFalse("your own message has no sender", NoticeRules.isHidden("On my way", "", listOf(null)))
     }
+
+    @Test fun keepsGermanLoginCodesQuiet() {
+        for (t in listOf("482913 ist dein Bestätigungscode", "Ihre TAN lautet 482913", "Dein WhatsApp-Code: 482-913", "Einmalpasswort: 4821", "mTAN 482913")) assertTrue(t, NoticeRules.hasCode(t))
+        for (t in listOf("Essen um 8?", "Dein Paket 482913 ist da", "PLZ 10115 Berlin", "Bring 200 Tannenzweige mit", "Reisepass 2 Fotos, 350 Euro")) assertFalse(t, NoticeRules.hasCode(t))
+    }
 }

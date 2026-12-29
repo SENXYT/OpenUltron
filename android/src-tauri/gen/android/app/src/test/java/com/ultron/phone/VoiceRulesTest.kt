@@ -34,4 +34,13 @@ class VoiceRulesTest {
         assertEquals(false, VoiceRules.isMale("English Female 1"))
         assertNull(VoiceRules.isMale("en-US-language"))
     }
+
+    @Test fun speaksGerman() {
+        val german = listOf("dea", "nfh", "deb", "deg").map { v("de-de-x-$it-local", "deu", "DEU") } + v("de-DE-language", "deu", "DEU")
+        assertEquals("de-de-x-deb-local", VoiceRules.pick(german, "deu", "DEU", true)?.name)
+        assertEquals("de-de-x-dea-local", VoiceRules.pick(german, "deu", "DEU", false)?.name)
+        assertEquals("de-de-x-deg-local", VoiceRules.pick(german.filter { "deb" !in it.name }, "deu", "DEU", true)?.name)
+        assertEquals("de-de-x-nfh-local", VoiceRules.pick(german.filter { "dea" !in it.name }, "deu", "DEU", false)?.name)
+        assertEquals(true, VoiceRules.isMale("de-DE-SMTm00"))
+    }
 }

@@ -17,4 +17,14 @@ class CommandAlarmTest {
         assertEquals(null, alarmFor(at(4, 37, 0), 30)) // under a minute
         assertEquals(null, alarmFor(at(4, 37, 30), 86_400)) // would ring today, not tomorrow
     }
+
+    @Test fun saysTimesInGerman() {
+        assertEquals("7:05 Uhr", CommandPlugin.clock(7, 5))
+        assertEquals("0:00 Uhr", CommandPlugin.clock(0, 0))
+        assertEquals("19:30 Uhr", CommandPlugin.clock(19, 30))
+        assertEquals("1 Stunde 5 Minuten", CommandPlugin.span(3900))
+        assertEquals("10 Minuten", CommandPlugin.span(600))
+        assertEquals("2 Stunden 1 Minute 1 Sekunde", CommandPlugin.span(7261))
+        assertEquals("30 Sekunden", CommandPlugin.span(30))
+    }
 }

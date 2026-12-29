@@ -51,14 +51,27 @@ class PilotPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** The rules an AI gets, for the test that shows whether it can drive (frontend/src/lib/pilotTest.ts). */
+    @Command
+    fun prompt(invoke: Invoke) = invoke.resolve(JSObject().apply { put("prompt", PilotRules.PROMPT) })
+
+    /** said: what to tell the user. used: what each route was asked, in the order the app gave them. */
     @Command
     fun fly(invoke: Invoke) {
         val args = invoke.parseArgs(FlyArgs::class.java)
         val service = PilotService.on ?: return invoke.reject("off")
-        val routes = args.routes.filter { val u = Uri.parse(it.url); u.scheme == "https" && u.authority in CLOUDS && u.path?.endsWith("/chat/completions") == true }
-            .map { PilotRoute(it.url, it.key, JSONObject(it.body)) }
+        val given = args.routes.map { r ->
+            val u = Uri.parse(r.url)
+            if (u.scheme == "https" && u.authority in CLOUDS && u.path?.endsWith("/chat/completions") == true) PilotRoute(r.url, r.key, JSONObject(r.body)) else null
+        }
+        val routes = given.filterNotNull()
         if (routes.isEmpty() || args.request.isBlank()) return invoke.reject("no AI")
-        work.execute { invoke.resolve(JSObject().apply { put("said", service.fly(args.request, routes)) }) }
+        work.execute {
+            val said = service.fly(args.request, routes)
+            val used = JSONArray()
+            for (c in PilotRules.counts(given.map { it?.tally })) used.put(JSONObject().put("asked", c.asked).put("status", c.status).put("retry", c.retry).put("body", c.body))
+            invoke.resolve(JSObject().apply { put("said", said); put("used", used) })
+        }
     }
 
     /** Watches you do a task once and keeps it under [LessonArgs.name]. No AI sees any of it. */
@@ -70,7 +83,7 @@ class PilotPlugin(private val activity: Activity) : Plugin(activity) {
         work.execute {
             val (steps, said) = service.learn(name)
             val saved = steps.isEmpty() || try { lessons.put(name, steps); true } catch (_: Exception) { false }
-            invoke.resolve(JSObject().apply { put("said", if (saved) said else "I couldn't save that. Is the phone's storage full?") })
+            invoke.resolve(JSObject().apply { put("said", if (saved) said else "Das konnte ich nicht speichern. Ist der Speicher voll?") })
         }
     }
 
@@ -100,11 +113,11 @@ class PilotPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun halt(invoke: Invoke) {
-        PilotService.on?.halt("You stopped me.")
+        PilotService.on?.halt("Du hast mich angehalten.")
         invoke.resolve()
     }
 
     private companion object {
-        val CLOUDS = setOf("integrate.api.nvidia.com", "openrouter.ai", "generativelanguage.googleapis.com", "api.anthropic.com", "api.openai.com", "api.z.ai")
+        val CLOUDS = setOf("integrate.api.nvidia.com", "openrouter.ai", "generativelanguage.googleapis.com", "api.anthropic.com", "api.openai.com", "api.z.ai", "api.groq.com")
     }
 }

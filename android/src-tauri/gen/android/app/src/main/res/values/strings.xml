@@ -2,5 +2,5 @@
     <string name="app_name">"Mein Ultron"</string>
     <string name="main_activity_title">"Mein Ultron"</string>
     <string name="pilot_name">Ultron Pilot</string>
-    <string name="pilot_about">Lets Ultron read the screen, tap and type for you, only while it does something you asked for in Ultron. The words on the screen then go to the AI you chose. It asks before sending, buying or deleting, never types passwords, and stays out of banking apps. Stop it with the STOP button.</string>
+    <string name="pilot_about">Ultron darf damit den Bildschirm lesen, tippen und schreiben. Das passiert nur, wenn du in Ultron darum bittest. Die Wörter auf dem Bildschirm gehen dann an die KI, die du gewählt hast. Ultron fragt vor dem Senden, Kaufen und Löschen. Passwörter tippt er nie, und Banking-Apps lässt er in Ruhe. Mit STOPP hältst du ihn an.</string>
 </resources>

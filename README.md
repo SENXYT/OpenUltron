@@ -1,3 +1,7 @@
+> **Mein Ultron:** Das ist ein persönlicher Fork für ein Samsung-Tablet, auf Deutsch.
+> **[App herunterladen](https://github.com/SENXYT/OpenUltron/releases/latest/download/mein-ultron-arm64.apk)** · **[Anleitung](docs/getting-started/tablet.md)** · [Stand der Arbeit](PROGRESS.md).
+> Alles darunter beschreibt das Originalprojekt [Open Ultron](https://github.com/codeWithNitish01/OpenUltron).
+
 <div align="center">
 
 <img src="assets/ultron-banner.png" alt="Open Ultron: the glowing red neural orb next to the word ULTRON" width="820">

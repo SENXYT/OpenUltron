@@ -40,6 +40,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 
 @InvokeArg
 class SaveQrArgs {
@@ -82,7 +83,8 @@ class VaultArgs {
 /**
  * Ultron's brain on the phone, without the PC.
  * cloud: a chat request to an AI service that refuses calls from web pages (no CORS),
- *   only the ones listed in CLOUDS. Answers line by line.
+ *   only the ones listed in CLOUDS. Answers line by line. Refused: the status, and for a used-up
+ *   limit also when to come back: 429 {"retry":"37","body":"..."}.
  * gemma: Google's Gemma, running on this phone (LiteRT-LM). Nothing leaves the phone.
  * gemmawarm: loads it before you ask, so the first answer comes sooner.
  * gemmaget / gemmastatus / gemmadelete: its one-time download, by Android's own
@@ -104,7 +106,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(CloudArgs::class.java)
         val uri = Uri.parse(args.url)
         if (uri.scheme != "https" || uri.authority !in CLOUDS || uri.path?.endsWith("/chat/completions") != true)
-            return invoke.reject("Not an AI service Ultron knows")
+            return invoke.reject("Diesen KI-Dienst kennt Ultron nicht")
         work.execute {
             var c: HttpURLConnection? = null
             try {
@@ -119,7 +121,11 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.setRequestProperty("Authorization", "Bearer ${args.key}")
                 conn.outputStream.use { it.write(args.body.toByteArray()) }
-                if (conn.responseCode != 200) return@execute invoke.reject("${conn.responseCode}")
+                val code = conn.responseCode
+                if (code != 200) return@execute invoke.reject(if (!PilotRules.isLimit(code)) "$code" else {
+                    val said = runCatching { PilotRules.start(conn.errorStream?.bufferedReader(), args.key) }.getOrDefault("")
+                    "$code ${JSONObject().put("retry", conn.getHeaderField("Retry-After") ?: "").put("body", said)}"
+                })
                 conn.inputStream.bufferedReader().forEachLine { if (it.isNotEmpty()) text(args.onData, it) }
                 end(args.onData)
                 invoke.resolve()
@@ -183,7 +189,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun gemma(invoke: Invoke) {
         val args = invoke.parseArgs(GemmaArgs::class.java)
-        if (!model.exists()) return invoke.reject("Gemma is not on this phone yet")
+        if (!model.exists()) return invoke.reject("Gemma ist noch nicht auf diesem Tablet.")
         work.execute {
             var stopped = false
             var spoke = false
@@ -227,19 +233,19 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
             } catch (e: Throwable) {
                 if (stopped && onGpu) clearStrikes() // you stopped it, it didn't crash
                 Log.w("Ultron", "Gemma", e) // the engine's own words help nobody on screen
-                invoke.reject(if (stopped) "Stopped" else "Gemma couldn’t run on this phone. Close other apps and try again, or add a free AI key.")
+                invoke.reject(if (stopped) "Stopped" else "Gemma läuft gerade nicht auf diesem Tablet. Schließ andere Apps und versuch es noch einmal. Oder trag einen kostenlosen KI-Schlüssel ein.")
             }
         }
     }
 
     @Command
     fun gemmaget(invoke: Invoke) {
-        val dir = activity.getExternalFilesDir(null) ?: return invoke.reject("This phone has no storage for it")
+        val dir = activity.getExternalFilesDir(null) ?: return invoke.reject("Dieses Tablet hat dafür keinen Speicher.")
         downloads.remove(prefs.getLong(ID, -1))
         clearParts()
-        if (dir.usableSpace < SIZE + 500_000_000) return invoke.reject("Gemma needs 3 GB of free space. Clear some and try again.")
+        if (dir.usableSpace < SIZE + 500_000_000) return invoke.reject("Gemma braucht 3 GB freien Speicher. Mach etwas Platz und versuch es noch einmal.")
         val r = DownloadManager.Request(Uri.parse(MODEL_URL))
-            .setTitle("Gemma for Ultron")
+            .setTitle("Gemma für Ultron")
             .setDestinationInExternalFilesDir(activity, null, "gemma.part")
             .setAllowedOverMetered(false) // 2.5 GB: not on mobile data
         prefs.edit().putLong(ID, downloads.enqueue(r)).remove(GPU_STRIKES).remove(FAILED).commit()
@@ -317,12 +323,12 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     // ------------------------------------------------------- getting a key
     @Command
     fun open(invoke: Invoke) {
-        val url = PAGES[invoke.parseArgs(OpenArgs::class.java).page] ?: return invoke.reject("Unknown page")
+        val url = PAGES[invoke.parseArgs(OpenArgs::class.java).page] ?: return invoke.reject("Diese Seite kenne ich nicht.")
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             invoke.resolve()
         } catch (_: Exception) {
-            invoke.reject("No browser on this phone. Open $url on another device.")
+            invoke.reject("Auf diesem Tablet ist kein Browser. Öffne $url auf einem anderen Gerät.")
         }
     }
 
@@ -330,7 +336,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun saveqr(invoke: Invoke) {
         val png = Base64.decode(invoke.parseArgs(SaveQrArgs::class.java).png, Base64.DEFAULT)
-        if (Build.VERSION.SDK_INT < 29) return invoke.reject("This Android can't save it from here. Take a screenshot instead.")
+        if (Build.VERSION.SDK_INT < 29) return invoke.reject("Dieses Android kann das nicht speichern. Mach stattdessen ein Bildschirmfoto.")
         work.execute {
             val gallery = activity.contentResolver
             val about = ContentValues().apply {
@@ -346,7 +352,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
             } catch (e: Exception) {
                 Log.w("Ultron", "Saving the QR code", e)
                 file?.let { gallery.delete(it, null, null) } // no empty picture in the gallery
-                invoke.reject("I couldn't save it. Take a screenshot instead.")
+                invoke.reject("Das konnte ich nicht speichern. Mach stattdessen ein Bildschirmfoto.")
             }
         }
     }
@@ -440,10 +446,11 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private companion object {
-        val CLOUDS = setOf("integrate.api.nvidia.com", "api.anthropic.com", "api.z.ai")
+        val CLOUDS = setOf("integrate.api.nvidia.com", "api.anthropic.com", "api.z.ai", "api.groq.com")
         val PAGES = mapOf(
             "openrouter" to "https://openrouter.ai/settings/keys",
             "nvidia" to "https://build.nvidia.com/settings/api-keys",
+            "groq" to "https://console.groq.com/keys",
             "google" to "https://aistudio.google.com/apikey",
             "claude" to "https://platform.claude.com/settings/keys",
             "openai" to "https://platform.openai.com/api-keys",
