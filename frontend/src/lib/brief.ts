@@ -10,13 +10,13 @@ const WET = 50; // percent chance of rain worth an umbrella
 
 async function sky(city: string, signal: AbortSignal): Promise<string> {
   const found = await forecast(city, signal);
-  if (found === '') return 'For the weather, say “morning brief for” and your city once.';
-  if (!found) return `I found no place called ${city || 'that'}.`;
+  if (found === '') return 'Für das Wetter sag einmal „Morgenbriefing für“ und deine Stadt.';
+  if (!found) return `Ich habe ${city ? `keinen Ort namens ${city}` : 'diesen Ort nicht'} gefunden.`;
   const { at, c, d } = found, n = Math.round, rain = d.precipitation_probability_max[0];
   return (
-    `In ${at.name} it’s ${n(c.temperature_2m)} degrees and ${SKY[c.weather_code] ?? 'mixed'}. ` +
-    `Today: ${SKY[d.weather_code[0]] ?? 'mixed'}, ${n(d.temperature_2m_min[0])} to ${n(d.temperature_2m_max[0])} degrees` +
-    (rain >= WET ? `, ${rain} percent chance of rain, so take an umbrella.` : '.')
+    `In ${at.name} sind es ${n(c.temperature_2m)} Grad, ${SKY[c.weather_code] ?? 'wechselhaft'}. ` +
+    `Heute: ${SKY[d.weather_code[0]] ?? 'wechselhaft'}, ${n(d.temperature_2m_min[0])} bis ${n(d.temperature_2m_max[0])} Grad` +
+    (rain >= WET ? `, ${rain} Prozent Regenrisiko, nimm einen Schirm mit.` : '.')
   );
 }
 
@@ -24,12 +24,13 @@ async function headlines(): Promise<string> {
   // "Title - Paper (28 Dec 2026)": only the title is worth hearing.
   const titles = readNews(await lookup('news', '')).slice(0, 3).map((x) => x.replace(/ \(\d+ \w+ \d+\)$/, '').replace(/ - (?!.* - ).*$/, '').trim());
   if (!titles.length) throw new Error('no news');
-  return `In the news: ${titles.map((x) => (/[.!?]$/.test(x) ? x : `${x}.`)).join(' ')}`;
+  return `Aus den Nachrichten: ${titles.map((x) => (/[.!?]$/.test(x) ? x : `${x}.`)).join(' ')}`;
 }
 
 async function battery(): Promise<string> {
   const said = (await invoke<{ said?: string }>('plugin:ultroncommand|run', { action: 'battery' })).said ?? '';
-  return Number(said.match(/(\d+) percent/)?.[1] ?? 100) < LOW && !/charging/.test(said) ? said : '';
+  // CommandPlugin.kt says "Dein Akku ist bei 27 Prozent.", with "und lädt" while charging.
+  return Number(said.match(/(\d+) Prozent/)?.[1] ?? 100) < LOW && !/und lädt/.test(said) ? said : '';
 }
 
 /** What Ultron says. *city* is remembered for the next time; empty means the last one. Never throws. */
@@ -38,13 +39,13 @@ export async function brief(city: string): Promise<string> {
   const late = new Promise<never>((_, no) => soon.addEventListener('abort', () => no(new Error('too slow'))));
   const got = async (part: Promise<string>) => Promise.race([part, late]).catch(() => null);
   const [weather, news, power] = await Promise.all([got(sky(city, soon)), got(headlines()), got(battery())]);
-  const missing = [weather === null && 'the weather', news === null && 'the news'].filter(Boolean);
+  const missing = [weather === null && 'das Wetter', news === null && 'die Nachrichten'].filter(Boolean);
   return [
-    `Good ${h >= 4 && h < 12 ? 'morning' : h >= 12 && h < 17 ? 'afternoon' : 'evening'}.`,
-    `It’s ${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^(\w+) /, '$1, ')}.`,
+    `Guten ${h >= 4 && h < 12 ? 'Morgen' : h >= 12 && h < 17 ? 'Tag' : 'Abend'}.`,
+    `Heute ist ${now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}.`,
     weather,
     news,
     power,
-    missing.length === 2 ? 'I couldn’t reach the internet for the weather and the news.' : missing.length ? `I couldn’t get ${missing[0]}.` : '',
+    missing.length === 2 ? 'Für Wetter und Nachrichten habe ich das Internet nicht erreicht.' : missing.length ? `Ich konnte ${missing[0]} nicht abrufen.` : '',
   ].filter(Boolean).join(' ');
 }

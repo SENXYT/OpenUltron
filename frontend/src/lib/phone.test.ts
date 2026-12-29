@@ -3,6 +3,23 @@ import { cameraCommand, askedLook, isBlack, localModel, lookCommand, shownLook, 
 
 describe('cameraCommand', () => {
   it.each([
+    ['Öffne die Kamera', 'on'],
+    ['Ultron, kannst du bitte die Kamera öffnen?', 'on'],
+    ['mach die Kamera an', 'on'],
+    ['Frontkamera', 'front'],
+    ['öffne die Selfiekamera', 'front'],
+    ['wechsle zur Rückkamera', 'back'],
+    ['beide Kameras', 'both'],
+    ['Kamera wechseln', 'front'],
+    ['Kamera umdrehen', 'front'],
+    ['Kamera schließen', 'off'],
+    ['mach die Kamera aus', 'off'],
+    ['Kamera zu', 'off'],
+  ])('Deutsch: %s -> %s', (said, want) => expect(cameraCommand(said, 'back')).toBe(want));
+
+  it.each(['welche Kamera soll ich kaufen', 'was ist vor der Kamera', 'mach die Tür zu', 'Kamera'])('Deutsch, an die KI: %s', (said) => expect(cameraCommand(said, 'back')).toBeNull());
+
+  it.each([
     ['Ultron, open the front camera.', 'front'],
     ['switch to the rear camera', 'back'],
     ['use both cameras', 'both'],
@@ -24,6 +41,24 @@ describe('cameraCommand', () => {
 });
 
 describe('lookCommand', () => {
+  it.each([
+    ['Kugel', 'orb'],
+    ['Kugelmodus', 'orb'],
+    ['zurück zur Kugel', 'orb'],
+    ['Ultron, wechsle bitte wieder zur Kugel.', 'orb'],
+    ['Humanoid', 'humanoid'],
+    ['Menschenform', 'humanoid'],
+    ['menschliche Gestalt', 'humanoid'],
+    ['zeig dich als Humanoid', 'humanoid'],
+    ['Hologramm', 'humanoid'],
+    ['Hologramm an', 'humanoid'],
+    ['Hologramm aus', 'orb'],
+  ])('Deutsch: %s -> %s', (said, want) => expect(lookCommand(said)).toBe(want));
+
+  it.each(['was ist ein Humanoid', 'erzähl mir über Hologramme', 'bist du ein Humanoid', 'wie groß ist die Kugel', 'berechne das Volumen einer Kugel', 'such nach humanoiden Robotern'])(
+    'Deutsch, an die KI: %s',
+    (said) => expect(lookCommand(said)).toBeNull(),
+  );
   it.each(['I need a human version of this email', 'rewrite this paragraph as a human version'])('leaves %s to the AI', (said) => {
     expect(lookCommand(said)).toBeNull();
   });
@@ -76,6 +111,9 @@ it('reads the look the AI chose', () => {
   expect(askedLook('Switching to my humanoid form.')).toBe('humanoid');
   expect(askedLook('Take a look: orb weavers are spiders.')).toBeNull();
   expect(askedLook('I can go back to the orb if you like.')).toBeNull();
+  expect(askedLook('Zurück zur Kugel.')).toBe('orb');
+  expect(askedLook('Ich wechsle in meine humanoide Gestalt.')).toBe('humanoid');
+  expect(askedLook('Ich kann zurück zur Kugel wechseln, wenn du magst.')).toBeNull();
 });
 
 describe('withImage', () => {

@@ -52,7 +52,7 @@ export function toWav16k(samples: Float32Array, rate: number): Blob {
 const STOPPED_ON = [
   'a an the and or but so because if when then than to of for from with in on at by about my your is are um+ uh+ er+ hmm+ like maybe',
   'too', // how Whisper hears a last "to"
-  'und oder aber weil dass wenn für mit von der den dem eine einen meine meinen', // German
+  'und oder aber weil dass wenn für mit von der den dem eine einen meine meinen einem einer meinem meiner zum zur beim sowie ob äh+ ähm+', // German
   'y o pero porque que de del para con por en el los las un una mi', // Spanish
   'et ou mais du des pour avec dans le les une mon', // French
   'e ma perché che di per il', // Italian

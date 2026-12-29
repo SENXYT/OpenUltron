@@ -16,9 +16,9 @@ const color = (label: string) => ({ label, c: '#f00' });
 const html = (page: SettingsPage, more: Partial<Props> = {}) =>
   renderToStaticMarkup(
     <PhoneSettings page={page} onPage={vi.fn()} settings={settings} update={vi.fn()} onReset={vi.fn()} onLook={vi.fn()}
-      accents={{ ultron: color('Ultron red'), neon: color('Neon'), arc: color('Arc'), crimson: color('Crimson'), gold: color('Gold'), emerald: color('Emerald'), violet: color('Violet') }}
+      accents={{ ultron: color('Ultron-Rot'), neon: color('Neon'), arc: color('Arc'), crimson: color('Crimson'), gold: color('Gold'), emerald: color('Emerald'), violet: color('Violett') }}
       pcVoices={[['bm_george', 'George'], ['bf_emma', 'Emma']]} phoneVoices={[]} link={loadLink()} linked={false} onLink={vi.fn()} onSave={vi.fn()}
-      onScan={vi.fn()} onForget={vi.fn()} adhd={null} onAdhd={vi.fn()} supporter={null} onKey={vi.fn()} onSupport={vi.fn()}
+      onScan={vi.fn()} onForget={vi.fn()} adhd={null} onAdhd={vi.fn()}
       {...more} />,
   ).replace(/<style>.*?<\/style>/gs, '');
 
@@ -30,8 +30,8 @@ beforeEach(() => {
 it('lists every topic with its value now, About and help last', () => {
   const menu = html('menu');
   const names = [...menu.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
-  expect(names).toEqual(['AI and keys', 'Your PC', 'Voice and language', 'Conversation', 'Look and theme', 'Support Ultron', 'About and help']);
-  for (const now of ['Add a free key', 'Female, English (India)', 'Short replies, calls you sir', 'Neural orb, Ultron red', `Version ${APP_VERSION}`]) expect(menu).toContain(now);
+  expect(names).toEqual(['KI und Schlüssel', 'Pilot', 'Dein PC', 'Stimme und Sprache', 'Gespräch', 'Aussehen', 'Info und Hilfe']);
+  for (const now of ['Kostenlosen Schlüssel hinzufügen', 'Weiblich, Englisch (Indien)', 'Kurze Antworten, nennt dich sir', 'Neuronale Kugel, Ultron-Rot', `Version ${APP_VERSION}`]) expect(menu).toContain(now);
 });
 
 it('never offers updates or problem reports of the original project', () => {
@@ -41,22 +41,22 @@ it('never offers updates or problem reports of the original project', () => {
 it('keeps every setting reachable', () => {
   const linked = { linked: true, adhd: false };
   const on: [SettingsPage, string[], Partial<Props>?][] = [
-    ['ai', ['OpenRouter', 'NVIDIA', 'Google', 'Claude', 'OpenAI', 'Gemma on this phone', 'Another AI']],
-    ['gemma', ['Download (2.5 GB']],
-    ['other', ['API key', 'Model', 'API address']],
-    ['pc', ['Standalone', 'Linked to my PC']],
-    ['pc', ['Your PC answers with'], linked],
-    ['voice', ['Language you speak', 'Male', 'Female', 'Speaking speed', 'Say “Ultron” to start']],
-    ['voice', ['Voice engine', 'Emma'], linked],
-    ['talk', ['Replies', 'Ultron calls you', 'Who made it']],
-    ['talk', ['ADHD mode'], linked],
-    ['look', ['Neural orb', 'Web orb', 'Humanoid', 'aria-label="Violet"']],
-    ['support', ['Supporter key', 'Support Ultron']],
-    ['about', ['Neue Version holen', 'What’s new', 'What you can say', 'Privacy', 'Source code', 'Original project', 'Credits', '@mrashwathama on Instagram', 'Open projects', 'Reset settings']],
+    ['ai', ['OpenRouter', 'NVIDIA', 'Google', 'Claude', 'OpenAI', 'Gemma auf dem Tablet', 'Andere KI']],
+    ['gemma', ['Herunterladen (2,5 GB']],
+    ['other', ['API-Schlüssel', 'Modell', 'API-Adresse']],
+    ['pc', ['Allein', 'Mit meinem PC']],
+    ['pc', ['Dein PC antwortet mit'], linked],
+    ['voice', ['Sprache, die du sprichst', 'Männlich', 'Weiblich', 'Sprechtempo', 'Erst auf „Ultron“ hören']],
+    ['voice', ['Stimme kommt von', 'Emma'], linked],
+    ['talk', ['Antworten', 'Ultron nennt dich']],
+    ['talk', ['ADHS-Modus'], linked],
+    ['look', ['Neuronale Kugel', 'Netz-Kugel', 'Figur', 'aria-label="Violett"']],
+    ['pilot', ['Pilot tippt in anderen Apps', 'Noch keine KI']],
+    ['about', ['Neue Version holen', 'Was ist neu', 'Was du sagen kannst', 'Datenschutz', 'Quellcode', 'Originalprojekt', 'Danke an', '@mrashwathama auf Instagram', 'Offene Projekte', 'Einstellungen zurücksetzen']],
     ['notes', NOTES.map((n) => `Version ${n.version}`)],
   ];
   for (const [page, texts, more] of on) for (const t of texts) expect(html(page, more), page).toContain(t);
-  expect(html('talk')).not.toContain('ADHD');
+  expect(html('talk')).not.toContain('ADHS');
 });
 
 it('goes back one page at a time', () => {
@@ -68,6 +68,6 @@ it('goes back one page at a time', () => {
 
 it('tells what is new after an update', () => {
   const card = renderToStaticMarkup(<WhatsNew notes={NOTES[0]} onClose={vi.fn()} />);
-  expect(card).toContain(`What’s new in ${NOTES[0].version}`);
+  expect(card).toContain(`Neu in ${NOTES[0].version}`);
   for (const [name] of NOTES[0].items) expect(card).toContain(name);
 });

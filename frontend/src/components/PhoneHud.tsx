@@ -1,22 +1,24 @@
 import { onBackButtonPress } from '@tauri-apps/api/app';
 import '@fontsource-variable/geist';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowUp, Camera, Crosshair, GraduationCap, MessageSquareText, Mic, Orbit, Pencil, PersonStanding, Play, Plus, Settings2, Square, Trash2, X } from 'lucide-react';
+import { Activity, ArrowUp, Camera, Crosshair, GraduationCap, Lock, LockOpen, Mic, Orbit, Pencil, PersonStanding, Play, Plus, Settings2, Square, Trash2, X } from 'lucide-react';
 import { MAIN, type Chats } from '../lib/chats';
 import { onNativePhone } from '../lib/phone';
+import { countsToday } from '../lib/limits';
 import { allowPilot } from '../lib/pilot';
 import { lessons, unlearn, type Lesson } from '../lib/teach';
 
 /**
- * The phone's face: one living core, one line of large text, one glass dock in thumb
- * reach. Everything else (chat, activity, the PC's vitals) waits in a bottom sheet.
+ * The tablet's face: the living core, the chat and one glass dock. Held sideways the chat
+ * stands beside the core, upright below it; a keyboard or a split screen only makes them smaller.
+ * What a linked PC does waits in a bottom sheet.
  * Only the layout lives here: UltronPage keeps the brain, voice and state for PC and phone.
  */
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
-type Line = { role: 'user' | 'ultron' | 'system'; text: string };
-export type Sheet = 'chat' | 'activity' | 'pc';
+type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string };
+export type Sheet = 'activity' | 'pc';
 
-const IDEAS = ['Plan my day', 'What’s in the news today?', 'Explain something new to me'];
+const IDEAS = ['Plane meinen Tag', 'Was gibt es Neues in den Nachrichten?', 'Erklär mir etwas Spannendes'];
 
 /** Android's back button closes the top layer (settings, sheet, camera) before leaving the app. */
 export function useBack(open: boolean, closeTop: () => void) {
@@ -31,10 +33,10 @@ export function useBack(open: boolean, closeTop: () => void) {
 
 function greeting(name: string) {
   const h = new Date().getHours();
-  return `Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}${name ? `, ${name}` : ''}`;
+  return `${h >= 4 && h < 11 ? 'Guten Morgen' : h >= 11 && h < 18 ? 'Hallo' : 'Guten Abend'}${name ? `, ${name}` : ''}`;
 }
 
-const TEACH = 'Let me teach you to ';
+const TEACH = 'Ich bringe dir etwas bei: ';
 
 /** What you taught Ultron, with every step it will do. Nothing to show: nothing on the screen. */
 /** Can Pilot run on this phone: too old, not allowed yet, or ready. */
@@ -47,14 +49,14 @@ function Lessons({ onRun }: { onRun: (name: string) => void }) {
   if (!list.length) return null;
   return (
     <div className="ph-lessons">
-      <h3>Tasks you taught me</h3>
+      <h3>Das hast du mir beigebracht</h3>
       {list.map((l) => (
         <details key={l.name}>
           <summary>{l.name}</summary>
           <ol>{l.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
           <div className="ph-give">
-            <button onClick={() => onRun(l.name)}><Play size={16} aria-hidden /> Do it</button>
-            <button onClick={() => window.confirm(`Forget “${l.name}”?`) && void unlearn(l.name).then(load)}><Trash2 size={16} aria-hidden /> Forget</button>
+            <button onClick={() => onRun(l.name)}><Play size={16} aria-hidden /> Ausführen</button>
+            <button onClick={() => window.confirm(`„${l.name}“ vergessen?`) && void unlearn(l.name).then(load)}><Trash2 size={16} aria-hidden /> Vergessen</button>
           </div>
         </details>
       ))}
@@ -70,31 +72,39 @@ export function ChatBar(p: {
   onNewChat: () => void;
   onRenameChat: (id: string, title: string) => void;
   onDeleteChat: (id: string) => void;
+  onPrivateChat: (id: string, on: boolean) => void;
 }) {
   const { open, list } = p.chats;
-  const title = list.find((c) => c.id === open)?.title || 'New chat';
+  const chat = list.find((c) => c.id === open);
+  const title = chat?.title || 'Neuer Chat';
   const rename = () => {
-    const name = window.prompt('Name of this chat', title);
+    const name = window.prompt('Name für diesen Chat', title);
     if (name?.trim()) p.onRenameChat(open, name);
   };
   const remove = () => {
-    const pc = open === MAIN && p.linked ? ' Your PC keeps its copy.' : '';
-    if (window.confirm(`Delete “${title}”? This can’t be undone.${pc}`)) p.onDeleteChat(open);
+    const pc = open === MAIN && p.linked ? ' Dein PC behält seine Kopie.' : '';
+    if (window.confirm(`„${title}“ löschen? Das geht nicht rückgängig.${pc}`)) p.onDeleteChat(open);
   };
   return (
     <div className="ph-chats">
-      <select value={open} onChange={(e) => p.onChat(e.target.value)} aria-label="Saved chats">
-        {list.map((c) => <option key={c.id} value={c.id}>{c.title || 'New chat'}</option>)}
+      <select value={open} onChange={(e) => p.onChat(e.target.value)} aria-label="Gespeicherte Chats">
+        {list.map((c) => <option key={c.id} value={c.id}>{c.title || 'Neuer Chat'}</option>)}
       </select>
-      <button className="ph-ico" onClick={rename} aria-label="Rename this chat"><Pencil size={20} /></button>
-      <button className="ph-ico" onClick={remove} aria-label="Delete this chat"><Trash2 size={20} /></button>
-      <button className="ph-ico" onClick={p.onNewChat} aria-label="New chat"><Plus size={22} /></button>
+      {onNativePhone() && (
+        <button className={`ph-ico ${chat?.private ? 'on' : ''}`} onClick={() => p.onPrivateChat(open, !chat?.private)} aria-pressed={!!chat?.private} aria-label="Privat: nur Gemma antwortet">
+          {chat?.private ? <Lock size={20} /> : <LockOpen size={20} />}
+        </button>
+      )}
+      <button className="ph-ico" onClick={rename} aria-label="Chat umbenennen"><Pencil size={20} /></button>
+      <button className="ph-ico" onClick={remove} aria-label="Chat löschen"><Trash2 size={20} /></button>
+      <button className="ph-ico" onClick={p.onNewChat} aria-label="Neuer Chat"><Plus size={22} /></button>
     </div>
   );
 }
 
 export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
   phase: Phase;
+  by: string; // the AI that answered last
   local: boolean; // Gemma, on this phone, is answering
   log: Line[];
   heard: string;
@@ -114,6 +124,7 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
   onLook: () => void;
   onVision: () => void;
   onSettings: () => void;
+  onBrains: () => void; // the settings page for the AIs
   onCore: () => void;
   onDraft: (s: string) => void;
   onAsk: (s: string) => void;
@@ -126,19 +137,22 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
     if (phase === 'thinking' || phase === 'speaking') setTalked(true); // an instant answer never thinks
   }, [phase]);
   useEffect(() => {
-    if (p.sheet === 'chat') chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight });
-  }, [p.sheet, log]);
+    chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight });
+  }, [log, p.heard, p.vision, p.chats.open]);
 
   const last = log[log.length - 1];
   const reply = [...log].reverse().find((l) => l.role === 'ultron' && l.text)?.text ?? '';
   const asked = [...log].reverse().find((l) => l.role === 'user')?.text ?? '';
   const waiting = phase === 'thinking' && !(last?.role === 'ultron' && last.text);
-  const head = p.heard || (waiting ? asked : talked && reply ? reply : p.vision ? '' : greeting(p.callMe));
+  const secret = !!p.chats.list.find((c) => c.id === p.chats.open)?.private;
+  // The camera covers the chat, so what was said is shown over its picture.
+  const head = p.vision ? p.heard || (waiting ? asked : talked ? reply : '') : p.heard || (log.length ? '' : greeting(p.callMe));
   const size = head.length < 70 ? 'l' : head.length < 190 ? 'm' : 's';
-  const state = { idle: 'Tap the core to talk', listening: 'Listening', thinking: p.local ? 'Thinking on this phone. The first answer takes the longest.' : 'Thinking', speaking: 'Speaking' }[phase];
+  const state = { idle: 'Tippe auf die Kugel und sprich', listening: 'Ich höre zu', thinking: p.local ? 'Ich denke auf dem Tablet nach. Die erste Antwort dauert am längsten.' : 'Ich denke nach', speaking: 'Ich spreche' }[phase];
   const busy = phase === 'thinking' || phase === 'speaking';
   const typed = !!p.draft.trim();
-  const note = last?.role === 'system' ? last.text : p.waking ? 'The humanoid is loading. It needs the internet for that.' : '';
+  const note = p.waking ? 'Die Figur wird geladen. Dafür braucht sie Internet.' : p.vision && last?.role === 'system' ? last.text : '';
+  const counts = Object.entries(countsToday()).sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name} ${n}`).join(', ');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -156,22 +170,32 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
       <header className="ph-top">
         <div className="ph-id">
           <b>ULTRON</b>
-          <span className={p.linked ? 'on' : ''}>{p.linked ? 'Linked to your PC' : native ? 'Standalone' : 'Not linked'}</span>
+          {native && !p.linked ? (
+            <button onClick={p.onBrains} aria-label="KI und Schlüssel öffnen">
+              {p.by ? `${p.by} antwortet` : 'Bereit'}{counts && ` · heute: ${counts}`}
+            </button>
+          ) : (
+            <span className={p.linked ? 'on' : ''}>{p.linked ? 'Mit deinem PC verbunden' : 'Nicht verbunden'}</span>
+          )}
         </div>
         {native && (
-          <button className="ph-ico" onClick={p.onLook} aria-label={p.look === 'orb' ? 'Show the humanoid' : 'Show the orb'}>
+          <button className="ph-ico" onClick={p.onLook} aria-label={p.look === 'orb' ? 'Figur zeigen' : 'Kugel zeigen'}>
             {p.look === 'orb' ? <PersonStanding size={22} /> : <Orbit size={22} />}
           </button>
         )}
-        <button className="ph-ico" onClick={() => p.onSheet('chat')} aria-label="Chat and activity">
-          <MessageSquareText size={22} />
-        </button>
-        <button className="ph-ico" onClick={p.onSettings} aria-label="Settings">
+        {p.linked && (
+          <button className="ph-ico" onClick={() => p.onSheet('activity')} aria-label="Was dein PC macht">
+            <Activity size={22} />
+          </button>
+        )}
+        <button className="ph-ico" onClick={p.onSettings} aria-label="Einstellungen">
           <Settings2 size={22} />
         </button>
       </header>
 
-      <button className="ph-core" onClick={p.onCore} aria-label={phase === 'idle' ? 'Start talking' : phase === 'listening' ? 'Stop listening' : 'Interrupt'}>
+      <div className="ph-main">
+      <div className="ph-stage">
+      <button className="ph-core" onClick={p.onCore} aria-label={phase === 'idle' ? 'Sprechen' : phase === 'listening' ? 'Zuhören beenden' : 'Unterbrechen'}>
         <svg viewBox="0 0 400 400" aria-hidden>
           <circle cx="200" cy="200" r="190" strokeWidth="6" strokeDasharray="1 8.95" />
           <circle cx="200" cy="200" r="176" strokeWidth="1.5" strokeDasharray="120 1000" className="arc" />
@@ -179,7 +203,7 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
         {p.orb}
       </button>
 
-      {(head || note) && (
+      {(head || note || !p.vision) && (
         <section className="ph-say" aria-live="polite">
           <p className="ph-state">{state}</p>
           {head && <p className={`ph-head ph-${size} ${waiting ? 'ph-wait' : ''}`}>{head}</p>}
@@ -187,37 +211,57 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
         </section>
       )}
 
-      {p.confirm && !p.vision && (
-        <div className="ph-confirm">
-          <button className="on" onClick={() => p.onAsk('Send it')}>Send it</button>
-          <button onClick={() => p.onAsk('Don’t send')}>Don’t send</button>
-        </div>
-      )}
-
-      {!talked && !p.vision && (
+      {!talked && !log.length && !p.vision && (
         <div className="ph-ideas">
-          <button onClick={p.onVision}><Camera size={16} aria-hidden /> Ask about what you see</button>
-          {native && <button onClick={p.onPilot}><Crosshair size={16} aria-hidden /> Pilot: I use your phone for you</button>}
-          {native && <button onClick={() => (p.onDraft(TEACH), document.getElementById('ph-input')?.focus())}><GraduationCap size={16} aria-hidden /> Teach me a task</button>}
+          <button onClick={p.onVision}><Camera size={16} aria-hidden /> Frag zu dem, was du siehst</button>
+          {native && <button onClick={p.onPilot}><Crosshair size={16} aria-hidden /> Pilot: Ich bediene das Tablet für dich</button>}
+          {native && <button onClick={() => (p.onDraft(TEACH), document.getElementById('ph-input')?.focus())}><GraduationCap size={16} aria-hidden /> Bring mir etwas bei</button>}
           {IDEAS.map((i) => <button key={i} onClick={() => p.onAsk(i)}>{i}</button>)}
         </div>
       )}
+      </div>
+
+      {!p.vision && (
+        <section className="ph-chat" aria-label="Chat">
+          <ChatBar {...p} />
+          {secret && <p className="ph-secret"><Lock size={15} aria-hidden /> Privat: Nur Gemma antwortet. Nichts davon geht an eine Online-KI.</p>}
+          <div className="ph-body" ref={chatRef} role="log" tabIndex={0} aria-label="Verlauf">
+            {log.length ? (
+              log.map((l, i) => (
+                <div key={i} className={`ph-msg ph-${l.role}`}>
+                  <p>{l.text || '···'}</p>
+                  {l.meta && l.role === 'ultron' && <small>{l.meta}</small>}
+                </div>
+              ))
+            ) : (
+              <p className="ph-empty">Hier steht, was wir besprechen.</p>
+            )}
+          </div>
+          {p.confirm && (
+            <div className="ph-confirm">
+              <button className="on" onClick={() => p.onAsk('Senden')}>Senden</button>
+              <button onClick={() => p.onAsk('Nicht senden')}>Nicht senden</button>
+            </div>
+          )}
+        </section>
+      )}
+      </div>
 
       <form className={`ph-dock ph-dock-${phase}`} onSubmit={submit}>
-        <button type="button" className={`ph-ico ${p.vision ? 'on' : ''}`} onClick={p.onVision} aria-pressed={p.vision} aria-label={p.vision ? 'Close the camera' : 'Open the camera'}>
+        <button type="button" className={`ph-ico ${p.vision ? 'on' : ''}`} onClick={p.onVision} aria-pressed={p.vision} aria-label={p.vision ? 'Kamera schließen' : 'Kamera öffnen'}>
           <Camera size={22} />
         </button>
         {native && (
-          <button type="button" className={`ph-ico ${p.pilot ? 'on' : ''}`} onClick={p.onPilot} aria-pressed={p.pilot} aria-label={p.pilot ? 'Switch Pilot off' : 'Switch Pilot on'}>
+          <button type="button" className={`ph-ico ${p.pilot ? 'on' : ''}`} onClick={p.onPilot} aria-pressed={p.pilot} aria-label={p.pilot ? 'Pilot ausschalten' : 'Pilot einschalten'}>
             <Crosshair size={22} />
           </button>
         )}
-        <label className="sr-only" htmlFor="ph-input">Message Ultron</label>
-        <input id="ph-input" value={p.draft} onChange={(e) => p.onDraft(e.target.value)} placeholder={p.pilot ? 'What should I do?' : p.vision ? 'Ask about this' : 'Ask Ultron'} autoComplete="off" enterKeyHint="send" />
+        <label className="sr-only" htmlFor="ph-input">Nachricht an Ultron</label>
+        <input id="ph-input" value={p.draft} onChange={(e) => p.onDraft(e.target.value)} placeholder={p.pilot ? 'Was soll ich tun?' : p.vision ? 'Frag dazu etwas' : 'Frag Ultron'} autoComplete="off" enterKeyHint="send" />
         {typed ? (
-          <button type="submit" className="ph-go" aria-label="Send"><ArrowUp size={24} /></button>
+          <button type="submit" className="ph-go" aria-label="Senden"><ArrowUp size={24} /></button>
         ) : (
-          <button type="button" className="ph-go" onClick={p.onCore} aria-label={busy ? 'Stop' : phase === 'listening' ? 'Stop listening' : 'Talk'}>
+          <button type="button" className="ph-go" onClick={p.onCore} aria-label={busy ? 'Stopp' : phase === 'listening' ? 'Zuhören beenden' : 'Sprechen'}>
             {busy ? <Square size={18} fill="currentColor" /> : phase === 'listening' ? <span className="ph-bars" aria-hidden><i /><i /><i /><i /></span> : <Mic size={24} />}
           </button>
         )}
@@ -225,25 +269,18 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
 
       {p.sheet && (
         <div className="ph-scrim" onClick={() => p.onSheet(null)}>
-          <section className="ph-sheet" role="dialog" aria-label="Chat and activity" onClick={(e) => e.stopPropagation()}>
+          <section className="ph-sheet" role="dialog" aria-label="Dein PC" onClick={(e) => e.stopPropagation()}>
             <header>
               <div className="ph-tabs" role="tablist">
-                {(['chat', 'activity', 'pc'] as const).map((t) => (
+                {(['activity', 'pc'] as const).map((t) => (
                   <button key={t} role="tab" aria-selected={p.sheet === t} onClick={() => p.onSheet(t)}>
-                    {{ chat: 'Chat', activity: 'Activity', pc: 'My PC' }[t]}
+                    {{ activity: 'Verlauf', pc: 'Mein PC' }[t]}
                   </button>
                 ))}
               </div>
-              <button className="ph-ico" onClick={() => p.onSheet(null)} aria-label="Close"><X size={22} /></button>
+              <button className="ph-ico" onClick={() => p.onSheet(null)} aria-label="Schließen"><X size={22} /></button>
             </header>
-            {p.sheet === 'chat' && <ChatBar {...p} />}
-            <div className="ph-body" ref={chatRef} role="tabpanel">
-              {p.sheet === 'chat' &&
-                (log.length ? (
-                  log.map((l, i) => <p key={i} className={`ph-msg ph-${l.role}`}>{l.text || '···'}</p>)
-                ) : (
-                  <p className="ph-empty">Your chats with Ultron show up here.</p>
-                ))}
+            <div className="ph-body" role="tabpanel">
               {p.sheet === 'activity' && p.activity}
               {p.sheet === 'pc' && p.pc}
             </div>
@@ -255,30 +292,48 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
   );
 }
 
-/** What the tip banner says under it when you tap Pilot, and its button. */
-export function PilotAbout({ state, onRun }: { state: PilotCard; onRun: (task: string) => void }) {
-  if (state === 'old') return <p>Pilot needs Android 11 or newer.</p>;
+/** What you see when you tap Pilot: what it does, what is missing, and its button. */
+export function PilotSheet({ state, away, onClose, onStart, onRun }: { state: PilotCard; away: string; onClose: () => void; onStart: () => void; onRun: (task: string) => void }) {
+  return (
+    <div className="ph-scrim ph-over" onClick={onClose}>
+      <section className="ph-sheet ph-pilot" role="dialog" aria-modal="true" aria-labelledby="ph-pilot" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2 id="ph-pilot">Pilot</h2>
+          <button className="ph-ico" onClick={onClose} aria-label="Schließen"><X size={22} /></button>
+        </header>
+        <div className="ph-body">
+          {state === 'ready' && away && <p className="ph-note" role="status">{away}</p>}
+          <PilotAbout state={state} onRun={onRun} />
+        </div>
+        {!(state === 'ready' && away) && <PilotButton state={state} onStart={onStart} />}
+      </section>
+    </div>
+  );
+}
+
+function PilotAbout({ state, onRun }: { state: PilotCard; onRun: (task: string) => void }) {
+  if (state === 'old') return <p>Pilot braucht Android 11 oder neuer.</p>;
   if (state === 'off')
     return (
       <div className="ph-about">
-        <p>To use Pilot, allow it once: in Android’s Accessibility settings, open <b>Ultron Pilot</b> and switch it on. Then come back here.</p>
-        <p>Already on, or does Android say it’s malfunctioning? Switch it off and on again.</p>
-        <p>Is it greyed out? Open Ultron’s App info in Android settings, tap the three dots, then “Allow restricted settings”.</p>
+        <p>Erlaube Pilot einmal: Öffne in den Bedienungshilfen von Android <b>Installierte Apps</b>, dann <b>Ultron Pilot</b>, und schalte ihn ein. Komm danach hierher zurück.</p>
+        <p>Ist er schon an und geht trotzdem nicht? Schalte ihn aus und wieder ein.</p>
+        <p>Ist er grau? Öffne in den Android-Einstellungen die App-Info von Mein Ultron, tippe auf die drei Punkte und dann auf „Eingeschränkte Einstellungen zulassen“.</p>
       </div>
     );
   return (
     <div className="ph-about">
-      <p>Pilot sends the words on your screen to the AI you chose. It asks before it sends, buys or deletes, never types passwords, and stays out of banking apps. Stop it with STOP.</p>
+      <p>Pilot schickt die Wörter auf deinem Bildschirm an die KI, die ihn steuert. Er fragt vor dem Senden, Kaufen und Löschen, tippt nie Passwörter und öffnet keine Banking-Apps. Mit STOPP hältst du ihn an. Drückst du zweimal schnell Leiser, hört er auch auf.</p>
       <Lessons onRun={onRun} />
     </div>
   );
 }
-export function PilotButton({ state, onStart }: { state: PilotCard; onStart: () => void }) {
+function PilotButton({ state, onStart }: { state: PilotCard; onStart: () => void }) {
   if (state === 'old') return null;
   return state === 'off' ? (
-    <button className="ph-start" onClick={() => void allowPilot()}>Open Android settings</button>
+    <button className="ph-start" onClick={() => void allowPilot()}>Android-Einstellungen öffnen</button>
   ) : (
-    <button className="ph-start" onClick={onStart}>Start Pilot</button>
+    <button className="ph-start" onClick={onStart}>Pilot starten</button>
   );
 }
 
@@ -303,24 +358,30 @@ const CSS = `
 .jv-look-humanoid .ph-aura{opacity:.35}
 .ph-top{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 22px}
 .ph-id{flex:1;min-width:0}
+.ph-id button{display:block;max-width:100%;min-height:32px;margin:0 0 -8px;padding:3px 0 8px;border:0;background:none;color:var(--muted);font:400 13px/1.4 "Geist Variable",sans-serif;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ph-id b{display:block;font-weight:500;font-size:15px;letter-spacing:.26em}
 .ph-id span{display:flex;align-items:center;gap:7px;margin-top:3px;font-size:13px;color:var(--muted)}
 .ph-id span::before{content:"";width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted)}
 .ph-id span.on::before{border-color:#4be08a;background:#4be08a}
 .ph-ico{flex:none;display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:50%;background:none;color:var(--text);transition:background .2s,opacity .12s}
 .ph-ico.on{background:var(--text);color:#1a0505}
-.ph-core{align-self:center;flex:0 1 auto;display:block;width:min(100vw,50dvh);aspect-ratio:1;min-height:0;margin:auto 0 0;padding:0;border:0;background:none;border-radius:50%}
+.ph-main{flex:1;min-height:0;display:flex;flex-direction:column}
+.ph-main>*,.ph-stage>*{position:relative}
+.ph-stage{flex:none;min-width:0;display:flex;flex-direction:column}
+.ph-chat{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;width:100%;max-width:760px;margin:0 auto}
+.ph-secret{flex:none;display:flex;align-items:center;gap:8px;margin:0 18px 8px;padding:9px 14px;border-radius:14px;background:var(--glass);font-size:14px;line-height:1.4;color:var(--text)}.ph-secret svg{flex:none}
+.ph-core{align-self:center;flex:0 1 auto;display:block;width:min(86vw,36dvh);aspect-ratio:1;min-height:0;margin:0;padding:0;border:0;background:none;border-radius:50%}
 .ph-core .jv-canvas{position:absolute;inset:0;width:100%;height:100%}
 /* no taps: as it turns, the ring's square corners reach over the top buttons */
 .ph-core svg{pointer-events:none;position:absolute;inset:3%;width:94%;height:94%;fill:none;stroke:var(--acc);opacity:.34;animation:jv-rot 90s linear infinite;transition:opacity .5s}
 .ph-core svg .arc{opacity:0;transition:opacity .4s;transform-origin:center;stroke:var(--warm);stroke-linecap:round}
 .jv-thinking .ph-core svg{opacity:.8}
 .jv-thinking .ph-core svg .arc{opacity:1;animation:jv-rot 1.3s linear infinite}
-.jv-look-humanoid .ph-core{opacity:0;flex:1 1 auto;height:0}
+.jv-look-humanoid .ph-core{opacity:0}
+.jv-phone:not(.jv-vision-full) .jv-humanoid{bottom:auto;height:58%}
 .jv-look-humanoid .ph::after{content:"";position:absolute;inset:auto 0 0;height:52%;z-index:-1;background:linear-gradient(transparent,rgba(5,1,2,.92) 62%);pointer-events:none}
-.ph-say{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;padding:4px 26px 18px;margin-bottom:auto;text-align:center}
-.jv-look-humanoid .ph-say{margin-bottom:0}
-.ph-state{margin:0 0 10px;font-size:14px;color:var(--muted)}
+.ph-say{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;padding:4px 26px 12px;text-align:center}
+.ph-state{margin:0 0 6px;font-size:14px;color:var(--muted)}
 .jv-listening .ph-state,.jv-speaking .ph-state{color:color-mix(in srgb,var(--acc) 45%,#fff)}
 .ph-head{margin:0;max-width:34ch;min-height:0;overflow-y:auto;overflow-wrap:anywhere;text-wrap:balance;font-weight:300;letter-spacing:-.02em;color:var(--text);scrollbar-width:none;animation:ph-up .5s var(--spring)}
 .ph-l{font-size:33px;line-height:1.16}.ph-m{font-size:23px;line-height:1.32;letter-spacing:-.01em}.ph-s{max-height:30dvh;font-size:18px;line-height:1.45;font-weight:400;letter-spacing:0;text-wrap:pretty}
@@ -328,9 +389,7 @@ const CSS = `
 @keyframes ph-shine{from{background-position:130% 0}to{background-position:-30% 0}}
 @keyframes ph-up{from{opacity:0;transform:translateY(14px)}}
 .ph-note{margin:14px 0 0;padding:10px 16px;border-radius:16px;background:var(--glass);font-size:14px;line-height:1.45;color:var(--text)}
-.ph-core:has(~.ph-confirm){width:min(100vw,34dvh)}
-@media (max-height:700px){.ph-core:has(~.ph-confirm){width:20dvh}}
-.ph-confirm{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px 14px}
+.ph-confirm{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:8px 14px 14px}
 .ph-confirm button{height:56px;border:1px solid var(--edge);border-radius:28px;background:var(--glass);color:var(--text);font:500 16px "Geist Variable",sans-serif}
 .ph-confirm .on{border:0;color:#fff;background:linear-gradient(150deg,color-mix(in srgb,var(--acc) 78%,var(--warm)),color-mix(in srgb,var(--acc) 72%,#000))}
 .ph-ideas{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 16px 14px;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:16px}
@@ -351,7 +410,7 @@ const CSS = `
 .ph-bars i:nth-child(2){animation-delay:-.5s}.ph-bars i:nth-child(3){animation-delay:-.2s}.ph-bars i:nth-child(4){animation-delay:-.7s}
 @keyframes ph-bar{to{transform:scaleY(1)}}
 .ph-scrim{position:absolute!important;inset:0;z-index:5;display:flex;align-items:flex-end;background:rgba(0,0,0,.6);animation:jv-fade .2s}
-.ph-sheet{display:flex;flex-direction:column;width:100%;height:78dvh;border-radius:32px 32px 0 0;background:#170808;box-shadow:inset 0 1px 0 rgba(255,255,255,.14);animation:ph-rise .42s cubic-bezier(.2,.9,.25,1)}
+.ph-sheet{display:flex;flex-direction:column;width:100%;max-width:640px;margin:0 auto;height:78dvh;border-radius:32px 32px 0 0;background:#170808;box-shadow:inset 0 1px 0 rgba(255,255,255,.14);animation:ph-rise .42s cubic-bezier(.2,.9,.25,1)}
 @keyframes ph-rise{from{transform:translateY(100%)}}
 .ph-sheet>header{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 10px 16px}
 .ph-tabs{display:flex;padding:4px;border-radius:28px;background:rgba(255,255,255,.07)}
@@ -360,6 +419,7 @@ const CSS = `
 .ph-chats{flex:none;display:flex;align-items:center;gap:4px;padding:0 12px 8px 18px}
 .ph-chats select{flex:1;min-width:0;height:48px;padding:0 14px;border:1px solid var(--edge);border-radius:16px;background:#1d0b0b;color:var(--text);font:400 16px "Geist Variable",sans-serif;text-overflow:ellipsis}
 .ph-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:8px 18px max(env(safe-area-inset-bottom),24px)}
+.ph-msg p{margin:0}.ph-msg small{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
 .ph-msg{flex:none;margin:0;max-width:86%;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
 .ph-msg.ph-user{align-self:flex-end;padding:11px 16px;border-radius:22px 22px 6px 22px;background:color-mix(in srgb,var(--acc) 34%,#1c0808)}
 .ph-msg.ph-ultron{align-self:flex-start;padding:4px 0}
@@ -367,6 +427,7 @@ const CSS = `
 .ph-about{display:flex;flex-direction:column;gap:8px;width:100%}
 .ph-give{display:flex;gap:8px;padding:0 16px}
 .ph-give button{flex:1;height:48px;border:1px solid var(--edge);border-radius:24px;background:var(--glass);color:var(--text);font:500 15px "Geist Variable",sans-serif}
+.ph-over{z-index:11}.ph-sheet.ph-pilot{height:auto;max-height:88dvh;padding-bottom:max(env(safe-area-inset-bottom),20px)}.ph-pilot h2{margin:0;padding-left:8px;font:400 26px/1.2 "Geist Variable",sans-serif}.ph-pilot .ph-lessons{padding:0}.ph-pilot p{margin:0;font-size:16px;line-height:1.5}
 .ph-start{flex:none;height:54px;margin:0 16px;border:0;border-radius:27px;background:var(--text);color:#1a0505;font:600 17px "Geist Variable",sans-serif}
 .ph-lessons{padding:0 16px}.ph-lessons h3{margin:6px 0;font:500 17px "Geist Variable",sans-serif}
 .ph-lessons summary{min-height:48px;display:flex;align-items:center;font-size:16px;overflow-wrap:anywhere}.ph-lessons summary::after{content:"+";margin-left:auto;padding-left:12px;font-size:22px;color:var(--muted)}.ph-lessons details[open]>summary::after{content:"–"}
@@ -378,7 +439,7 @@ const CSS = `
 .ph-body .jv-meters{grid-template-columns:1fr;gap:18px}
 .ph-body dl{display:grid;grid-template-columns:auto 1fr;gap:12px;margin:10px 0 0;font-size:15px}
 .ph-body dt{color:var(--muted)}.ph-body dd{margin:0;text-align:right;overflow-wrap:anywhere}
-.ph-seeing .ph-core,.ph-seeing .ph-aura,.ph-seeing .ph-top{display:none}
+.ph-seeing .ph-core,.ph-seeing .ph-aura,.ph-seeing .ph-top{display:none}.ph-seeing .ph-main{flex:none}
 .ph-seeing{pointer-events:none;justify-content:flex-end}.ph-seeing>*{pointer-events:auto}
 .ph-seeing .ph-say{margin:0 14px 78px;padding:16px 20px;border-radius:26px;background:rgba(14,4,4,.78);text-align:left;align-items:flex-start}
 .ph-seeing .ph-head{max-width:none;font-size:18px;line-height:1.42;font-weight:400;letter-spacing:0;max-height:30dvh;text-wrap:pretty}
@@ -403,7 +464,20 @@ const CSS = `
 .jv-phone .jv-drawer .jv-hint{font-size:15px;line-height:1.45}
 .jv-phone .jv-swatches{justify-content:space-between;gap:4px}
 .ph-ideas::-webkit-scrollbar,.ph-head::-webkit-scrollbar,.pv-asks::-webkit-scrollbar{display:none}
-@media (max-height:640px){.ph-ideas{display:none}.ph-l{font-size:24px}} /* the keyboard is open */
-@media (orientation:landscape) and (max-height:520px){.ph-core{width:min(38vw,42dvh)}.ph-ideas{display:none}.ph-l{font-size:24px}}
+/* upright with the keyboard open, or a flat split screen: the chat needs the room */
+@media (max-height:700px){.ph-ideas{display:none}.ph-l{font-size:24px}.ph-core{width:22dvh}}
+@media (max-height:460px){.ph{padding-top:max(env(safe-area-inset-top),12px)}.ph-stage{display:none}.ph-seeing .ph-stage{display:flex}}
+/* sideways: the chat stands beside the core */
+@media (min-width:700px) and (min-aspect-ratio:5/4){
+.ph:not(.ph-seeing) .ph-main{flex-direction:row}
+.ph:not(.ph-seeing) .ph-stage{display:flex;flex:1 1 46%;justify-content:center}
+.ph:not(.ph-seeing) .ph-chat{flex:1 1 54%;max-width:none;margin:0 14px 12px 0;border:1px solid var(--edge);border-radius:28px;padding-top:10px;background:rgba(20,7,7,.5)}
+.ph-core{width:min(42vw,56dvh)}
+.ph:not(.ph-seeing) .ph-ideas{flex-wrap:wrap;justify-content:center;overflow:visible}
+.ph:not(.ph-seeing) .ph-dock{width:calc(100% - 28px);max-width:980px;align-self:center}
+.jv-phone:not(.jv-vision-full) .jv-humanoid{right:54%;height:100%}
+.jv-look-humanoid .ph::after{display:none}
+}
+@media (min-width:700px) and (min-aspect-ratio:5/4) and (max-height:560px){.ph-core{width:min(34vw,44dvh)}.ph-ideas{display:none!important}.ph-say{padding-bottom:4px}}
 @media (prefers-reduced-motion:reduce){.ph *,.ph *::before,.ph *::after{animation:none!important}.ph-wait{background:none;color:var(--text)}}
 `;

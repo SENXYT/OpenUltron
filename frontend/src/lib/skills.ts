@@ -17,51 +17,100 @@ const load = (): string[] => {
 const save = (items: string[]) => localStorage.setItem(MEMORY, JSON.stringify(items.slice(-50)));
 const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 // What Ultron remembers goes to your AI with each question, so these never get in.
-const SECRET = /\b(passwords?|passcode|pin|otp|cvv|card number)\b|पासवर्ड|पिन|(?:\d[ -]?){12,}/iu;
+const SECRET =
+  /passwort|passwör|kennwort|kennwör|kreditkarte|kartennummer|zugangscode|zugangsdaten|entsperr|geheimzahl|geheimnummer|(?<![\p{L}])(?:passwords?|passcode|(?:(?:handy|sim|ec|karten|bank)-?)?pins?|pin-?code|tan|puk|iban|otp|cvv|card number)(?![\p{L}])|पासवर्ड|पिन|(?:\d[ -]?){12,}/iu;
+const NO_SECRETS = 'Passwörter, Codes und Kartennummern merke ich mir nicht.';
+// "hey Ultron, bitte …" and "kannst du …" before what you want.
+const CALL = /^(?:(?:hey|ok|okay|hallo)[\s,]+)?(?:ultron[\s,.!]+)?(?:(?:please|bitte|(?:kannst|könntest|würdest) du|mal)[\s,]+)*/i;
+const keep = (items: string[], fact: string) => {
+  if (SECRET.test(fact)) return NO_SECRETS;
+  save([...items.filter((x) => x.toLowerCase() !== fact.toLowerCase()), fact]);
+  return `Gemerkt: ${fact}.`;
+};
+/** The one entry with all the words of *about*, forgotten; null when none has them. */
+function forget(items: string[], about: string, small: RegExp): string | null {
+  const want = words(about).filter((w) => !small.test(w));
+  if (!want.length) return null;
+  const hits = items.filter((x) => want.every((w) => words(x).includes(w)));
+  if (!hits.length) return null;
+  if (hits.length > 1) return `Dazu habe ich mir ${hits.length} Sachen gemerkt: ${hits.join('; ')}. Welche meinst du?`;
+  save(items.filter((x) => x !== hits[0]));
+  return `Vergessen: ${hits[0]}.`;
+}
+const SMALL_EN = /^(?:where|when|what|who|how|i|my|the|a|an|is|are|was|that|about|of|for)$/;
+const SMALL_DE = /^(?:wo|wann|was|wer|wie|ich|du|er|sie|es|der|die|das|den|dem|ein|eine|einen|einem|einer|mein|meine|meinen|meinem|meiner|meines|dein|deine|ist|sind|war|bin|habe|hab|hat|dass|über|von|mit|auf|in|im|am|an|zu|zum|zur|und|dir|mir|mich|wieder|bitte|gesagt|erzählt|sache|hast)$/;
 
-/** "Remember that …", "what do you remember", "forget …": done here, no AI. Null when it is something else. */
+/** "Merk dir …", "Was hast du dir gemerkt?", "Vergiss …". */
+function germanMemory(text: string, items: string[]): string | null {
+  const m = text.match(/^(?:(?:merke? dir|dir (?:bitte |mal )*merken)(?:(?: bitte| mal| auch| noch)*)(?:,? ?dass |\s*[:,]\s*| )|denke? (?:bitte )?(?:daran|dran),? dass )(.{3,200})$/i);
+  if (m && !/^(?:(?:das|es|dies)(?: (?:gut|mal|bitte))?$|(?:wie|was|wann|wo|wer|warum|wen|wem)(?![\p{L}]))/iu.test(m[1])) return keep(items, m[1]);
+  if (/^(?:was (?:hast du dir (?:alles )?(?:über mich )?gemerkt|wei(?:ß|ss)t du (?:alles )?über mich)|was (?:habe|hab) ich dir zum merken gesagt)$/i.test(text))
+    return items.length ? `Das habe ich mir gemerkt: ${items.join('; ')}.` : 'Du hast mich noch nicht gebeten, mir etwas zu merken.';
+  if (/^(?:(?:lösche?) alle (?:meine )?erinnerungen|alle (?:meine )?erinnerungen löschen)$/i.test(text)) {
+    save([]);
+    return 'Erledigt. Ich habe alles vergessen, was ich mir merken sollte.';
+  }
+  if (/^vergiss (?:bitte )?(?:alles(?: (?:wieder|über mich|was du (?:über mich wei(?:ß|ss)t|dir gemerkt hast)))?|das alles|alle (?:meine )?erinnerungen)$/i.test(text))
+    return items.length
+      ? `Damit würde ich ${items.length === 1 ? 'die eine Sache' : `alle ${items.length} Sachen`} löschen, die ich mir gemerkt habe. Wenn du das willst, sag: Lösch alle meine Erinnerungen.`
+      : 'Es gibt nichts zu vergessen.';
+  const gone = text.match(/^vergiss(?:,? dass| das (?:mit|über)| die sache mit| was ich (?:dir )?(?:über|zu|von))? (.{3,100}?)(?: (?:gesagt|erzählt) (?:habe|hab))?$/i);
+  return gone && !/^(?:es|das|das wieder|ihn|sie)$/i.test(gone[1]) ? forget(items, gone[1], SMALL_DE) : null;
+}
+
+// Words that say nothing about which memory a question means.
+const EMPTY = new Set(
+  ('habe hast haben hatte bist sind mein meine meinen meinem meiner meines dein deine deinen eine einen einem einer noch denn eigentlich gerade heute morgen gestern wann welche welcher welches welchen wieder nicht auch wird werden kann kannst soll sollte muss über weißt weisst sagst gesagt nochmal schon doch dass dies diese dieser sich etwas alles gibt geht heißt heisst ultron bitte ' +
+    'what where when have that this with your does about tell know which there remember').split(' '),
+);
+const content = (s: string) => words(s).filter((w) => w.length >= 4 && !EMPTY.has(w));
+const shared = (a: string, b: string) => a === b || (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5));
+
+/** What you asked it to remember that a question is about: then only the AI on the tablet should answer it. */
+export function memoryHits(said: string): string[] {
+  const text = said.trim().replace(CALL, '');
+  const question = /\?$/.test(text) || /^(?:was|wo|wann|wie|wer|wen|wem|welche\p{L}*|warum|wieso|weshalb|woher|wohin|habe? ich|wei(?:ß|ss)t du|what|where|when|how|who|which)(?![\p{L}])/iu.test(text);
+  if (!question) return [];
+  const asked = content(text);
+  return load().filter((x) => content(x).some((w) => asked.some((q) => shared(q, w))));
+}
+
+
+/** "Merk dir …", "remember that …", "vergiss …": done here, no AI. Null when it is something else. */
 export function memoryCommand(said: string): string | null {
-  const text = said.trim().replace(/^(?:(?:hey|ok|okay)\s+)?(?:ultron[\s,.!]+)?(?:please\s+)?/i, '').replace(/[\s.!?]+$/, '');
+  const text = said.trim().replace(CALL, '').replace(/(?:[\s,]+(?:bitte|ultron))?[\s.!?]*$/i, '');
   const items = load();
+  const german = germanMemory(text, items);
+  if (german) return german;
   let m = text.match(/^remember (?:that |this:? )?(.{3,200})$/i);
   if (m && !/^(?:me|when|how|the time|what|who|where|it|this|that)\b/i.test(m[1])) {
-    if (SECRET.test(m[1])) return 'I don’t keep passwords, codes or card numbers.';
-    save([...items.filter((x) => x.toLowerCase() !== m![1].toLowerCase()), m[1]]);
-    return `I’ll remember: ${m[1]}.`;
+    return keep(items, m[1]);
   }
   if (/^(?:what (?:do|did) you (?:know|remember)(?: about me)?|what have i (?:told|asked) you to remember)$/i.test(text))
-    return items.length ? `You asked me to remember: ${items.join('; ')}.` : 'You haven’t asked me to remember anything yet.';
+    return items.length ? `Das habe ich mir gemerkt: ${items.join('; ')}.` : 'Du hast mich noch nicht gebeten, mir etwas zu merken.';
   if (/^delete all my memories$/i.test(text)) {
     save([]);
-    return 'Done. I’ve forgotten everything you asked me to remember.';
+    return 'Erledigt. Ich habe alles vergessen, was ich mir merken sollte.';
   }
   if (/^forget (?:everything|all(?: of it)?|it all)(?: (?:about me|you know.*))?$/i.test(text))
-    return items.length ? `That would delete ${items.length === 1 ? 'the one thing' : `all ${items.length} things`} I remember. To do it, say: delete all my memories.` : 'There is nothing to forget.';
+    return items.length ? `Damit würde ich ${items.length === 1 ? 'die eine Sache' : `alle ${items.length} Sachen`} löschen, die ich mir gemerkt habe. Wenn du das willst, sag: Lösch alle meine Erinnerungen.` : 'Es gibt nichts zu vergessen.';
   m = text.match(/^forget (?:that |about |what i said about )?(.{3,100})$/i);
-  if (m && !/^(?:it|this|that)$/i.test(m[1])) {
-    const want = words(m[1]).filter((w) => !/^(?:where|when|what|who|how|i|my|the|a|an|is|are|was|that|about|of|for)$/.test(w));
-    if (!want.length) return null;
-    const hits = items.filter((x) => want.every((w) => words(x).includes(w)));
-    if (!hits.length) return null;
-    if (hits.length > 1) return `I remember ${hits.length} things like that: ${hits.join('; ')}. Which one?`;
-    save(items.filter((x) => x !== hits[0]));
-    return `Forgotten: ${hits[0]}.`;
-  }
-  return null;
+  return m && !/^(?:it|this|that)$/i.test(m[1]) ? forget(items, m[1], SMALL_EN) : null;
 }
 
 /** For the AI's rules: what you asked it to remember. */
 /** The phone's chat has no hands: without this the AI said it took a picture that nobody took.
  *  Not for a question about a camera picture: the AI then says it can't see it. */
 export const HANDS_NOTE =
-  ' You cannot open apps, tap, type, take pictures, play, send or change anything on the phone from this chat. ' +
-  'Never say you did. If the user asks for that, say in one sentence that you can\'t do it from here, and that Pilot can: tap the crosshair next to the text box. ' +
-  'One thing you can do: change your own look, a red orb or a humanoid. If the user asks you to switch to one of them, even misheard ("OB mode"), ' +
+  ' You cannot open apps, tap, type, take pictures, play, send or change anything on the tablet from this chat. ' +
+  'Never say you did. If the user asks for that, say in one German sentence that you can\'t do it from here, and that Pilot can: tap the crosshair (Fadenkreuz) next to the text box. ' +
+  'One thing you can do: change your own look, a red orb (Kugel) or a humanoid. If the user asks you to switch to one of them, even misheard, ' +
   'answer only [look:orb] or [look:humanoid]. Never write that otherwise.';
-export const HANDS_SAID = 'I can’t do that from this chat, but Pilot can: tap the crosshair next to the text box.';
-/** A small AI sometimes reads HANDS_NOTE out instead of following it (issue #306). HANDS_SAID
- *  counts too, so the rest of the note is dropped as it streams in after the swap. */
-export const recitesHands = (reply: string): boolean => /can(?:not|['’]t) open apps, tap, type/i.test(reply) || reply.includes(HANDS_SAID);
+export const HANDS_SAID = 'Das kann ich von diesem Chat aus nicht, aber Pilot kann es: Tippe auf das Fadenkreuz neben dem Textfeld.';
+/** A small AI sometimes reads HANDS_NOTE out instead of following it (issue #306), in English or
+ *  translated. HANDS_SAID counts too, so the rest of the note is dropped as it streams in after the swap. */
+export const recitesHands = (reply: string): boolean =>
+  /can(?:not|['’]t) open apps, tap, type|keine apps öffnen, (?:nicht |nichts )?(?:an)?(?:tippen|klicken|schreiben)|apps öffnen, (?:an)?tippen, /i.test(reply) || reply.includes(HANDS_SAID);
 
 export const memoryNote = (): string => {
   const items = load();
@@ -79,9 +128,56 @@ const HOURS = [
   /\b(?:when|what time|how late) (?:does|do|is|are|will) .{2,60} (?:open|close|closed)\b/iu,
 ];
 
+// The same in German: \b knows no umlauts, so words are bounded by letters.
+const word = (p: string) => new RegExp(String.raw`(?<![\p{L}])(?:${p})(?![\p{L}])`, 'iu');
+const WETTER = word(
+  'wetter|wettervorhersage|wetterbericht|regenschirm|außentemperatur|temperatur draußen|(?:regnet|schneit) es|(?:wird|soll) es .{0,40}(?:regnen|schneien)|wie (?:warm|kalt|heiß) (?:ist|wird) es',
+);
+const ORT = /(?<![\p{L}])(?:in|für|bei) (?!(?:(?:der|den|die|das|dem|einer|einem) |(?:heute|morgen|übermorgen|diese\p{L}*|nächste\p{L}*|kommende\p{L}*|zwei|drei|ein\p{L}*|am|\d)(?![\p{L}])))([\p{L}\p{M} .'-]{2,50}?)(?= (?:heute|morgen|übermorgen|am|aktuell|gerade|jetzt|diese[sn]?|nächste[nr]?|in|aus|werden|sein|regnen|regnet|schneien|brauchen|brauche|einen|ein|wetter)(?![\p{L}])|$)/iu;
+const NEWS =
+  /^(?:(?:was sind|gibt es|zeige?(?: mir)?|lies(?: mir)?(?: vor)?|sag mir|erzähle? mir|hast du)(?: mir)? )?(?:(?:die|irgendwelche) )?(?:(?:neue[sn]?|aktuellen?|neuesten?|heutigen?|letzten?) )?(?:(\p{L}{3,}?)[ -]?)?(?:nachrichten|schlagzeilen|neuigkeiten)(?: (?:über|zu|zum|zur|aus) (.{2,80}?))?(?: (?:von heute|heute|vor|vorlesen))*$/iu;
+const SUCHE = [
+  /^(?:suche?|recherchiere?)(?: (?:bitte|mal))*(?: (?:im|bei) (?:internet|netz|web|google))? nach (?!(?:meine|meinem|meinen|meiner)(?![\p{L}]))(.{2,150})$/iu,
+  /^(?:suche?|recherchiere?)(?: (?:bitte|mal))* (?:im|bei) (?:internet|netz|web|google) (?:nach )?(.{2,150})$/iu,
+  /^(?:google|googel|googele)(?: (?:bitte|mal))*(?: nach)? (.{2,150})$/iu,
+  /^(?:im (?:internet|netz|web) nach (.{2,150}?) suchen|(.{2,150}?) googeln)$/iu,
+];
+const AKTUELL = word(
+  'aktuell\\p{L}*|momentan|derzeit|zurzeit|neueste\\p{L}*|heutigen? \\p{L}+|preis (?:von|für)|was kostet|wer hat .{0,60}gewonnen|wie steht(?: es| das spiel)|\\p{L}*kurs (?:von|der|des)|(?:aktien|wechsel|bitcoin)-?kurs|wer ist (?:der |die )?(?:\\p{L}+ )?(?:bundeskanzler(?:in)?|kanzler(?:in)?|bundespräsident(?:in)?|präsident(?:in)?|papst|ministerpräsident(?:in)?|chef(?:in)?)|spielstand',
+);
+const ZEITEN = [
+  word('öffnungszeiten'),
+  word('(?:hat|ist) .{2,60} (?:offen|geöffnet)|ist .{2,60} geschlossen'),
+  word('(?:wann|wie lange|bis wann) (?:schließt|schliesst|öffnet) .{2,60}|wann macht .{2,60} (?:zu|auf)|(?:bis wann|wie lange|wann) hat .{2,60} (?:offen|geöffnet|auf)'),
+];
+const OWN = word('mein\\p{L}*|dein\\p{L}*|du|dir|dich|ich|mir|mich');
+
+/** undefined: the sentence is no German request to look something up, so the English rules may read it. */
+function germanWants(text: string): Want | null | undefined {
+  if (WETTER.test(text)) {
+    const place = text.match(ORT)?.[1] ?? text.match(/^wetter (?!(?:heute|morgen|übermorgen|in|am)(?![\p{L}]))([\p{L}\p{M} .-]{2,50}?)(?: (?:heute|morgen))?$/iu)?.[1];
+    return { kind: 'weather', query: place?.trim() ?? '' };
+  }
+  if (/^(?:was (?:gibt(?: es|['’]?s)(?: denn)? neues|ist (?:heute )?(?:so )?los in der welt))(?: (?:heute|in der welt))*$/iu.test(text)) return { kind: 'news', query: '' };
+  const news = text.match(NEWS);
+  if (news) {
+    // "meine Nachrichten" are your messages, not the news.
+    if (/^(?:mein|dein|neue|alle|sprach|text|whatsapp|sms)/i.test(news[1] ?? '')) return null;
+    return { kind: 'news', query: (news[2] ?? news[1] ?? '').replace(/^(?:der welt|heute)$/i, '') };
+  }
+  for (const r of SUCHE) {
+    const m = text.match(r);
+    if (m) return { kind: 'web', query: m[1] ?? m[2] };
+  }
+  if (words(text).length >= 3 && !OWN.test(text) && (AKTUELL.test(text) || ZEITEN.some((r) => r.test(text)))) return { kind: 'web', query: text };
+  return undefined;
+}
+
 /** What has to be looked up for this question, or null when the AI can answer from what it knows. */
 export function wants(said: string): Want | null {
-  const text = said.trim().replace(/^(?:(?:hey|ok|okay)\s+)?(?:ultron[\s,.!]+)?(?:(?:please|can you|could you)\s+)*/i, '').replace(/[\s.!?]+$/, '');
+  const text = said.trim().replace(CALL, '').replace(/^(?:(?:can you|could you)\s+)*/i, '').replace(/(?:[\s,]+(?:bitte|ultron))?[\s.!?]*$/i, '');
+  const german = germanWants(text);
+  if (german !== undefined) return german;
   if (/\b(?:weather|forecast|temperature outside)\b|\b(?:will it|is it going to|is it) rain(?:ing)?\b|मौसम/iu.test(text)) {
     const place = text.match(/\b(?:in|for|at) (?!(?:the )?(?:morning|evening|afternoon|weekend|next|today|tomorrow|tonight)\b)([\p{L}\p{M} .'-]{2,50}?)(?= (?:today|tomorrow|tonight|now|right now|this|next|on)\b|$)/iu);
     return { kind: 'weather', query: place ? place[1].trim() : '' };
@@ -121,7 +217,7 @@ export const readNews = (xml: string): string[] =>
     return title ? [`${title}${day ? ` (${day})` : ''}`.slice(0, 250)] : [];
   });
 
-export const SKY: Record<number, string> = { 0: 'clear', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 80: 'showers', 81: 'showers', 82: 'heavy showers', 95: 'thunderstorm', 96: 'thunderstorm with hail', 99: 'thunderstorm with hail' };
+export const SKY: Record<number, string> = { 0: 'klar', 1: 'überwiegend klar', 2: 'teils bewölkt', 3: 'bedeckt', 45: 'neblig', 48: 'neblig', 51: 'leichter Nieselregen', 53: 'Nieselregen', 55: 'starker Nieselregen', 61: 'leichter Regen', 63: 'Regen', 65: 'starker Regen', 71: 'leichter Schneefall', 73: 'Schneefall', 75: 'starker Schneefall', 80: 'Regenschauer', 81: 'Regenschauer', 82: 'starke Regenschauer', 95: 'Gewitter', 96: 'Gewitter mit Hagel', 99: 'Gewitter mit Hagel' };
 const CITY = 'ultron.phone.city';
 
 /** The weather in a city, or in the last one asked about. Null when there is no such place; '' when no city is known yet. */
@@ -129,7 +225,7 @@ export async function forecast(place: string, signal: AbortSignal) {
   const city = place || localStorage.getItem(CITY) || '';
   if (!city) return '';
   const get = async (url: string) => (await fetch(url, { signal })).json();
-  const at = (await get(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=${encodeURIComponent(city)}`)).results?.[0];
+  const at = (await get(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=de&name=${encodeURIComponent(city)}`)).results?.[0];
   if (!at) return null;
   const w = await get(
     `https://api.open-meteo.com/v1/forecast?latitude=${at.latitude}&longitude=${at.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=3`,
@@ -143,8 +239,8 @@ async function weather(place: string, signal: AbortSignal): Promise<string> {
   if (found === '') return ASK_CITY;
   if (!found) return `No place called "${place || localStorage.getItem(CITY)}" was found. Ask which city is meant.`;
   const { at, c, d } = found;
-  const day = (i: number) => `${SKY[d.weather_code[i]] ?? 'mixed'}, ${d.temperature_2m_min[i]} to ${d.temperature_2m_max[i]} °C, ${d.precipitation_probability_max[i]}% chance of rain`;
-  return `Weather in ${[at.name, at.admin1, at.country].filter(Boolean).join(', ')}. Now: ${SKY[c.weather_code] ?? 'mixed'}, ${c.temperature_2m} °C, feels like ${c.apparent_temperature}, humidity ${c.relative_humidity_2m}%, wind ${c.wind_speed_10m} km/h. Today: ${day(0)}. Tomorrow: ${day(1)}. The day after: ${day(2)}.`;
+  const day = (i: number) => `${SKY[d.weather_code[i]] ?? 'wechselhaft'}, ${d.temperature_2m_min[i]} to ${d.temperature_2m_max[i]} °C, ${d.precipitation_probability_max[i]}% chance of rain`;
+  return `Weather in ${[at.name, at.admin1, at.country].filter(Boolean).join(', ')}. Now: ${SKY[c.weather_code] ?? 'wechselhaft'}, ${c.temperature_2m} °C, feels like ${c.apparent_temperature}, humidity ${c.relative_humidity_2m}%, wind ${c.wind_speed_10m} km/h. Today: ${day(0)}. Tomorrow: ${day(1)}. The day after: ${day(2)}.`;
 }
 const ASK_CITY = 'You don’t know the user’s city. Ask which city they mean.';
 
@@ -155,7 +251,7 @@ async function web(query: string, signal: AbortSignal): Promise<string[]> {
   const found = readResults(await lookup('web', query).catch(() => ''));
   if (found.length) return found;
   // DuckDuckGo sometimes wants a human: Wikipedia never does.
-  const j = await (await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=4&format=json&origin=*&srsearch=${encodeURIComponent(query)}`, { signal })).json();
+  const j = await (await fetch(`https://de.wikipedia.org/w/api.php?action=query&list=search&srlimit=4&format=json&origin=*&srsearch=${encodeURIComponent(query)}`, { signal })).json();
   return (j.query?.search ?? []).map((s: { title: string; snippet: string }) => `${s.title} (wikipedia.org): ${plain(s.snippet)}`);
 }
 

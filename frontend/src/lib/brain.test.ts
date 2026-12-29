@@ -6,7 +6,8 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (c: string, a: Record<string, unknown>) => (native.calls.push([c, a]), native.reply(c, a)),
 }));
 
-import { answer, copyPcKeys, forgetPaidPcKeys, gemmaArgs, keyOwner, pcKeys, routes, sseText, tryKey, warmGemma, why, type Route } from './brain';
+import { answer, awake, copyPcKeys, forgetPaidPcKeys, gemmaArgs, keyOwner, pcKeys, routes, setProven, sseText, tryKey, warmGemma, why, type Route } from './brain';
+import { countsToday, restsUntil } from './limits';
 import { loadLink } from './phone';
 
 const NV = `nvapi-${'a'.repeat(40)}`;
@@ -44,7 +45,7 @@ describe('which brain answers', () => {
   });
   it('Gemma steps in last, or first when you choose so, and alone when there is no key', () => {
     expect(names(routes({ ...link, nvidia: NV }, {}, ask, null, true))).toEqual(['NVIDIA', 'Gemma']);
-    expect(names(routes({ ...link, nvidia: NV, gemmaFirst: true }, {}, ask, null, true))).toEqual(['Gemma', 'NVIDIA']);
+    expect(names(routes({ ...link, nvidia: NV, order: ['gemma'] }, {}, ask, null, true))).toEqual(['Gemma', 'NVIDIA']);
     expect(names(routes(link, {}, ask, null, true))).toEqual(['Gemma']);
     expect(routes(link, {}, ask, null, false)).toEqual([]);
   });
@@ -54,7 +55,7 @@ describe('which brain answers', () => {
   });
 });
 
-it.each([[NV, 'nvidia'], [` ${OR}\n`, 'openrouter'], [GO, 'google'], [`AIza${'d'.repeat(35)}`, 'google'], [CL, 'claude'], [OA, 'openai'], [`sk-ant-admin01-${'e'.repeat(40)}`, null], ['sk-proj-123', null], ['hello', null], ['', null]])('knows whose key it is: %s', (k, want) =>
+it.each([[NV, 'nvidia'], [` ${OR}\n`, 'openrouter'], [GO, 'google'], [`AIza${'d'.repeat(35)}`, 'google'], [`gsk_${'g'.repeat(40)}`, 'groq'], ['gsk_123', null], [CL, 'claude'], [OA, 'openai'], [`sk-ant-admin01-${'e'.repeat(40)}`, null], ['sk-proj-123', null], ['hello', null], ['', null]])('knows whose key it is: %s', (k, want) =>
   expect(keyOwner(k)).toBe(want),
 );
 
@@ -147,7 +148,7 @@ it('Gemma gets the rules, the last lines of the talk, and the picture', () => {
 it('Google is asked directly, with a thinking level it accepts', () => {
   const [r] = routes({ ...link, google: GO }, {}, ask, 'data:image/jpeg;base64,x', false, { max_tokens: 300 });
   expect(r).toMatchObject({ name: 'Google', key: GO, body: { reasoning_effort: 'low', max_tokens: 2000 } });
-  expect(why('Google', new Error('400'))).toMatch(/didn’t accept the key/);
+  expect(why('Google', new Error('400'))).toMatch(/nimmt den Schlüssel nicht an/);
 });
 
 it('a paid AI never answers unless you switched that one on', () => {
@@ -156,9 +157,9 @@ it('a paid AI never answers unless you switched that one on', () => {
   const got = (more: object) => [...new Set(names(routes({ ...all, ...more }, { claude: CL, openai: OA, openrouter: OR, other }, ask, null, true)))];
   expect(got({})).toEqual(['NVIDIA', 'OpenRouter', 'Gemma']);
   expect(got({ paid: 'claude' })).toEqual(['Claude', 'NVIDIA', 'OpenRouter', 'Gemma']);
-  expect(got({ paid: 'other' })).toEqual(['Your AI', 'NVIDIA', 'OpenRouter', 'Gemma']);
+  expect(got({ paid: 'other' })).toEqual(['Deine KI', 'NVIDIA', 'OpenRouter', 'Gemma']);
   expect(got({ off: ['nvidia'] })).toEqual(['OpenRouter', 'Gemma']);
-  expect(why('OpenAI', new Error('429'))).toMatch(/enough credits/);
+  expect(why('OpenAI', new Error('429'))).toMatch(/genug Guthaben/);
 });
 
 it('Claude and OpenAI never get the temperature they refuse, not even as the PC’s own choice', () => {
@@ -181,7 +182,7 @@ it('loads Gemma early only when it will be the one to answer', async () => {
   vi.stubGlobal('navigator', { onLine: true });
   expect(await warmed(link)).toBe(true); // no key
   expect(await warmed({ ...link, nvidia: NV })).toBe(false);
-  expect(await warmed({ ...link, nvidia: NV, gemmaFirst: true })).toBe(true);
+  expect(await warmed({ ...link, nvidia: NV, order: ['gemma'] })).toBe(true);
   vi.stubGlobal('navigator', { onLine: false });
   expect(await warmed({ ...link, nvidia: NV })).toBe(true);
   g = { ...g, lowMemory: true };
@@ -189,12 +190,57 @@ it('loads Gemma early only when it will be the one to answer', async () => {
 });
 
 it('says what to do when it fails', async () => {
-  expect(why('NVIDIA', new Error('401'))).toMatch(/didn’t accept the key/);
-  expect(why('NVIDIA', new Error('429'))).toMatch(/limit is used up/);
-  expect(why('NVIDIA', new Error('UnknownHostException'))).toMatch(/internet/);
+  expect(why('NVIDIA', new Error('401'))).toMatch(/nimmt den Schlüssel nicht an/);
+  expect(why('NVIDIA', new Error('429'))).toMatch(/Gratis-Limit/);
+  expect(why('NVIDIA', new Error('UnknownHostException'))).toMatch(/Internet/);
   expect(() => sseText('data: {"error":{"message":"overloaded"}}')).toThrow('overloaded');
   native.reply = (c) => { if (c.endsWith('|cloud')) throw '403'; };
-  expect(await tryKey(link, 'nvidia', NV)).toMatch(/didn’t accept/);
+  expect(await tryKey(link, 'nvidia', NV)).toMatch(/nimmt den Schlüssel nicht an/);
   native.reply = (c) => { if (c.endsWith('|cloud')) throw '429'; }; // busy, but the key is right
   expect(await tryKey(link, 'nvidia', NV)).toBe('');
+});
+
+describe('your order, free limits and Pilot', () => {
+  const keys = { ...link, google: GO, nvidia: NV, openrouter: OR, groq: `gsk_${'g'.repeat(40)}` };
+  const order = (r: Route[]) => [...new Set(names(r))];
+
+  it('asks Google, NVIDIA, OpenRouter, Groq and then Gemma, or in the order you chose', () => {
+    expect(order(routes(keys, {}, ask, null, true))).toEqual(['Google', 'NVIDIA', 'OpenRouter', 'Groq', 'Gemma']);
+    expect(order(routes({ ...keys, order: ['groq', 'gemma', 'nonsense', 'groq'] }, {}, ask, null, true))).toEqual(['Groq', 'Gemma', 'Google', 'NVIDIA', 'OpenRouter']);
+  });
+
+  it('gives each Groq model only settings it takes', () => {
+    const groq = { ...link, groq: keys.groq };
+    expect(routes(groq, {}, ask, null, false)[0]).toMatchObject({ url: 'https://api.groq.com/openai/v1/chat/completions', body: { model: 'openai/gpt-oss-120b', reasoning_effort: 'low', include_reasoning: false } });
+    const [sees] = routes(groq, {}, ask, 'data:image/jpeg;base64,x', false);
+    expect(sees).toMatchObject({ body: { model: 'qwen/qwen3.8-27b', reasoning_effort: 'none' } });
+    expect('body' in sees && 'include_reasoning' in sees.body).toBe(false);
+  });
+
+  it('lets one whose limit is used up rest, and asks it again later by itself', async () => {
+    native.reply = (c) => { if (c.endsWith('|cloud')) throw '429 {"retry":"120","body":""}'; };
+    const both = () => routes({ ...link, nvidia: NV }, {}, ask, null, true);
+    await expect(all(both()[0])).rejects.toThrow('429');
+    expect(names(awake(both()))).toEqual(['Gemma']);
+    expect(countsToday()).toEqual({ NVIDIA: 1 });
+    expect(names(awake(both(), Date.now() + 121_000))).toEqual(['NVIDIA', 'Gemma']);
+    const alone = routes({ ...link, nvidia: NV }, {}, ask, null, false);
+    expect(awake(alone)).toEqual(alone); // nobody else left: asking beats saying nothing
+  });
+
+  it('a refused key doesn’t rest: a new one works at once', async () => {
+    native.reply = (c) => { if (c.endsWith('|cloud')) throw '401'; };
+    const [r] = routes({ ...link, nvidia: NV }, {}, ask, null, false);
+    await expect(all(r)).rejects.toThrow('401');
+    expect('id' in r && restsUntil(r.id)).toBe(0);
+  });
+
+  it('Pilot takes only AIs that steer reliably, never Gemma, and Groq after it passed the test', () => {
+    const pilot = () => order(routes({ ...keys, order: ['gemma', 'groq'] }, {}, ask, null, true, {}, true));
+    expect(pilot()).toEqual(['Google', 'NVIDIA', 'OpenRouter']);
+    setProven('Groq openai/gpt-oss-120b', true);
+    expect(pilot()).toEqual(['Groq', 'Google', 'NVIDIA', 'OpenRouter']);
+    setProven('Groq openai/gpt-oss-120b', false);
+    expect(pilot()).toEqual(['Google', 'NVIDIA', 'OpenRouter']);
+  });
 });

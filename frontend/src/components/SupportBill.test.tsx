@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
-import { PilotAbout, PilotButton } from './PhoneHud';
+import { PilotSheet } from './PhoneHud';
 import { SupportBill, WAYS } from './SupportBill';
 
 afterEach(() => vi.restoreAllMocks());
@@ -17,13 +17,13 @@ it('asks for a chai in India and a coffee abroad, and never names an amount', ()
   for (const zone of ['Asia/Kolkata', 'America/New_York']) expect(banner(zone)).not.toMatch(/[₹$]|amount/);
 });
 
-it('opens at every tap on Pilot, with the treat, the QR code and the button to start', () => {
-  const pilot = (state: 'off' | 'ready') =>
-    renderToStaticMarkup(
-      <SupportBill title="Pilot is a premium feature. You get it free." onClose={() => undefined} foot={<PilotButton state={state} onStart={() => undefined} />}>
-        <PilotAbout state={state} onRun={() => undefined} />
-      </SupportBill>,
-    );
-  expect(pilot('ready')).toMatch(/premium feature.*jv-treat.*support\/.*\.png.*Start Pilot/s);
-  expect(pilot('off')).toContain('Open Android settings');
+it('Pilot says what it does before it starts, without asking for money', () => {
+  const pilot = (state: 'off' | 'ready', away = '') =>
+    renderToStaticMarkup(<PilotSheet state={state} away={away} onClose={() => undefined} onStart={() => undefined} onRun={() => undefined} />);
+  expect(pilot('ready')).toMatch(/Passwörter.*Pilot starten/s);
+  expect(pilot('ready')).not.toMatch(/premium|support\//);
+  expect(pilot('off')).toContain('Android-Einstellungen öffnen');
+  // Nobody can steer: it says so, and there is no button that would only fail.
+  expect(pilot('ready', 'Pilot geht gerade nicht.')).toMatch(/Pilot geht gerade nicht/);
+  expect(pilot('ready', 'Pilot geht gerade nicht.')).not.toContain('Pilot starten');
 });

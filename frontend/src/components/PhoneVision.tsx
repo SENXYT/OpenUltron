@@ -10,12 +10,12 @@ import { visionFrame } from './VisionMode';
  */
 type Side = 'back' | 'front';
 const ASKS: [string, string][] = [
-  ['What is this?', 'What is this?'],
-  ['Translate', 'Translate the text you see into my language, and say which language it was.'],
-  ['Calories', 'Estimate the calories in this food, item by item, with a total.'],
-  ['Fix my plant', 'Look at this plant. Which pest, disease or problem do you see, and how do I fix it?'],
+  ['Was ist das?', 'Was ist das?'],
+  ['Übersetzen', 'Übersetze den Text, den du siehst, in meine Sprache und sag, welche Sprache es war.'],
+  ['Kalorien', 'Schätze die Kalorien von diesem Essen, Stück für Stück, und nenne die Summe.'],
+  ['Pflanze retten', 'Schau dir diese Pflanze an. Welchen Schädling, welche Krankheit oder welches Problem siehst du, und was kann ich dagegen tun?'],
 ];
-const BOTH_FAILED = 'This phone can’t run both cameras at once, so I’m using the back one.';
+const BOTH_FAILED = 'Dieses Tablet kann nicht beide Kameras gleichzeitig nutzen. Ich nehme die hintere.';
 
 const halt = (s: MediaStream) => s.getTracks().forEach((t) => t.stop());
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -66,7 +66,7 @@ function snapshot(shots: [Side, HTMLVideoElement][]): string | null {
       g.fillStyle = '#000';
       g.fillRect(x, 0, 200, 40);
       g.fillStyle = '#fff';
-      g.fillText(side === 'back' ? 'Back camera' : 'Front camera', x + 10, 29);
+      g.fillText(side === 'back' ? 'Kamera hinten' : 'Kamera vorn', x + 10, 29);
     }
     x += w[i];
   });
@@ -123,10 +123,10 @@ export function PhoneVision({ cam, onCam, onExit, onAsk }: { cam: Cam; onCam: (c
         const name = (e as Error).name;
         setNote(
           name === 'NotAllowedError'
-            ? `Ultron needs the camera. ${ALLOW_CAMERA()}`
+            ? `Ultron braucht die Kamera. ${ALLOW_CAMERA()}`
             : name === 'OverconstrainedError' || name === 'NotFoundError'
-              ? `This phone has no ${cam === 'front' ? 'front' : 'back'} camera.`
-              : 'The camera didn’t start. Close other camera apps and try again.',
+              ? `Dieses Tablet hat keine Kamera ${cam === 'front' ? 'vorn' : 'hinten'}.`
+              : 'Die Kamera ist nicht gestartet. Schließe andere Kamera-Apps und versuch es noch einmal.',
         );
       }
     })();
@@ -160,7 +160,7 @@ export function PhoneVision({ cam, onCam, onExit, onAsk }: { cam: Cam; onCam: (c
   const cls = (s: Side) => `pv-cam pv-${s} ${cam === 'both' ? (big === s ? '' : 'pv-small') : cam === s ? '' : 'pv-off'}`;
 
   return (
-    <div className="pv" role="region" aria-label="Camera">
+    <div className="pv" role="region" aria-label="Kamera">
       <style>{CAM_CSS}</style>
       {(['back', 'front'] as const).map((s) => (
         <video
@@ -168,17 +168,17 @@ export function PhoneVision({ cam, onCam, onExit, onAsk }: { cam: Cam; onCam: (c
           ref={s === 'back' ? back : front}
           className={cls(s)}
           onClick={() => cam === 'both' && big !== s && setBig(s)}
-          aria-label={`${s} camera`}
+          aria-label={s === 'back' ? 'Kamera hinten' : 'Kamera vorn'}
           muted
           playsInline
         />
       ))}
       <div className="pv-frame" aria-hidden><i /><i /><i /><i /></div>
       <header className="pv-top">
-        <button className="ph-ico" onClick={onExit} aria-label="Close the camera"><X size={24} /></button>
-        <div className="ph-tabs" role="group" aria-label="Which camera">
+        <button className="ph-ico" onClick={onExit} aria-label="Kamera schließen"><X size={24} /></button>
+        <div className="ph-tabs" role="group" aria-label="Welche Kamera">
           {(['back', 'front', 'both'] as const).map((c) => (
-            <button key={c} aria-pressed={cam === c} onClick={() => pick(c)}>{{ back: 'Back', front: 'Front', both: 'Both' }[c]}</button>
+            <button key={c} aria-pressed={cam === c} onClick={() => pick(c)}>{{ back: 'Hinten', front: 'Vorn', both: 'Beide' }[c]}</button>
           ))}
         </div>
       </header>

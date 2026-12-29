@@ -3,8 +3,8 @@
  * other chat stays on the phone and keeps its own context. Only questions to the AI and their
  * answers are kept, like in the shared history: what a command read out is not stored.
  */
-export type ChatLine = { ts: number; role: 'user' | 'ultron'; text: string };
-export type Chat = { id: string; title: string; lines: ChatLine[] };
+export type ChatLine = { ts: number; role: 'user' | 'ultron'; text: string; private?: boolean };
+export type Chat = { id: string; title: string; lines: ChatLine[]; private?: boolean }; // private: only Gemma answers here (lib/private.ts)
 export type Chats = { open: string; list: Chat[]; clearedAt: number }; // newest first; clearedAt: main chat deleted
 
 export const MAIN = 'main';
@@ -21,7 +21,7 @@ export function readChats(): Chats {
     /* unreadable: start over */
   }
   const list = Array.isArray(saved.list) ? saved.list : [];
-  if (!list.some((c) => c.id === MAIN)) list.push({ id: MAIN, title: 'Main chat', lines: [] });
+  if (!list.some((c) => c.id === MAIN)) list.push({ id: MAIN, title: 'Hauptchat', lines: [] });
   here = [here, saved.open].find((id) => list.some((c) => c.id === id)) ?? MAIN;
   return { open: here, list, clearedAt: saved.clearedAt ?? 0 };
 }
@@ -49,11 +49,12 @@ const change = (id: string, patch: (c: Chat) => Partial<Chat>): Chats => {
 export const setLines = (id: string, lines: ChatLine[]): Chats => change(id, () => ({ lines: lines.slice(-MAX_LINES) }));
 
 /** Add one question and its answer. The first question names the chat. */
-export function saveTurn(id: string, user: string, reply: string): Chats {
+export function saveTurn(id: string, user: string, reply: string, secret = false): Chats {
+  const own = secret ? { private: true } : {}; // an online AI never sees these lines
   const ts = Date.now() / 1000;
   return change(id, (c) => ({
-    title: c.title || user.slice(0, 40),
-    lines: [...c.lines, { ts, role: 'user' as const, text: user }, { ts, role: 'ultron' as const, text: reply }].slice(-MAX_LINES),
+    title: c.title || (secret ? 'Privat' : user.slice(0, 40)),
+    lines: [...c.lines, { ts, role: 'user' as const, text: user, ...own }, { ts, role: 'ultron' as const, text: reply, ...own }].slice(-MAX_LINES),
   }));
 }
 
@@ -66,11 +67,14 @@ export function newChat(): Chats {
 
 export const switchChat = (id: string): Chats => write({ ...readChats(), open: id });
 
+/** From now on only Gemma answers in this chat, or anyone again. What was said while it was private stays private. */
+export const setPrivate = (id: string, on: boolean): Chats => change(id, () => ({ private: on || undefined }));
+
 export const renameChat = (id: string, title: string): Chats => change(id, (c) => ({ title: title.trim().slice(0, 60) || c.title }));
 
 /** Delete a chat and open the main one. The main chat itself is emptied. */
 export function deleteChat(id: string): Chats {
-  if (id === MAIN) return write({ ...change(MAIN, () => ({ title: 'Main chat', lines: [] })), clearedAt: Date.now() / 1000 });
+  if (id === MAIN) return write({ ...change(MAIN, () => ({ title: 'Hauptchat', lines: [], private: undefined })), clearedAt: Date.now() / 1000 });
   const all = readChats();
   return write({ ...all, open: MAIN, list: all.list.filter((c) => c.id !== id) });
 }

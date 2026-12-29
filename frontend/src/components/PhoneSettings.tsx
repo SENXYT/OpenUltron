@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, ExternalLink, Heart, KeyRound, MessageSquareText, Monitor, Palette, type LucideIcon } from 'lucide-react';
-import { cloudNames, errorText, openKeyPage } from '../lib/brain';
+import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, type LucideIcon } from 'lucide-react';
+import { cloudNames, errorText, openKeyPage, why } from '../lib/brain';
 import { onWebPhone, type PhoneLink } from '../lib/phone';
 import { APP_VERSION, NOTES, type Notes } from '../lib/releaseNotes';
-import type { License } from '../lib/license';
+import { candidates, isProven, testPilot } from '../lib/pilotTest';
+import { pilotRoutes } from '../lib/pilot';
 import type { Settings } from '../pages/UltronPage';
 import { OtherAi, PhoneLinkSettings, WebLinkSettings } from './PhoneLink';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
@@ -12,52 +13,53 @@ import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
  * Settings on the phone, laid out like Android's own: a short menu with the current value under
  * each name, every topic on its own page, and "About and help" last. The PC keeps its drawer.
  */
-export type SettingsPage = 'menu' | 'ai' | 'gemma' | 'other' | 'pc' | 'voice' | 'talk' | 'look' | 'support' | 'about' | 'help' | 'notes';
+export type SettingsPage = 'menu' | 'ai' | 'gemma' | 'other' | 'pilot' | 'pc' | 'voice' | 'talk' | 'look' | 'about' | 'help' | 'notes';
 const PARENT: Partial<Record<SettingsPage, SettingsPage>> = { gemma: 'ai', other: 'ai', help: 'about', notes: 'about' };
 /** Where "back" goes; null closes Settings. */
 export const pageBefore = (page: SettingsPage): SettingsPage | null => (page === 'menu' ? null : PARENT[page] ?? 'menu');
 
 const TITLES: Record<SettingsPage, string> = {
-  menu: 'Settings',
-  ai: 'AI and keys',
-  gemma: 'Gemma on this phone',
-  other: 'Another AI',
-  pc: 'Your PC',
-  voice: 'Voice and language',
-  talk: 'Conversation',
-  look: 'Look and theme',
-  support: 'Support Ultron',
-  about: 'About and help',
-  help: 'What you can say',
-  notes: 'What’s new',
+  menu: 'Einstellungen',
+  ai: 'KI und Schlüssel',
+  gemma: 'Gemma auf dem Tablet',
+  other: 'Andere KI',
+  pilot: 'Pilot',
+  pc: 'Dein PC',
+  voice: 'Stimme und Sprache',
+  talk: 'Gespräch',
+  look: 'Aussehen',
+  about: 'Info und Hilfe',
+  help: 'Was du sagen kannst',
+  notes: 'Was ist neu',
 };
 const LANGS: Record<Settings['lang'], string> = {
-  'en-IN': 'English (India)',
-  'en-GB': 'English (UK)',
-  'en-US': 'English (US)',
+  'de-DE': 'Deutsch',
+  'en-GB': 'Englisch (UK)',
+  'en-US': 'Englisch (USA)',
+  'en-IN': 'Englisch (Indien)',
   'hi-IN': 'Hindi',
-  'pt-BR': 'Português (Brasil)',
-  'es-ES': 'Español',
-  'it-IT': 'Italiano',
+  'pt-BR': 'Portugiesisch (Brasilien)',
+  'es-ES': 'Spanisch',
+  'it-IT': 'Italienisch',
 };
 type LookId = Settings['orb'] | 'humanoid';
 const LOOKS: [LookId, string, string][] = [
-  ['neural', 'Neural orb', 'The red orb that reacts to everything. Ultron’s own'],
-  ['classic', 'Web orb', 'A glowing web. Lighter, for older phones'],
-  ['humanoid', 'Humanoid', 'The hologram, full screen'],
+  ['neural', 'Neuronale Kugel', 'Die Kugel, die auf alles reagiert'],
+  ['classic', 'Netz-Kugel', 'Ein leuchtendes Netz. Braucht weniger Akku'],
+  ['humanoid', 'Figur', 'Das Hologramm. Braucht Internet'],
 ];
 const lookOf = (s: Settings): LookId => (s.look === 'humanoid' ? 'humanoid' : s.orb);
 const HELP: [title: string, text: string, say?: string][] = [
-  ['Talk to it', 'Tap the orb and speak, or type below.', 'What’s the weather in Pune?'],
-  ['Quick commands', 'Alarms, timers, music, volume, calls and opening apps work at once, without an AI key.', 'Set a timer for 10 minutes'],
-  ['Show it something', 'Tap the camera, point it at a menu, a plant or a page, and ask.', 'Translate this'],
-  ['Let it use your apps', 'Tap the crosshair and say the task. Pilot asks before it posts, sends, buys or deletes, and STOP ends it.', 'Open the calculator and work out 5 plus 4'],
-  ['Memory', 'It keeps what you tell it on this phone.', 'Remember that I park on level 3'],
-  ['Change the look', 'Tap the figure at the top, or say it.', 'Humanoid mode'],
-  ['With your PC', 'When it’s linked, your PC gets the commands. Add “on my phone” to do them here.', 'Set an alarm for 7 on my phone'],
+  ['Sprechen', 'Tippe auf die Kugel und sprich, oder schreib unten.', 'Wie wird das Wetter in Köln?'],
+  ['Sofortbefehle', 'Wecker, Timer, Musik, Lautstärke und Apps öffnen gehen sofort und ohne KI.', 'Stell einen Timer auf 10 Minuten'],
+  ['Etwas zeigen', 'Tippe auf die Kamera, halte sie auf eine Speisekarte, eine Pflanze oder eine Seite und frag.', 'Übersetze das'],
+  ['Apps bedienen lassen', 'Tippe auf das Fadenkreuz und sag die Aufgabe. Pilot fragt vor dem Senden, Kaufen und Löschen. STOPP hält ihn an.', 'Öffne den Rechner und rechne 5 plus 4'],
+  ['Merken', 'Ultron merkt sich, was du ihm sagst, auf dem Tablet.', 'Merk dir, dass ich auf Ebene 3 parke'],
+  ['Privat', 'Fängt dein Satz mit „privat“ oder „Tagebuch“ an, antwortet nur Gemma auf dem Tablet. Mit dem Schloss über dem Chat gilt das für den ganzen Chat.', 'Privat: Wie schlafe ich besser ein?'],
+  ['Aussehen wechseln', 'Tippe oben auf die Figur.'],
 ];
 
-const WEB_HELP = ['Talk to it', 'Show it something']; // the rest needs the Android app
+const WEB_HELP = ['Sprechen', 'Etwas zeigen']; // the rest needs the Android app
 
 type Props = {
   page: SettingsPage;
@@ -77,9 +79,6 @@ type Props = {
   onForget: () => void;
   adhd: boolean | null; // null: kept on the PC, which isn't there
   onAdhd: (on: boolean) => void;
-  supporter: License | null;
-  onKey: (key: string) => Promise<boolean>;
-  onSupport: () => void;
 };
 
 export function PhoneSettings(p: Props) {
@@ -95,30 +94,30 @@ export function PhoneSettings(p: Props) {
 
   const clouds = cloudNames(link);
   const male = s.kokoroVoice[1] === 'm';
-  const voiceName = !p.linked || s.engine !== 'browser' ? (male ? 'Male' : 'Female') : 'Phone voice';
+  const voiceName = !p.linked || s.engine !== 'browser' ? (male ? 'Männlich' : 'Weiblich') : 'Stimme des Tablets';
 
   return (
     <aside ref={body} className="jv-drawer ps" role="dialog" aria-modal="true" aria-labelledby="ps-title">
       <style>{SETUP_CSS + CSS}</style>
       <header className="ps-head">
-        <button className="ph-ico" onClick={() => go(pageBefore(page))} aria-label={page === 'menu' ? 'Close settings' : 'Back'}><ArrowLeft size={24} /></button>
+        <button className="ph-ico" onClick={() => go(pageBefore(page))} aria-label={page === 'menu' ? 'Einstellungen schließen' : 'Zurück'}><ArrowLeft size={24} /></button>
         <h2 id="ps-title" ref={title} tabIndex={-1}>{TITLES[page]}</h2>
       </header>
       <div className="ps-page" key={page}>
         {page === 'menu' && (
           <>
             <Card>
-              {!web && <Row icon={KeyRound} name="AI and keys" now={clouds.join(', ') || (gemma?.state === 'ready' ? 'Gemma on this phone' : 'Add a free key')} onClick={() => go('ai')} />}
-              <Row icon={Monitor} name="Your PC" now={!web && link.standalone ? 'Not used' : p.linked ? 'Linked' : (web || link.address) && link.key ? 'Not answering' : 'Not linked yet'} onClick={() => go('pc')} />
+              {!web && <Row icon={KeyRound} name="KI und Schlüssel" now={clouds.join(', ') || (gemma?.state === 'ready' ? 'Gemma auf dem Tablet' : 'Kostenlosen Schlüssel hinzufügen')} onClick={() => go('ai')} />}
+              {!web && <Row icon={Crosshair} name="Pilot" now="Welche KI ihn steuern darf" onClick={() => go('pilot')} />}
+              <Row icon={Monitor} name="Dein PC" now={!web && link.standalone ? 'Nicht benutzt' : p.linked ? 'Verbunden' : (web || link.address) && link.key ? 'Antwortet nicht' : 'Nicht verbunden'} onClick={() => go('pc')} />
             </Card>
             <Card>
-              <Row icon={AudioLines} name="Voice and language" now={`${voiceName}, ${LANGS[s.lang]}`} onClick={() => go('voice')} />
-              <Row icon={MessageSquareText} name="Conversation" now={`${s.replyStyle === 'short' ? 'Short' : 'Detailed'} replies${s.callMe ? `, calls you ${s.callMe}` : ''}`} onClick={() => go('talk')} />
-              <Row icon={Palette} name="Look and theme" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
+              <Row icon={AudioLines} name="Stimme und Sprache" now={`${voiceName}, ${LANGS[s.lang]}`} onClick={() => go('voice')} />
+              <Row icon={MessageSquareText} name="Gespräch" now={`${s.replyStyle === 'short' ? 'Kurze' : 'Ausführliche'} Antworten${s.callMe ? `, nennt dich ${s.callMe}` : ''}`} onClick={() => go('talk')} />
+              <Row icon={Palette} name="Aussehen" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
             </Card>
             <Card>
-              <Row icon={Heart} name="Support Ultron" now={p.supporter ? `Thank you, ${p.supporter.who}` : 'Ultron is free. Help keep it going'} onClick={() => go('support')} />
-              <Row icon={CircleHelp} name="About and help" now={web ? 'What you can say, privacy, source code' : `Version ${APP_VERSION}`} onClick={() => go('about')} />
+              <Row icon={CircleHelp} name="Info und Hilfe" now={web ? 'Was du sagen kannst, Datenschutz' : `Version ${APP_VERSION}`} onClick={() => go('about')} />
             </Card>
           </>
         )}
@@ -127,12 +126,16 @@ export function PhoneSettings(p: Props) {
           <>
             <div className="pu ps-pu"><KeyStep link={link} onSave={p.onSave} /></div>
             <Card>
-              <Row name="Gemma on this phone" now={gemma?.state === 'ready' ? 'Ready, works without internet' : 'Private and free, no key. 2.5 GB'} onClick={() => go('gemma')} />
-              <Row name="Another AI" now={link.cloudKey ? 'Key added' : 'Any service with an OpenAI-style address'} onClick={() => go('other')} />
+              <Row name="Gemma auf dem Tablet" now={gemma?.state === 'ready' ? 'Bereit, geht ohne Internet' : 'Privat und kostenlos, ohne Schlüssel. 2,5 GB'} onClick={() => go('gemma')} />
+              <Row name="Andere KI" now={link.cloudKey ? 'Schlüssel da' : 'Jeder Dienst mit OpenAI-Adresse'} onClick={() => go('other')} />
+            </Card>
+            <Card>
+              <Switch name="Online-KIs dürfen Gemerktes sehen" now="Aus: Fragen zu dem, was ich mir merken soll, beantwortet nur Gemma" on={link.shareMemory} onFlip={(on) => p.onSave({ ...link, shareMemory: on })} />
             </Card>
           </>
         )}
         {page === 'gemma' && <div className="pu ps-pu"><GemmaStep link={link} gemma={gemma} onSave={p.onSave} /></div>}
+        {page === 'pilot' && <PilotTest link={link} />}
         {page === 'other' && <OtherAi link={link} onChange={p.onLink} onSave={p.onSave} />}
 
         {page === 'pc' && (
@@ -144,10 +147,10 @@ export function PhoneSettings(p: Props) {
             )}
             {p.linked && (
               <label>
-                Your PC answers with
+                Dein PC antwortet mit
                 <select value={s.model} onChange={(e) => update({ model: e.target.value as Settings['model'] })}>
-                  <option value="ultron-free">Cloud first (fast, free)</option>
-                  <option value="qwen3.5:2b">Its own AI only (private, slower)</option>
+                  <option value="ultron-free">Online-KI zuerst (schnell, kostenlos)</option>
+                  <option value="qwen3.5:2b">Nur seiner eigenen KI (privat, langsamer)</option>
                 </select>
               </label>
             )}
@@ -157,64 +160,59 @@ export function PhoneSettings(p: Props) {
         {page === 'voice' && (
           <>
             <label>
-              Language you speak
+              Sprache, die du sprichst
               <select value={s.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>
                 {(Object.keys(LANGS) as Settings['lang'][]).map((l) => <option key={l} value={l}>{LANGS[l]}</option>)}
               </select>
             </label>
             {p.linked && (
               <label>
-                Voice engine
+                Stimme kommt von
                 <select value={s.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
-                  <option value="ultron">Ultron (deep, metallic)</option>
-                  <option value="browser">Phone voice (instant)</option>
-                  <option value="kokoro">Kokoro (your PC, about 3 s per sentence)</option>
+                  <option value="ultron">Ultron (tief, metallisch, Englisch)</option>
+                  <option value="browser">Tablet (sofort)</option>
+                  <option value="kokoro">Kokoro (dein PC, etwa 3 s je Satz)</option>
                 </select>
               </label>
             )}
             {!p.linked && !web ? (
-              <Pick name="Voice" now={male ? 'bm_george' : 'bf_emma'} from={[['bm_george', 'Male'], ['bf_emma', 'Female']]} onPick={(v) => update({ kokoroVoice: v })} />
+              <Pick name="Stimme" now={male ? 'bm_george' : 'bf_emma'} from={[['bm_george', 'Männlich'], ['bf_emma', 'Weiblich']]} onPick={(v) => update({ kokoroVoice: v })} />
             ) : s.engine === 'browser' ? (
               <label>
-                Voice
+                Stimme
                 <select value={s.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
-                  <option value="">Auto (best British voice)</option>
-                  {p.phoneVoices.filter((v) => /^en/i.test(v.lang)).map((v) => <option key={v.name} value={v.name}>{v.name} · {v.lang}</option>)}
+                  <option value="">Automatisch</option>
+                  {p.phoneVoices.filter((v) => v.lang.slice(0, 2).toLowerCase() === s.lang.slice(0, 2)).map((v) => <option key={v.name} value={v.name}>{v.name} · {v.lang}</option>)}
                 </select>
               </label>
             ) : (
               <label>
-                Voice
+                Stimme
                 <select value={s.kokoroVoice} onChange={(e) => update({ kokoroVoice: e.target.value })}>
                   {p.pcVoices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                 </select>
               </label>
             )}
             <label>
-              <span>Speaking speed <output>{s.rate.toFixed(2)}×</output></span>
+              <span>Sprechtempo <output>{s.rate.toFixed(2)}×</output></span>
               <input type="range" min="0.7" max="1.5" step="0.05" value={s.rate} onChange={(e) => update({ rate: Number(e.target.value) })} />
             </label>
             <Card>
-              <Switch name="Say “Ultron” to start" now="Follow-ups within 30 seconds don’t need it" on={s.wakeWord} onFlip={(on) => update({ wakeWord: on })} />
+              <Switch name="Erst auf „Ultron“ hören" now="Nach einer Antwort kannst du 30 Sekunden lang ohne das Wort weiterreden" on={s.wakeWord} onFlip={(on) => update({ wakeWord: on })} />
             </Card>
           </>
         )}
 
         {page === 'talk' && (
           <>
-            <Pick name="Replies" now={s.replyStyle} from={[['short', 'Short'], ['detailed', 'Detailed']]} onPick={(v) => update({ replyStyle: v })} />
+            <Pick name="Antworten" now={s.replyStyle} from={[['short', 'Kurz'], ['detailed', 'Ausführlich']]} onPick={(v) => update({ replyStyle: v })} />
             <label>
-              Ultron calls you
-              <input value={s.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder="sir" />
-            </label>
-            <label>
-              Who made it, when someone asks
-              <input value={s.creator} onChange={(e) => update({ creator: e.target.value })} placeholder="Your name" />
-              <small>Stays on this phone.</small>
+              Ultron nennt dich
+              <input value={s.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder="Dein Name" />
             </label>
             {p.adhd !== null && (
               <Card>
-                <Switch name="ADHD mode" now="Short answers, the next step first, one step at a time. Kept on your PC" on={p.adhd} onFlip={p.onAdhd} />
+                <Switch name="ADHS-Modus" now="Kurze Antworten, ein Schritt nach dem anderen. Gespeichert auf dem PC" on={p.adhd} onFlip={p.onAdhd} />
               </Card>
             )}
           </>
@@ -223,7 +221,7 @@ export function PhoneSettings(p: Props) {
         {page === 'look' && (
           <>
             <fieldset>
-              <legend>Your default look</legend>
+              <legend>So sieht Ultron beim Öffnen aus</legend>
               <Card>
                 {LOOKS.filter(([l]) => !web || l !== 'humanoid').map(([l, name, about]) => (
                   <label key={l} className="ps-row">
@@ -233,9 +231,9 @@ export function PhoneSettings(p: Props) {
                 ))}
               </Card>
             </fieldset>
-            {!web && <p className="jv-hint">Ultron opens with this one. Say “humanoid mode” or “orb mode”, or tap the figure at the top, to change it for now.</p>}
+            {!web && <p className="jv-hint">Oben im Bild kannst du es zwischendurch wechseln.</p>}
             <fieldset>
-              <legend>Colour <output>{p.accents[s.accent].label}</output></legend>
+              <legend>Farbe <output>{p.accents[s.accent].label}</output></legend>
               <div className="jv-swatches">
                 {(Object.keys(p.accents) as Settings['accent'][]).map((k) => (
                   <button key={k} className={s.accent === k ? 'on' : ''} style={{ '--sw': p.accents[k].c } as CSSProperties} onClick={() => update({ accent: k })} aria-label={p.accents[k].label} aria-pressed={s.accent === k} />
@@ -245,17 +243,15 @@ export function PhoneSettings(p: Props) {
           </>
         )}
 
-        {page === 'support' && <Support supporter={p.supporter} onKey={p.onKey} onSupport={p.onSupport} />}
-
         {page === 'about' && (
           <>
             <Card>
-              {!web && <Row name="What’s new" now="What changed in each version" onClick={() => go('notes')} />}
-              <Row name="What you can say" now="Examples for everything Ultron does" onClick={() => go('help')} />
+              {!web && <Row name="Was ist neu" now="Was sich in jeder Version geändert hat" onClick={() => go('notes')} />}
+              <Row name="Was du sagen kannst" now="Beispiele für alles, was Ultron kann" onClick={() => go('help')} />
             </Card>
-            <Links from={[['releases', 'Neue Version holen', `Du hast ${APP_VERSION}. Öffnet deine Download-Seite`], ['privacy', 'Privacy', 'What leaves your phone, and where it goes'], ['star', 'Source code', 'Mein Ultron, open source'], ['original', 'Original project', 'Open Ultron, by Nitish and contributors']]} />
-            <h3>Credits</h3>
-            <Links from={[['instagram', 'Made by Nitish', '@mrashwathama on Instagram'], ...(web ? [] : [['credits', 'Open projects', 'What Pilot builds on'] as ['credits', string, string]])]} />
+            <Links from={[['releases', 'Neue Version holen', `Du hast ${APP_VERSION}. Öffnet deine Download-Seite`], ['privacy', 'Datenschutz', 'Was das Tablet verlässt und wohin es geht'], ['star', 'Quellcode', 'Mein Ultron auf GitHub'], ['original', 'Originalprojekt', 'Open Ultron von Nitish und anderen']]} />
+            <h3>Danke an</h3>
+            <Links from={[['instagram', 'Nitish, von ihm stammt Ultron', '@mrashwathama auf Instagram'], ...(web ? [] : [['credits', 'Offene Projekte', 'Worauf Pilot aufbaut'] as ['credits', string, string]])]} />
             <Reset onReset={p.onReset} />
           </>
         )}
@@ -274,7 +270,7 @@ export function PhoneSettings(p: Props) {
           <>
             {NOTES.map((n) => (
               <section key={n.version} aria-labelledby={`v${n.version}`}>
-                <h3 id={`v${n.version}`}>Version {n.version}{n.version === APP_VERSION && <small>You have this one</small>}</h3>
+                <h3 id={`v${n.version}`}>Version {n.version}{n.version === APP_VERSION && <small>Diese hast du</small>}</h3>
                 <Card><Changes notes={n} /></Card>
               </section>
             ))}
@@ -291,9 +287,9 @@ export function WhatsNew({ notes, onClose }: { notes: Notes; onClose: () => void
     <div className="ph-scrim up-over" onClick={onClose}>
       <style>{CSS}</style>
       <section className="ph-sheet ps-new" role="dialog" aria-modal="true" aria-labelledby="ps-new" onClick={(e) => e.stopPropagation()}>
-        <h2 id="ps-new">What’s new in {notes.version}</h2>
-        <div className="ps-scroll" tabIndex={0} role="group" aria-label="Changes"><Changes notes={notes} /></div>
-        <button className="ph-start" autoFocus onClick={onClose}>Got it</button>
+        <h2 id="ps-new">Neu in {notes.version}</h2>
+        <div className="ps-scroll" tabIndex={0} role="group" aria-label="Änderungen"><Changes notes={notes} /></div>
+        <button className="ph-start" autoFocus onClick={onClose}>Alles klar</button>
       </section>
     </div>
   );
@@ -350,40 +346,55 @@ function Reset({ onReset }: { onReset: () => void }) {
   if (step !== 'ask')
     return (
       <>
-        <button className="jv-reset" onClick={() => setStep('ask')}>Reset settings</button>
-        {step && <p className="jv-hint" role="status">Done. Everything is back to how it came.</p>}
+        <button className="jv-reset" onClick={() => setStep('ask')}>Einstellungen zurücksetzen</button>
+        {step && <p className="jv-hint" role="status">Fertig. Alles ist wieder wie am Anfang.</p>}
       </>
     );
   return (
-    <div className="ps-ask" role="alertdialog" aria-label="Reset settings?">
-      <p>Voice, language, conversation, look and colour go back to how they came. Your AI keys, PC link and memory stay.</p>
-      <button className="jv-reset jv-go" onClick={() => (onReset(), setStep('done'))}>Yes, reset</button>
-      <button className="jv-reset" autoFocus onClick={() => setStep('')}>Cancel</button>
+    <div className="ps-ask" role="alertdialog" aria-label="Einstellungen zurücksetzen?">
+      <p>Stimme, Sprache, Gespräch, Aussehen und Farbe sind dann wieder wie am Anfang. Deine Schlüssel, Chats und Gemerktes bleiben.</p>
+      <button className="jv-reset jv-go" onClick={() => (onReset(), setStep('done'))}>Ja, zurücksetzen</button>
+      <button className="jv-reset" autoFocus onClick={() => setStep('')}>Abbrechen</button>
     </div>
   );
 }
 
-function Support({ supporter, onKey, onSupport }: { supporter: Props['supporter']; onKey: Props['onKey']; onSupport: () => void }) {
-  const [key, setKey] = useState('');
-  const [bad, setBad] = useState(false);
+/** Which AI may drive Pilot. One that isn't known to do it well first has to pass a test with made-up screens. */
+function PilotTest({ link }: { link: PhoneLink }) {
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState('');
+  const drivers = pilotRoutes(link);
+  const run = async (r: ReturnType<typeof candidates>[number]) => {
+    setBusy(r.id);
+    let note: string;
+    try {
+      const { right, of } = await testPilot(r, new AbortController().signal);
+      note = right === of ? 'Bestanden. Diese KI darf Pilot jetzt steuern.' : `Nicht bestanden: ${right} von ${of} richtig. Sie darf Pilot nicht steuern.`;
+    } catch (e) {
+      note = why(r.name, e);
+    }
+    setNotes((n) => ({ ...n, [r.id]: note }));
+    setBusy('');
+  };
   return (
     <>
-      <p className="jv-hint">Ultron is free and open source. A small tip pays for the time that goes into it.</p>
-      <button className="jv-reset jv-go" onClick={onSupport}>Support Ultron</button>
-      {supporter ? (
-        <p className="jv-hint">Thank you, {supporter.who}. New features reach you first{supporter.exp < '2090' ? `, until ${supporter.exp}` : ''}.</p>
-      ) : (
-        <form onSubmit={(e) => (e.preventDefault(), void onKey(key).then((ok) => setBad(!ok)))}>
-          <label>
-            Supporter key
-            <input value={key} onChange={(e) => (setKey(e.target.value), setBad(false))} placeholder="PRO1...." spellCheck={false} autoCapitalize="none" />
-          </label>
-          <button className="jv-reset" disabled={!key.trim()}>Add key</button>
-          <p className="jv-hint" role="status">
-            {bad ? 'That key is not valid, or it has run out.' : 'Supporters get new features about six weeks before everyone else. Everything else stays free.'}
-          </p>
-        </form>
-      )}
+      <p className="jv-hint">Pilot tippt in anderen Apps für dich. Das dürfen nur KIs, die es zuverlässig können. Gemma auf dem Tablet kann es nicht.</p>
+      <Card>
+        {drivers.length ? (
+          [...new Set(drivers.map((r) => r.name))].map((name) => <div key={name} className="ps-text"><b>{name}</b><p>Darf Pilot steuern</p></div>)
+        ) : (
+          <div className="ps-text"><b>Noch keine KI</b><p>Füge einen Schlüssel von Google, NVIDIA oder OpenRouter hinzu.</p></div>
+        )}
+      </Card>
+      {candidates(link).map((r) => (
+        <Card key={r.id}>
+          <div className="ps-text">
+            <b>{r.name}</b>
+            <p role="status">{busy === r.id ? 'Der Test läuft …' : notes[r.id] ?? (isProven(r.id) ? 'Test bestanden, darf Pilot steuern' : 'Noch nicht getestet. Der Test braucht 4 Anfragen und tippt nichts auf deinem Tablet an.')}</p>
+            <button className="jv-reset" disabled={!!busy} onClick={() => void run(r)}>{isProven(r.id) ? 'Noch einmal testen' : 'Jetzt testen'}</button>
+          </div>
+        </Card>
+      ))}
     </>
   );
 }
@@ -409,7 +420,7 @@ const CSS = `
 .ps-pick .ph-tabs button,.ps .pl-mode button{min-width:0;padding-inline:8px;overflow-wrap:anywhere}
 .ps input[type=radio]{flex:none;width:24px;height:24px;margin:0;accent-color:var(--acc)}
 .ps-text{padding:16px 18px;font-size:16px;line-height:1.45}.ps-text b{font-size:17px}
-.ps-text p{margin:4px 0 0;color:var(--muted);text-wrap:pretty}.ps-text q{display:block;margin-top:8px;color:var(--text)}
+.ps-text .jv-reset{width:100%;margin-top:12px}.ps-text p{margin:4px 0 0;color:var(--muted);text-wrap:pretty}.ps-text q{display:block;margin-top:8px;color:var(--text)}
 .ps h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;margin:0 0 10px;font:500 18px/1.3 "Geist Variable",sans-serif;color:var(--text)}
 .ps h3 small{margin:0}
 .ps form,.ps-ask{display:flex;flex-direction:column;gap:14px}.ps-ask p{margin:0;font-size:16px;line-height:1.45;color:var(--text)}

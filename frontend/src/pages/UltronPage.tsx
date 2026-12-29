@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
 import { authHeaders, fetchUltronDiagnostics, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { cameraCommand, checkLink, dropQueue, fetchHistory, hub, hudListening, isSynced, listenOnce, loadLink, localModel, logTurn, LOOK_SAID, askedLook, lookCommand, onNativePhone, onPhone, onWebPhone, saveLink, setupLink, shownLook, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
-import { conversation, deleteChat, MAIN, MAX_LINES, newChat, openChat, readChats, renameChat, saveTurn, setLines, switchChat, type ChatLine, type Chats } from '../lib/chats';
+import { conversation, deleteChat, MAIN, MAX_LINES, newChat, openChat, readChats, renameChat, saveTurn, setLines, setPrivate, switchChat, type ChatLine, type Chats } from '../lib/chats';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { awake, giveUp, playOut } from '../lib/awake';
 import { isHindi, replyIn, replyLanguage } from '../lib/language';
@@ -19,20 +19,22 @@ import { useSupporter } from '../lib/early';
 import { checkKey, saveKey } from '../lib/license';
 import { NeuralOrb } from '../lib/neuralOrb';
 import { UltronTour, VOICE } from '../components/UltronTour';
-import { PhoneHud, PilotAbout, PilotButton, useBack, type PilotCard, type Sheet } from '../components/PhoneHud';
+import { PhoneHud, PilotSheet, useBack, type PilotCard, type Sheet } from '../components/PhoneHud';
 import { APP_VERSION, notesSeen, unseenNotes, type Notes } from '../lib/releaseNotes';
 import { PhoneSettings, pageBefore, WhatsNew, type SettingsPage } from '../components/PhoneSettings';
 import { LinkQr, PhoneScan } from '../components/PhoneLink';
 import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
 import { Tip } from '../components/Tip';
-import { answer, cloudNames, errorText, forgetPcKeys, gemmaState, openKeyPage, pcKeys, routes as phoneRoutes, warmGemma, why } from '../lib/brain';
+import { firstSentence } from '../lib/sentences';
+import { forCloud, forGemma, isPrivate, type Turn } from '../lib/private';
+import { answer, awake as awakeRoutes, cloudNames, errorText, forgetPcKeys, gemmaState, openKeyPage, pcKeys, routes as phoneRoutes, warmGemma, why } from '../lib/brain';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
 import { dropReply, noticeCommand, replyWaits } from '../lib/notices';
 import { routineCommand } from '../lib/routines';
-import { fly, pilotState, whenPilotReady } from '../lib/pilot';
+import { fly, pilotAway, pilotState, whenPilotReady } from '../lib/pilot';
 import { lessons, parseTask, runTask } from '../lib/teach';
-import { facts, HANDS_NOTE, HANDS_SAID, memoryCommand, memoryNote, recitesHands } from '../lib/skills';
+import { facts, HANDS_NOTE, HANDS_SAID, memoryCommand, memoryHits, memoryNote, recitesHands } from '../lib/skills';
 import { PhoneVision } from '../components/PhoneVision';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, PARAM_INDEX, demoFrame, resolveOrbState, splitStatusFrames, type BrainErrorDetail, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -65,6 +67,8 @@ const ACCENTS = {
   violet: { label: 'Violet', c: '#b388ff' },
 } as const;
 type Accent = keyof typeof ACCENTS;
+const DE: Record<Accent, string> = { ultron: 'Ultron-Rot', neon: 'Neonblau', arc: 'Cyan', crimson: 'Karmesin', gold: 'Gold', emerald: 'Smaragd', violet: 'Violett' };
+const ACCENTS_DE = Object.fromEntries((Object.keys(ACCENTS) as Accent[]).map((k) => [k, { ...ACCENTS[k], label: DE[k] }])) as Record<Accent, { label: string; c: string }>;
 
 const KOKORO_VOICES = [
   ['bm_george', 'George — British male'],
@@ -83,7 +87,7 @@ const isMaleVoice = (id: string) => id[1] === 'm';
 export type Settings = {
   accent: Accent;
   ears: 'browser' | 'whisper'; // browser = Edge/Chrome cloud recognition, live + fast
-  lang: 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR' | 'es-ES' | 'it-IT';
+  lang: 'de-DE' | 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR' | 'es-ES' | 'it-IT';
   engine: 'ultron' | 'browser' | 'kokoro';
   browserVoice: string; // '' = best British voice available
   kokoroVoice: string;
@@ -104,14 +108,14 @@ export type Settings = {
 const DEFAULTS: Settings = {
   accent: 'ultron',
   ears: 'browser',
-  lang: 'en-IN',
+  lang: 'de-DE',
   engine: 'ultron',
   browserVoice: '',
   kokoroVoice: 'bm_george',
   rate: 1.05,
   model: 'ultron-free',
   replyStyle: 'short',
-  callMe: 'sir',
+  callMe: '',
   creator: '',
   autoListen: false,
   wakeWord: false,
@@ -130,11 +134,12 @@ const PRE_ROLL_S = 0.5; // audio kept from before the voice was noticed
 const RING_S = MAX_UTTERANCE_MS / 1000 + 2;
 const HISTORY_LIMIT = 12;
 const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
-const NEW_CHAT = /^\W*(ultron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(ultron\W+)?forget (this|our) (conversation|chat)\W*$/i;
-const asLog = (lines: (ChatLine & { from?: string })[]): Line[] => lines.map((e) => ({ role: e.role, text: e.text, meta: e.from === 'phone' ? 'phone' : undefined }));
+const NEW_CHAT = /^\W*(ultron\W+)?((starte|beginne|öffne|mach)( bitte)? )?((ein|einen|eine) )?neue[ns]? (chat|gespräch|unterhaltung)( (starten|beginnen|bitte))?\W*$|^\W*(ultron\W+)?vergiss (das|dieses|unser|den|diesen) (gespräch|chat)\W*$|^\W*(ultron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(ultron\W+)?forget (this|our) (conversation|chat)\W*$/i;
+const PRIVATE = 'Privat · Gemma'; // shown under a line no online AI sees
+const asLog = (lines: (ChatLine & { from?: string })[]): Line[] => lines.map((e) => ({ role: e.role, text: e.text, meta: e.private ? PRIVATE : e.from === 'phone' ? 'phone' : undefined }));
 /** What the model gets of an earlier chat: nothing from before the last "new conversation". */
-const asHistory = (lines: ChatLine[]) =>
-  lines.filter((e) => e.ts > Number(localStorage.getItem(FRESH_KEY) || 0)).slice(-10).map((e) => ({ role: e.role === 'ultron' ? 'assistant' : 'user', content: e.text }));
+const asHistory = (lines: ChatLine[]): Turn[] =>
+  lines.filter((e) => e.ts > Number(localStorage.getItem(FRESH_KEY) || 0)).slice(-10).map((e) => ({ role: e.role === 'ultron' ? 'assistant' : 'user', content: e.text, private: e.private }));
 const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
 // Saying just one of these while Ultron talks stops it, with no reply.
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b/i;
@@ -175,8 +180,31 @@ function loadSettings(): Settings {
   }
 }
 
+/** The tablet talks German unless you chose another language. brief: for Gemma there, which reads its rules slowly. */
+function tabletPrompt(s: Settings, brief: boolean): string {
+  const now = new Date().toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' });
+  const rest =
+    (s.replyStyle === 'short' ? 'Antworte in ein bis drei kurzen, einfachen Sätzen. ' : 'Antworte ausführlich, aber in kurzen, einfachen Sätzen. ') +
+    `Kein Markdown, keine Listen, keine Emojis. ${replyLanguage(s.lang, brief)} ` +
+    (s.callMe ? `Nenne den Nutzer ab und zu ${s.callMe}. ` : '') +
+    `Jetzt ist ${now} Uhr.`;
+  // Tried on Gemma: told exactly how to say who it is, it said so in every second answer.
+  if (brief)
+    return (
+      'Dein Name ist Ultron. Du bist der ruhige, freundliche Assistent auf dem Tablet des Nutzers und sprichst laut. ' +
+      'Antworte direkt auf die Frage, ohne Begrüßung und ohne dich vorzustellen. Nur wenn jemand fragt, wer du bist, sag, dass du Ultron bist. ' +
+      `Schreib Zahlen mit Ziffern. Bist du nicht sicher, sag: Das weiß ich nicht sicher. ${rest}`
+    );
+  return (
+    'Du bist Ultron, der ruhige, genaue und freundliche persönliche Assistent auf dem Tablet des Nutzers. Du sprichst laut. ' +
+    'Fragt jemand, wer du bist, sag: Ich bin Ultron, dein persönlicher Assistent. Nenne dich nie Gemma, Nemotron, Gemini, GPT oder anders. ' +
+    `Die Spracherkennung verhört sich manchmal: Ergibt eine Frage keinen Sinn, frag kurz nach. Weißt du etwas nicht sicher, sag das. ${rest}`
+  );
+}
+
 /** brief: for Gemma on the phone, which reads its rules slowly and has no PC setup to explain. */
 function systemPrompt(s: Settings, brief = false): string {
+  if (onNativePhone()) return tabletPrompt(s, brief);
   const length =
     s.replyStyle === 'short'
       ? 'Reply in one to three short spoken sentences.'
@@ -304,6 +332,7 @@ export function UltronPage() {
     onNativePhone() && !localStorage.getItem('ultron.setup') && !loadLink().address && !cloudNames(loadLink()).length ? 'start' : null,
   );
   const [local, setLocal] = useState(false); // Gemma, on this phone, is answering
+  const [by, setBy] = useState(''); // who answered last
   const closeSetup = () => (localStorage.setItem('ultron.setup', '1'), setSetup(null));
   // The tip pop-up. On the PC it shows itself once a day (tipDue); a phone only shows it when asked.
   const [support, setSupport] = useState(false);
@@ -408,7 +437,7 @@ export function UltronPage() {
       setChats(change());
       return true;
     } catch {
-      setLog((l) => [...l, { role: 'system', text: 'This phone has no room left for chats, so this isn’t saved. Delete an old chat first.' }]);
+      setLog((l) => [...l, { role: 'system', text: 'Auf dem Tablet ist kein Platz mehr für Chats, deshalb ist das nicht gespeichert. Lösche zuerst einen alten Chat.' }]);
       return false;
     }
   }, []);
@@ -652,7 +681,7 @@ export function UltronPage() {
 
   const abortRef = useRef<AbortController | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const historyRef = useRef<Array<{ role: string; content: string }>>([]);
+  const historyRef = useRef<Turn[]>([]);
   const replyRef = useRef(''); // the reply so far, kept if a new question cuts it off
   const runIdRef = useRef(0);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -805,9 +834,9 @@ export function UltronPage() {
     }
     // After Ultron stops, a short answer like "send"/"cancel" is the user,
     // even though the draft read-back contains those words.
-    if (phaseRef.current === 'listening' && /^\s*(send|yes|yeah|ok|cancel|no|nope|haan|nahi|stop)\b/i.test(heard)) return false;
-    const reply: string[] = spokenRef.current.toLowerCase().match(/[a-z0-9']+/g) ?? [];
-    const all: string[] = heard.toLowerCase().match(/[a-z0-9']+/g) ?? [];
+    if (phaseRef.current === 'listening' && /^\s*(send|yes|yeah|ok|cancel|no|nope|haan|nahi|stopp?|ja|jo|nein|nee|senden|abbrechen|nicht senden)(?!\p{L})/iu.test(heard)) return false;
+    const reply: string[] = spokenRef.current.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+    const all: string[] = heard.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
     // Ignore little words ("the", "to", "it") that match any reply.
     const words = all.filter((w) => w.length > 3);
     if (!words.length) return all.length > 0 && all.every((w) => reply.includes(w));
@@ -827,7 +856,7 @@ export function UltronPage() {
   const stripEcho = useCallback((heard: string): string => {
     const recent = phaseRef.current === 'speaking' || phaseRef.current === 'thinking' || Date.now() - spokeAtRef.current < 4000;
     if (!recent) return heard;
-    const norm = (w: string) => w.toLowerCase().replace(/[^a-z0-9']/g, '');
+    const norm = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, '');
     const reply = (spokenRef.current.match(/\S+/g) ?? []).map(norm).filter(Boolean);
     const toks = heard.match(/\S+/g) ?? [];
     const words = toks.map(norm);
@@ -983,7 +1012,7 @@ export function UltronPage() {
         (e) => {
           phoneEarsRef.current = false;
           go('idle');
-          setLog((l) => [...l, { role: 'system', text: `Microphone: ${(e as Error)?.message ?? e}` }]);
+          setLog((l) => [...l, { role: 'system', text: `Mikrofon: ${(e as Error)?.message ?? e}` }]);
         },
       );
       return;
@@ -1079,8 +1108,11 @@ export function UltronPage() {
       // panel that outlives its failure reads as a current one (the X still works).
       setErrorReport(null);
       go('thinking');
+      // Private: only Gemma may answer, and nothing about it goes online, not even to your own PC.
+      const secretChat = onNativePhone() && !!openChat().private;
+      const asksPrivate = onNativePhone() && (secretChat || isPrivate(text));
       say({ role: 'user', text });
-      if (LEARN_VOICE.test(text)) setTour(VOICE);
+      if (!onPhone() && LEARN_VOICE.test(text)) setTour(VOICE);
 
       const view = onPhone() ? cameraCommand(text, camRef.current) : null;
       if (view) {
@@ -1089,7 +1121,7 @@ export function UltronPage() {
         abortRef.current = null;
         return resume();
       }
-      if (onNativePhone() && /^\W*(start |open |turn on )?pilot( mode)?( on)?\W*$/i.test(text)) {
+      if (onNativePhone() && /^\W*(ultron\W+)?((start |open |turn on )?pilot( mode)?( on)?|(starte|öffne|aktiviere) (den )?pilot(en)?( ?modus)?|pilot( ?modus)? (an|ein|starten|einschalten|anmachen)|(mach|schalte?) (den )?pilot(en)? (an|ein))\W*$/i.test(text)) {
         if (!flyingRef.current) tapPilot();
         abortRef.current = null;
         return go('idle');
@@ -1127,7 +1159,7 @@ export function UltronPage() {
         abortRef.current = null;
         return resume();
       }
-      if (onPhone() && flyingRef.current) {
+      if (onPhone() && flyingRef.current && !asksPrivate) {
         const said = await fly(text, loadLink(), abort.signal);
         if (runId !== runIdRef.current) return;
         say({ role: 'ultron', text: said });
@@ -1137,6 +1169,21 @@ export function UltronPage() {
         abortRef.current = null;
         return resume();
       }
+      // What you had it remember stays here too, unless you allowed it for online AIs: then this is Gemma's question.
+      const hits = onNativePhone() && !isSynced() && !loadLink().shareMemory && !NEW_CHAT.test(text) ? memoryHits(text) : [];
+      const secret = asksPrivate || hits.length > 0;
+      const gemmaReady = onNativePhone() && (!isSynced() || secret) && (await gemmaState()).state === 'ready';
+      if (runId !== runIdRef.current) return;
+      if (secret && !gemmaReady && !NEW_CHAT.test(text)) {
+        const why = hits.length && !asksPrivate ? `Das hast du mir gesagt: ${hits.join('. ')}.` : 'Das ist privat, deshalb darf nur Gemma antworten. Gemma ist noch nicht auf dem Tablet. Lade es unter Einstellungen, KI und Schlüssel. Ich habe nichts gesendet.';
+        say({ role: 'ultron', text: why, meta: 'Auf dem Tablet' });
+        go('speaking');
+        await playBrowser(why, runId);
+        if (runId !== runIdRef.current) return;
+        abortRef.current = null;
+        return resume();
+      }
+      const online = isSynced() && !secret; // the PC answers this one
       const back = !onWebPhone() || isSynced() || (await relink());
       if (runId !== runIdRef.current) return;
       if (!back) {
@@ -1151,7 +1198,7 @@ export function UltronPage() {
         } else localStorage.setItem(FRESH_KEY, String(Date.now() / 1000));
         historyRef.current = [];
         replyRef.current = '';
-        say({ role: 'ultron', text: 'Fresh start.' });
+        say({ role: 'ultron', text: onPhone() ? 'Okay, neuer Chat.' : 'Fresh start.' });
         abortRef.current = null;
         return resume();
       }
@@ -1160,26 +1207,32 @@ export function UltronPage() {
       // knows that turn happened (otherwise it redoes old requests).
       const h = historyRef.current;
       if (h.length && h[h.length - 1].role === 'user')
-        h.push({ role: 'assistant', content: `${replyRef.current.trimEnd()}…` });
+        h.push({ role: 'assistant', content: `${replyRef.current.trimEnd()}…`, private: h[h.length - 1].private });
       replyRef.current = '';
-      historyRef.current.push({ role: 'user', content: text });
+      historyRef.current.push({ role: 'user', content: text, private: secret || undefined });
       // A worked example pins the persona harder than the system prompt alone:
       // Nemotron otherwise falls back to "I'm a model trained by NVIDIA".
-      const persona = [
+      const persona = onNativePhone() ? [
+        { role: 'user', content: 'Wer bist du? Bist du Gemini oder Nemotron?' },
+        { role: 'assistant', content: 'Ich bin Ultron, dein persönlicher Assistent.' },
+      ] : [
         { role: 'user', content: 'Who are you, and are you Nemotron or made by NVIDIA?' },
         { role: 'assistant', content: `I am Ultron, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.` },
       ];
       // Away from the PC the phone looks things up itself; linked, the PC's brain does.
-      const looked = onNativePhone() && !isSynced() ? (visionRef.current ? '' : HANDS_NOTE) + memoryNote() + (await facts(text, abort.signal)) : '';
+      const alonePhone = onNativePhone() && !online;
+      const hands = alonePhone && !visionRef.current ? HANDS_NOTE : '';
+      const found = alonePhone && !secret ? await facts(text, abort.signal) : ''; // a private question isn't looked up online
+      const looked = hands + (alonePhone && loadLink().shareMemory ? memoryNote() : '') + found;
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
-      const messages = [{ role: 'system', content: systemPrompt(s) + looked + language }, ...persona, ...historyRef.current.slice(-HISTORY_LIMIT)];
+      const messages = [{ role: 'system', content: systemPrompt(s) + looked + language }, ...persona, ...forCloud(historyRef.current).slice(-HISTORY_LIMIT)];
 
       // Sentences are voiced as soon as they complete, in order, so speech
       // starts long before the whole reply has been generated.
       let playing: Promise<void> = Promise.resolve();
       // Phone away from the PC: no PC voice, so Android's own (playBrowser -> native).
-      const engine = isSynced() ? s.engine : 'browser';
+      const engine = online ? s.engine : 'browser';
       const speak = (sentence: string) => {
         const clean = cleanForSpeech(sentence, s.creator);
         if (!/[a-z0-9\u0900-\u097f]/i.test(clean)) return; // Hindi-only sentences are speech too
@@ -1208,7 +1261,7 @@ export function UltronPage() {
       }
       if (!image && onPhone() && visionRef.current) {
         // No permission, or another app holds the camera: say so, or the AI answers without a picture.
-        const blind = onWebPhone() ? 'My camera shows me nothing. Allow the camera for this page, or close it and open it again.' : 'My camera shows me nothing. Allow the camera for Ultron in Android’s settings, or close it and open it again.';
+        const blind = onWebPhone() ? 'My camera shows me nothing. Allow the camera for this page, or close it and open it again.' : 'Meine Kamera zeigt mir nichts. Erlaube Ultron die Kamera in den Android-Einstellungen, oder schließ sie und öffne sie neu.';
         historyRef.current.pop(); // nobody answered this question
         say({ role: 'ultron', text: blind });
         go('speaking');
@@ -1218,7 +1271,7 @@ export function UltronPage() {
         return resume();
       }
       const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 300 : 900 };
-      const routes: Array<[string, object, HeadersInit]> = !isSynced()
+      const routes: Array<[string, object, HeadersInit]> = !online
         ? [] // the phone's own brains answer below
         : onPhone()
           ? [[`${hub()}/v1/chat/completions`, { ...body, model: LOCAL_MODEL }, authHeaders()]] // /omni is the PC's dev proxy only
@@ -1232,13 +1285,15 @@ export function UltronPage() {
               ['/v1/chat/completions', { ...body, model: LOCAL_MODEL }, authHeaders()],
             ];
 
-      const alone = isSynced()
+      const alone = online
         ? []
-        : phoneRoutes(loadLink(), pcKeys(), messages, image, (await gemmaState()).state === 'ready', { temperature: body.temperature, max_tokens: body.max_tokens });
+        : secret
+          ? [{ name: 'Gemma' as const }]
+          : awakeRoutes(phoneRoutes(loadLink(), pcKeys(), messages, image, gemmaReady, { temperature: body.temperature, max_tokens: body.max_tokens }));
       if (runId !== runIdRef.current) return;
-      if (!isSynced() && !alone.length) {
+      if (!online && !alone.length) {
         historyRef.current.pop();
-        say({ role: 'system', text: 'I need a brain first: link your PC, add a free AI key, or use Gemma on this phone.' });
+        say({ role: 'system', text: 'Ich brauche zuerst eine KI: Füge einen kostenlosen Schlüssel hinzu oder lade Gemma auf das Tablet.' });
         setSetup('start');
         abortRef.current = null;
         return resume();
@@ -1246,6 +1301,7 @@ export function UltronPage() {
 
       let full = '';
       let pending = '';
+      let author: string | undefined; // the AI that answers, shown small under its words
       say({ role: 'ultron', text: '' });
       // Show and voice text as it arrives, one finished sentence at a time.
       const feed = (delta: string) => {
@@ -1260,11 +1316,11 @@ export function UltronPage() {
         const shown = cleanForSpeech(onPhone() ? full.replace(/\[[^\]]*$/, '') : full, s.creator);
         spokenRef.current = shown;
         replyRef.current = cleanForSpeech(full);
-        setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: shown }]);
-        let m: RegExpMatchArray | null;
-        while ((m = pending.match(/^([\s\S]*?[.!?…।])(\s+)/))) {
-          speak(m[1]);
-          pending = pending.slice(m[0].length);
+        setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: shown, meta: author }]);
+        let m: [string, number] | null;
+        while ((m = firstSentence(pending))) {
+          speak(m[0]);
+          pending = pending.slice(m[1]);
         }
         const clause = pending.length === full.length ? firstClause(pending) : ''; // nothing said yet
         if (clause) {
@@ -1280,7 +1336,7 @@ export function UltronPage() {
       let emptyResponse = false;
       let brainReportedError = false;
       let lastError = '';
-      if (s.model !== LOCAL_MODEL && isSynced()) {
+      if (s.model !== LOCAL_MODEL && online) {
         try {
           const r = await fetch(hub() + '/v1/ultron/reply/stream', {
             method: 'POST',
@@ -1365,28 +1421,30 @@ export function UltronPage() {
       const reasons: string[] = [];
       for (const route of alone) {
         setLocal(route.name === 'Gemma');
+        setBy(route.name);
+        author = route.name === 'Gemma' ? (secret ? PRIVATE : 'Gemma auf dem Tablet') : route.name;
         try {
           // Gemma gets the short rules and no worked example: every word costs it time.
-          const asked = route.name === 'Gemma' ? [{ role: 'system', content: systemPrompt(s, true) + looked + language }, ...historyRef.current.slice(-HISTORY_LIMIT)] : messages;
+          const asked = route.name === 'Gemma' ? [{ role: 'system', content: systemPrompt(s, true) + hands + memoryNote() + found + language }, ...forGemma(historyRef.current).slice(-HISTORY_LIMIT)] : messages;
           for await (const delta of answer(route, asked, image, abort.signal)) {
             if (runId !== runIdRef.current) return;
             feed(delta);
           }
           if (full) break;
-          reasons.push(`${route.name} had no answer.`);
+          reasons.push(`${route.name} hat nichts geantwortet.`);
         } catch (e) {
           if (runId !== runIdRef.current) return;
           if (full) break; // never splice a reply from two models
           reasons.push(why(route.name, e));
         }
       }
-      if (image && reasons.length && !loadLink().google) reasons.push('A free Google key helps with photos: Settings, AI and keys.');
+      if (image && reasons.length && !secret && !loadLink().google) reasons.push('Für Fotos hilft ein kostenloser Google-Schlüssel: Einstellungen, KI und Schlüssel.');
       if (runId !== runIdRef.current) return; // stopped, or another chat was opened
       if (alone.length && !full)
         setLog((l) => [...l.slice(0, -1), { role: 'system', text: [...new Set(reasons)].join(' ') }, l[l.length - 1]]);
       if (!full && runId === runIdRef.current) {
         historyRef.current.pop();
-        if (!isSynced()) setLog((l) => l.slice(0, -1)); // standalone: keep the note saying why
+        if (!online) setLog((l) => l.slice(0, -1)); // standalone: keep the note saying why
         else if (emptyResponse) {
           // The server heard Ultron's own voice (from this or the desktop app) and
           // dropped it: take the misheard line back out, quietly.
@@ -1401,10 +1459,15 @@ export function UltronPage() {
         }
       }
       // Saved before it is spoken: a reply you stop listening to stays in the chat.
+      const kept = secret || (author === 'Gemma auf dem Tablet' && !loadLink().shareMemory && !!memoryNote());
+      if (full && kept) {
+        const asked = historyRef.current[historyRef.current.length - 1];
+        if (asked) asked.private = true;
+      }
       if (full && onPhone()) {
         const reply = cleanForSpeech(full, s.creator);
-        keepChats(() => saveTurn(chat, text, reply));
-        if (chat === MAIN) void logTurn(text, reply); // the PC shares this one; the others stay on the phone
+        keepChats(() => saveTurn(chat, text, reply, kept));
+        if (chat === MAIN && !kept) void logTurn(text, reply); // the PC shares this one; the others stay on the phone
       }
       speak(pending);
       await playing;
@@ -1413,7 +1476,7 @@ export function UltronPage() {
       if (full) orbBeat('doneAt');
       orbRef.current.effort = 'easy';
       // History goes back to the cloud, so store it without the creator's name.
-      historyRef.current.push({ role: 'assistant', content: cleanForSpeech(full) });
+      historyRef.current.push({ role: 'assistant', content: cleanForSpeech(full), private: kept || undefined });
       if (full && !onPhone()) void logTurn(text, cleanForSpeech(full, s.creator)); // PC and phone share it
       awakeRef.current = Date.now() + FOLLOW_UP_MS;
       markSpoke();
@@ -1501,20 +1564,20 @@ export function UltronPage() {
         return resume();
       }
       const ignore = (why: string) => {
-        if (said) setLog((l) => [...l, { role: 'system', text: `Ignored “${said}” (${why}).` }]);
+        if (said) setLog((l) => [...l, { role: 'system', text: onPhone() ? `Überhört: „${said}“ (${why}).` : `Ignored “${said}” (${why}).` }]);
         resume();
       };
       // Whisper hallucinates short filler on near-silence; ignore it.
-      if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('sounded like noise');
+      if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore(onPhone() ? 'klang wie ein Geräusch' : 'sounded like noise');
       if (settingsRef.current.wakeWord) {
         // ponytail: fuzzy list of how speech-to-text tends to mishear "Ultron".
-        const WAKE = /\b(ultron|ultrons|ultran|altron|alltron|all tron|ul tron|ultra on)\b/i;
+        const WAKE = /\b(ultron|ultrons|ultran|altron|alltron|all tron|ul tron|ultra on|ultrun|ultrum|ultram|ul thron|ultra)\b/i;
         // Only the first question needs the wake word; follow-ups within
         // FOLLOW_UP_MS of Ultron finishing a reply are heard directly.
         const awake = Date.now() < awakeRef.current;
-        if (!awake && !WAKE.test(said)) return ignore('no “Ultron” wake word — turn it off in Settings to talk freely');
+        if (!awake && !WAKE.test(said)) return ignore(onPhone() ? 'ohne „Ultron“ davor. Das kannst du in den Einstellungen ausschalten' : 'no “Ultron” wake word — turn it off in Settings to talk freely');
         if (!awake) orbBeat('wakeAt');
-        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || 'Yes?';
+        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || (onPhone() ? 'Ja?' : 'Yes?');
       }
       await respond(said, true);
     },
@@ -2013,7 +2076,10 @@ export function UltronPage() {
           onSheet={setSheet}
           chats={chats}
           onChat={(id) => showChat(() => switchChat(id))}
-          onNewChat={() => (showChat(newChat), setSheet(null))}
+          onNewChat={() => showChat(newChat)}
+          onPrivateChat={(id, on) => keepChats(() => setPrivate(id, on))}
+          by={by}
+          onBrains={() => (setSettingsPage('ai'), setShowSettings(true))}
           onRenameChat={(id, title) => keepChats(() => renameChat(id, title))}
           onDeleteChat={(id) => (id === MAIN && dropQueue(), showChat(() => deleteChat(id)))}
           waking={look === 'humanoid' && !headReady && !vision}
@@ -2036,7 +2102,7 @@ export function UltronPage() {
                 ))}
               </ol>
             ) : (
-              <p className="ph-empty">{link === 'synced' ? 'Nothing yet. Ask me to do something on your PC.' : 'Link your PC in Settings to see what Ultron does there.'}</p>
+              <p className="ph-empty">{link === 'synced' ? 'Noch nichts. Bitte mich, etwas an deinem PC zu tun.' : 'Verbinde deinen PC in den Einstellungen.'}</p>
             )
           }
           pc={
@@ -2055,7 +2121,7 @@ export function UltronPage() {
                 </dl>
               </>
             ) : (
-              <p className="ph-empty">Link your PC in Settings to see how it’s doing.</p>
+              <p className="ph-empty">Verbinde deinen PC in den Einstellungen.</p>
             )
           }
         />
@@ -2441,17 +2507,13 @@ export function UltronPage() {
 
       {tour !== null && <UltronTour key={tour} start={tour} onClose={closeTour} />}
       {pilotCard && (
-        <SupportBill
-          title="Pilot is a premium feature. You get it free."
+        <PilotSheet
+          state={pilotCard}
+          away={pilotAway(phoneLink)}
           onClose={() => setPilotCard(null)}
-          foot={<PilotButton state={pilotCard} onStart={() => (setPilotCard(null), setFlying(true))} />}
-        >
-          <a className="jv-reset" href={`https://${REPO}`} target="_blank" rel="noopener noreferrer">
-            ⭐ Star on GitHub
-          </a>
-          <Instagram className="jv-reset" />
-          <PilotAbout state={pilotCard} onRun={(task) => (setPilotCard(null), ask(task))} />
-        </SupportBill>
+          onStart={() => (setPilotCard(null), setFlying(true))}
+          onRun={(task) => (setPilotCard(null), ask(task))}
+        />
       )}
       {support && tour === null && (
         <SupportBill onClose={closeSupport}>
@@ -2483,7 +2545,7 @@ export function UltronPage() {
           update={update}
           onReset={() => (update(DEFAULTS), setLook(DEFAULTS.look))}
           onLook={(l, orb) => (update({ look: l, orb }), setLook(l))}
-          accents={ACCENTS}
+          accents={ACCENTS_DE}
           pcVoices={KOKORO_VOICES}
           phoneVoices={voices}
           link={phoneLink}
@@ -2494,9 +2556,6 @@ export function UltronPage() {
           onForget={() => (forgetPcKeys(), savePhoneLink({ ...phoneLink, address: '', key: '', standalone: !onWebPhone(), paid: '' }))}
           adhd={adhd}
           onAdhd={toggleAdhd}
-          supporter={supporter}
-          onKey={addKey}
-          onSupport={() => (setShowSettings(false), openSupport())}
         />
       )}
       {showSettings && !onPhone() && (

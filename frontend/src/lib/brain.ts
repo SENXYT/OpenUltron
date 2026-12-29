@@ -5,61 +5,20 @@
  */
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { isTauri } from './api';
+import { AiError, counted, pause, restsUntil, worked } from './limits';
+import { CLOUDS, FREE, orderOf, type Provider } from './models';
 import { withImage, type PhoneLink } from './phone';
 import { clearVaultPcKeys, readVaultPcKeys, writeVaultPcKeys, type VaultPcKeys } from './vault';
 
+export { FREE, type Provider };
+
 type Msg = { role: string; content: string };
 type Other = { base: string; key: string; model: string };
-export type Provider = 'nvidia' | 'openrouter' | 'google' | 'claude' | 'openai';
 /** The ones that cost you money. They answer only after you switch one on; 'other' is any AI you or the PC set up by address. */
 export type Paid = 'claude' | 'openai' | 'other';
-export const FREE: Provider[] = ['nvidia', 'openrouter', 'google'];
 export type AiKeys = VaultPcKeys;
-export type Route = { name: string; url: string; key: string; body: Record<string, unknown> } | { name: 'Gemma' };
-
-// Checked 2026-12-21. The free ones are tried in this order. `sees`: the ones for pictures.
-// reasoning_effort none: answer now instead of thinking silently first.
-// `drives`: the ones that find their way around a phone for Pilot (tested 2026-12-22; the light ones tap at random).
-const CLOUDS: Record<Provider, { name: string; base: string; text: string[]; sees: string[]; drives?: string[]; more: object }> = {
-  nvidia: {
-    name: 'NVIDIA',
-    base: 'https://integrate.api.nvidia.com/v1',
-    text: ['nvidia/nemotron-3.5-lightning-30b-a3b'],
-    sees: ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', 'nvidia/nemotron-3.5-super-vl-120b-a12b'],
-    drives: ['nvidia/nemotron-3.5-super-vl-120b-a12b'],
-    more: { reasoning_effort: 'none' },
-  },
-  openrouter: {
-    name: 'OpenRouter',
-    base: 'https://openrouter.ai/api/v1',
-    text: ['nvidia/nemotron-3.5-lightning:free', 'z-ai/glm-5.3:free'],
-    sees: ['google/gemma-4-26b-a4b-it:free', 'google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free'],
-    drives: ['nvidia/nemotron-3.5-super-vl:free', 'z-ai/glm-5.3:free'],
-    more: { reasoning_effort: 'none' },
-  },
-  google: {
-    name: 'Google',
-    base: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    text: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
-    sees: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
-    drives: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'], // lite: when flash is overloaded (issue #312)
-    more: { reasoning_effort: 'low', max_tokens: 2000 }, // it can't stop thinking, and that counts as length
-  },
-  claude: {
-    name: 'Claude',
-    base: 'https://api.anthropic.com/v1',
-    text: ['claude-haiku-5-5'],
-    sees: ['claude-haiku-5-5'],
-    more: {},
-  },
-  openai: {
-    name: 'OpenAI',
-    base: 'https://api.openai.com/v1',
-    text: ['gpt-6-luna'],
-    sees: ['gpt-6-luna'],
-    more: { reasoning_effort: 'none' },
-  },
-};
+export type CloudRoute = { name: string; id: string; url: string; key: string; body: Record<string, unknown> };
+export type Route = CloudRoute | { name: 'Gemma' };
 
 // ----------------------------------------------------- the PC's keys on the phone
 export function pcKeys(): AiKeys {
@@ -106,21 +65,41 @@ export async function copyPcKeys(address: string, key: string, includePaid = fal
   }
 }
 
-/** "nvapi-…", "sk-or-…", "AQ.…", "AIza…", "sk-ant-api…", "sk-proj-…": whose key it is, so nobody has to choose. */
+/** "nvapi-…", "sk-or-…", "gsk_…", "AQ.…", "AIza…", "sk-ant-api…", "sk-proj-…": whose key it is, so nobody has to choose. */
 export function keyOwner(key: string): Provider | null {
   const k = key.trim();
   if (/^sk-ant-api\S{20,}$/.test(k)) return 'claude';
   if (/^sk-(proj|svcacct)-\S{20,}$/.test(k)) return 'openai';
+  if (/^gsk_\S{20,}$/.test(k)) return 'groq';
   return /^nvapi-\S{20,}$/.test(k) ? 'nvidia' : /^sk-or-\S{20,}$/.test(k) ? 'openrouter' : /^(AQ\.|AIza)\S{20,}$/.test(k) ? 'google' : null;
 }
 
 /** Names of the clouds the phone can use now. */
 export const cloudNames = (link: PhoneLink, pc: AiKeys = pcKeys()): string[] => [...new Set(routes(link, pc, [], null, false).map((r) => r.name))];
 
-/** Everything that may answer, in the order to try it. Your own key wins over the PC's. Never a paid AI you didn't switch on. */
+/** Models that passed the Pilot test on this tablet (pilotTest.ts), as "Provider model". */
+const PROVEN = 'ultron.pilot.proven';
+export function provenPilots(): string[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(PROVEN) || '[]');
+    return Array.isArray(kept) ? kept.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+export const setProven = (id: string, ok: boolean): void =>
+  localStorage.setItem(PROVEN, JSON.stringify([...provenPilots().filter((x) => x !== id), ...(ok ? [id] : [])]));
+
+/** Is Gemma the first one asked? */
+export const gemmaFirst = (link: PhoneLink): boolean => orderOf(link.order)[0] === 'gemma';
+
+/**
+ * Everything that may answer, in your order. Your own key wins over the PC's. Never a paid AI you didn't switch on.
+ * pilot: only those that steer apps reliably, and never Gemma.
+ */
 export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: string | null, gemma: boolean, extra: object = {}, pilot = false): Route[] {
-  const cloud: Route[] = [];
-  const add = (name: string, o: Other, more: object = {}) => {
+  const proven = pilot ? provenPilots() : [];
+  const make = (name: string, o: Other, more: object = {}): CloudRoute => {
     const body: Record<string, unknown> = { ...extra, ...more, model: o.model, messages: withImage(messages, image) };
     if (/^https:\/\/api\.(anthropic|openai)\.com\//.test(o.base)) {
       // Their new models refuse a temperature, and count silent thinking as length.
@@ -128,20 +107,27 @@ export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: stri
       delete body.max_tokens;
       body.max_completion_tokens = 2000;
     }
-    cloud.push({ name, key: o.key, url: `${o.base.replace(/\/+$/, '')}/chat/completions`, body });
+    return { name, id: `${name} ${o.model}`, key: o.key, url: `${o.base.replace(/\/+$/, '')}/chat/completions`, body };
   };
-  if (link.paid === 'other') {
-    if (link.cloudKey) add('Your AI', { base: link.cloudBase, key: link.cloudKey, model: link.cloudModel });
-    else if (pc.other) add('Your PC’s AI', pc.other);
-  }
-  const free = FREE.filter((p) => !link.off.includes(p));
-  for (const p of link.paid && link.paid !== 'other' ? [link.paid, ...free] : free) {
+  const from = (p: Provider): CloudRoute[] => {
+    const c = CLOUDS[p];
     const key = link[p] || pc[p];
-    const models = (pilot && CLOUDS[p].drives) || (image ? CLOUDS[p].sees : CLOUDS[p].text);
-    if (key) for (const model of models) add(CLOUDS[p].name, { base: CLOUDS[p].base, key, model }, CLOUDS[p].more);
-  }
-  if (!gemma) return cloud;
-  return link.gemmaFirst ? [{ name: 'Gemma' }, ...cloud] : [...cloud, { name: 'Gemma' }];
+    if (!key) return [];
+    const models = pilot ? [...new Set([...(c.drives ?? []), ...c.text.filter((m) => proven.includes(`${c.name} ${m}`))])] : image ? c.sees : c.text;
+    return models.map((model) => make(c.name, { base: c.base, key, model }, { ...c.more, ...c.tune?.[model] }));
+  };
+  const other = link.cloudKey ? make('Deine KI', { base: link.cloudBase, key: link.cloudKey, model: link.cloudModel }) : pc.other && make('KI vom PC', pc.other);
+  const paid = !link.paid ? [] : link.paid !== 'other' ? from(link.paid) : other && (!pilot || proven.includes(other.id)) ? [other] : [];
+  return [
+    ...paid,
+    ...orderOf(link.order).flatMap((b): Route[] => (b === 'gemma' ? (gemma && !pilot ? [{ name: 'Gemma' }] : []) : link.off.includes(b) ? [] : from(b))),
+  ];
+}
+
+/** Without those that rest because their free limit is used up. When everyone rests, asking again beats saying nothing. */
+export function awake<R extends Route>(all: R[], now = Date.now()): R[] {
+  const free = all.filter((r) => !('id' in r) || !restsUntil(r.id, now));
+  return free.length ? free : all;
 }
 
 // --------------------------------------------------------------------- asking
@@ -156,6 +142,18 @@ export function sseText(line: string): string | null {
   }
   if (j.error) throw new Error(j.error.message || 'stream error');
   return j.choices?.[0]?.delta?.content || null;
+}
+
+/** BrainPlugin.kt refuses with `429 {"retry":"37","body":"…"}`, or just a word. */
+function toAiError(text: string): Error {
+  const m = text.match(/^(\d{3})(?: (\{.*\}))?$/s);
+  if (!m) return new Error(text);
+  try {
+    const more = JSON.parse(m[2] ?? '{}') as { retry?: string; body?: string };
+    return new AiError(Number(m[1]), more.retry ?? '', more.body ?? '');
+  } catch {
+    return new AiError(Number(m[1]));
+  }
 }
 
 /** Text as the app's own code (BrainPlugin.kt) sends it. */
@@ -183,7 +181,7 @@ async function* native(command: string, args: object, signal: AbortSignal): Asyn
     for (;;) {
       signal.throwIfAborted();
       while (got.length) yield got.shift()!;
-      if (failed) throw new Error(errorText(failed));
+      if (failed) throw toAiError(errorText(failed));
       if (over) return;
       await new Promise<void>((r) => (wake = r));
     }
@@ -193,11 +191,11 @@ async function* native(command: string, args: object, signal: AbortSignal): Asyn
   }
 }
 
-const NO_CORS = /^https:\/\/(integrate\.api\.nvidia\.com|api\.anthropic\.com|api\.z\.ai)\//; // refuse web pages
+const NO_CORS = /^https:\/\/(integrate\.api\.nvidia\.com|api\.anthropic\.com|api\.groq\.com|api\.z\.ai)\//; // refuse web pages
 
 async function* web(url: string, key: string, body: string, signal: AbortSignal): AsyncGenerator<string> {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body, signal });
-  if (!r.ok || !r.body) throw new Error(String(r.status));
+  if (!r.ok || !r.body) throw new AiError(r.status, r.headers.get('retry-after') ?? '', r.status === 429 || r.status === 402 ? (await r.text().catch(() => '')).slice(0, 4000) : '');
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = '';
   for (;;) {
@@ -223,6 +221,7 @@ export function gemmaArgs(messages: Msg[], image: string | null) {
 const PATIENCE = 20_000; // a cloud that says nothing for this long hands over to the next
 
 export async function* answer(route: Route, messages: Msg[], image: string | null, signal: AbortSignal): AsyncGenerator<string> {
+  counted(route.name);
   if (!('url' in route)) return yield* native('gemma', gemmaArgs(messages, image), signal);
   const quiet = new AbortController();
   const timer = setTimeout(() => quiet.abort(new Error('slow')), PATIENCE);
@@ -235,8 +234,14 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
       const text = sseText(line);
       if (!text) continue;
       clearTimeout(timer);
+      worked(route.id);
       yield text;
     }
+  } catch (e) {
+    // Its limit is used up, or it is overloaded: the next questions go straight to someone else for a while.
+    if (!signal.aborted && e instanceof AiError && (e.status === 429 || e.status === 402 || e.status >= 500)) pause(route.id, e.status >= 500 ? 'slow' : e);
+    else if (!signal.aborted && quiet.signal.aborted) pause(route.id, 'slow');
+    throw e;
   } finally {
     clearTimeout(timer);
   }
@@ -248,20 +253,20 @@ export const errorText = (e: unknown): string => String((e as Error)?.message ??
 /** Why it didn't answer, in words that say what to do. */
 export function why(name: string, e: unknown): string {
   const m = errorText(e);
-  if (/^40[13]$/.test(m) || (name === 'Google' && m === '400')) return `${name} didn’t accept the key. Copy it again, or make a new one. A brand-new key can take a minute to start working.`;
-  if (/^4(00|29)$/.test(m) && /^(Claude|OpenAI)$/.test(name)) return `${name} refused. Check that you have enough credits there, then try again.`;
-  if (m === '402') return `${name} says this key is out of credit.`;
-  if (m === '429') return `${name}’s limit is used up for now. Try again later, or add another key.`;
-  if (/^4\d\d$/.test(m)) return `${name} didn’t understand the request (${m}).`;
-  if (/^5\d\d$|slow|Timeout/i.test(m)) return `${name} is busy right now. Try again in a moment.`;
-  if (/fetch|network|UnknownHost|Connect|Socket/i.test(m)) return `${name} can’t be reached. Check your internet.`;
-  return m.startsWith(name) ? m : `${name} didn’t answer (${m}).`;
+  if (/^40[13]$/.test(m) || (name === 'Google' && m === '400')) return `${name} nimmt den Schlüssel nicht an. Kopiere ihn noch einmal oder erstelle einen neuen. Ein ganz neuer Schlüssel braucht manchmal eine Minute.`;
+  if (/^4(00|29)$/.test(m) && /^(Claude|OpenAI)$/.test(name)) return `${name} lehnt ab. Prüfe, ob du dort genug Guthaben hast.`;
+  if (m === '402') return `Bei ${name} ist das Guthaben für diesen Schlüssel aufgebraucht.`;
+  if (m === '429') return `Das Gratis-Limit von ${name} ist gerade erreicht. Ich versuche es später von selbst wieder.`;
+  if (/^4\d\d$/.test(m)) return `${name} hat die Anfrage nicht verstanden (${m}).`;
+  if (/^5\d\d$|slow|Timeout/i.test(m)) return `${name} ist gerade überlastet. Versuch es gleich noch einmal.`;
+  if (/fetch|network|UnknownHost|Connect|Socket/i.test(m)) return `${name} ist nicht erreichbar. Prüfe dein Internet.`;
+  return m.startsWith(name) ? m : `${name} hat nicht geantwortet (${m}).`;
 }
 
 /** Try a new key with a tiny question. Returns '' when it works, else what to do. */
 export async function tryKey(link: PhoneLink, p: Provider, key: string): Promise<string> {
   const ask = [{ role: 'user', content: 'Say OK.' }];
-  const [route] = routes({ ...link, cloudKey: '', nvidia: '', openrouter: '', google: '', claude: '', openai: '', [p]: key, off: [], paid: FREE.includes(p) ? '' : (p as Paid) }, {}, ask, null, false, { max_tokens: 8 });
+  const [route] = routes({ ...link, cloudKey: '', nvidia: '', openrouter: '', google: '', groq: '', claude: '', openai: '', [p]: key, off: [], paid: FREE.includes(p) ? '' : (p as Paid) }, {}, ask, null, false, { max_tokens: 8 });
   try {
     for await (const _ of answer(route, ask, null, AbortSignal.timeout(25_000))) break;
     return '';
@@ -279,7 +284,7 @@ export const gemmaState = (): Promise<GemmaState> =>
 export async function warmGemma(link: PhoneLink): Promise<void> {
   const g = await gemmaState();
   if (g.state !== 'ready' || g.lowMemory) return;
-  if (link.gemmaFirst || !navigator.onLine || !cloudNames(link).length) await invoke('plugin:ultronbrain|gemmawarm').catch(() => undefined);
+  if (gemmaFirst(link) || !navigator.onLine || !cloudNames(link).length) await invoke('plugin:ultronbrain|gemmawarm').catch(() => undefined);
 }
 export const gemmaGet = (): Promise<void> => invoke('plugin:ultronbrain|gemmaget');
 export const gemmaDelete = (): Promise<void> => invoke('plugin:ultronbrain|gemmadelete');

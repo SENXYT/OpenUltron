@@ -30,11 +30,13 @@ export type PhoneLink = {
   nvidia: string; // free keys, added in the setup screen (lib/brain.ts)
   openrouter: string;
   google: string;
+  groq: string;
   claude: string;
   openai: string;
   paid: Paid | ''; // the one paid AI you switched on, if any
   off: Provider[]; // free ones you switched off
-  gemmaFirst: boolean;
+  shareMemory: boolean; // may online AIs see what you had it remember? Otherwise only Gemma does
+  order: string[]; // who answers first (lib/models.ts); empty: the usual order
 };
 
 const LINK = 'ultron.phone';
@@ -49,11 +51,13 @@ const DEFAULTS: PhoneLink = {
   nvidia: '',
   openrouter: '',
   google: '',
+  groq: '',
   claude: '',
   openai: '',
   paid: '',
   off: [],
-  gemmaFirst: false,
+  shareMemory: false,
+  order: [],
 };
 
 /** An iPad asks for desktop pages and says it is a Mac; no Mac has a touch screen. */
@@ -249,11 +253,39 @@ export async function readQr(v: HTMLVideoElement): Promise<string> {
 
 // ------------------------------------------------------------------- cameras
 export const ALLOW_CAMERA = (): string =>
-  onWebPhone() ? 'Allow it for this page in your browser’s settings, then open the camera again.' : 'Allow it in Android Settings, Apps, Ultron, Permissions.';
+  onWebPhone() ? 'Erlaube es in den Einstellungen deines Browsers für diese Seite und öffne die Kamera noch einmal.' : 'Erlaube es in den Android-Einstellungen unter Apps, Mein Ultron, Berechtigungen.';
 export type Cam = 'back' | 'front' | 'both';
+
+// What may stand before a German request: "hey Ultron, kannst du bitte mal …".
+const BITTE = /^(?:(?:hey|ok|okay|hallo|ultron|bitte|mal|jetzt|kannst du|könntest du|würdest du|mir) )+/;
+const germanWords = (said: string) =>
+  said.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim().replace(BITTE, '').replace(/ (?:bitte|mal|ultron)(?= |$)/g, '');
+
+/** "Öffne die Kamera", "Selfiekamera", "Kamera umdrehen": the whole sentence, or null. */
+function germanCamera(said: string, now: Cam): Cam | 'on' | 'off' | null {
+  const s = germanWords(said);
+  if (/^(?:(?:schließe?|schliesse?|beende|stoppe?) (?:die )?kameras?|(?:mach|schalte?) (?:die )?kameras? (?:aus|zu)|(?:die )?kameras? (?:aus|zu|schließen|schliessen|ausschalten|ausmachen|zumachen|beenden))$/.test(s)) return 'off';
+  if (/^(?:(?:wechsle|wechsel|drehe?) (?:die )?kamera(?: um)?|(?:die )?kamera (?:wechseln|umdrehen|drehen))$/.test(s)) return now === 'back' ? 'front' : 'back';
+  const m = s.match(
+    /^(?:(?:öffne|starte|zeige?|nimm|benutze?|nutze?|mach|schalte?)(?: auf| zur)? |wechsle? (?:auf|zu|zur) )?(?:die )?(front ?|selfie ?|rück ?|haupt ?|hintere |vordere |beiden? )kameras?(?: (?:öffnen|starten|benutzen|nutzen|an|auf))?$/,
+  );
+  if (m) return /front|selfie|vordere/.test(m[1]) ? 'front' : /beide/.test(m[1]) ? 'both' : 'back';
+  return /^(?:(?:öffne|starte) (?:die )?kamera|(?:mach|schalte?) (?:die )?kamera (?:an|auf|ein)|(?:die )?kamera (?:öffnen|starten|an|einschalten|anmachen|aufmachen|anschalten))$/.test(s) ? 'on' : null;
+}
+
+// A sentence with these is German: only the German rules read it ("was ist ein Humanoid" is a question).
+const GERMAN = /(?<!\p{L})(?:der|die|das|den|dem|ein|eine|einen|ist|bist|sind|was|wie|wer|warum|du|ich|mir|zur|zum|zurück|über|bitte|wieder|aus|von|mit|und|zeig\p{L}*|mach\p{L}*|erklär\p{L}*|erzähl\p{L}*|such\p{L}*|kugel\p{L}*|menschen\p{L}*|menschlich\p{L}*|hologramm\p{L}*|wechsle?|wechseln|schalte?|geh|werde)(?!\p{L})/u;
+const GOTO = String.raw`(?:(?:wechsle|wechsel|geh|gehe|schalte|schalt|zeige?(?: dich)?|werde|werd|verwandle dich|mach) )?(?:(?:wieder|zurück) )*(?:(?:zur|zu|auf|in|als) )?(?:(?:die|den|das|der|eine[nr]?|ein|deine[nr]?) )?`;
+const END = String.raw`(?: (?:wieder|zurück))*(?: (?:an|ein|werden|wechseln|zeigen|einschalten|anschalten))?`;
+const KUGEL = new RegExp(String.raw`^${GOTO}(?:rote[nr]? )?kugel(?: ?(?:modus|form|ansicht))?${END}$`, 'u');
+const MENSCH = String.raw`(?:humanoide?[nr]?(?: ?(?:modus|form|gestalt))?|menschen ?(?:form|gestalt)|menschliche[nr]? (?:form|gestalt)|hologramm(?: ?modus)?)`;
+const HUMANOID = new RegExp(String.raw`^${GOTO}${MENSCH}${END}$`, 'u');
+const MENSCH_AUS = new RegExp(String.raw`^(?:(?:mach|schalte?) (?:(?:die|den|das) )?${MENSCH} aus|(?:(?:die|den|das) )?${MENSCH} (?:aus|ausschalten|ausmachen|beenden|schließen))$`, 'u');
 
 /** "open the front camera", "use both cameras", "flip the camera", "exit vision": which one, or null. */
 export function cameraCommand(said: string, now: Cam): Cam | 'on' | 'off' | null {
+  const german = germanCamera(said, now);
+  if (german) return german;
   const s = said
     .toLowerCase()
     .replace(/[^a-z ]/g, ' ')
@@ -269,6 +301,10 @@ export function cameraCommand(said: string, now: Cam): Cam | 'on' | 'off' | null
 
 /** "switch to humanoid", "can you change to your human form", "back to the orb": which look, or null. */
 export function lookCommand(said: string): 'orb' | 'humanoid' | null {
+  const de = germanWords(said);
+  if (KUGEL.test(de) || MENSCH_AUS.test(de)) return 'orb';
+  if (HUMANOID.test(de)) return 'humanoid';
+  if (GERMAN.test(said.toLowerCase())) return null;
   const s = said
     .toLowerCase()
     .replace(/ऑर्ब|ओर्ब|और्ब|(ऑब|ओब|और|ऑफ)(?= मोड)/g, 'orb')
@@ -290,10 +326,13 @@ export function lookCommand(said: string): 'orb' | 'humanoid' | null {
 
 /** The AI answers with this when it understood a wish for another look that lookCommand missed. Now and then it copies our own words from the talk so far: they count too, or it would claim a switch that didn't happen. */
 export const askedLook = (reply: string): 'orb' | 'humanoid' | null => {
-  const m = reply.match(/\[look: ?(orb|humanoid)\]|^\W*(?:back to the (?:red |neural )?(orb)|switching to my (humanoid) form)\b/i);
-  return m ? ((m[1] ?? m[2] ?? m[3]).toLowerCase() as 'orb' | 'humanoid') : null;
+  const m = reply.match(
+    /\[look: ?(orb|humanoid)\]|^\W*(?:back to the (?:red |neural )?(orb)\b|switching to my (humanoid) form\b|zurück zur (?:roten |neuronalen )?(kugel)(?!\p{L})|ich wechsle (?:jetzt )?(?:in|zu) meiner? (humanoide)n? (?:gestalt|form)(?!\p{L}))/iu,
+  );
+  if (!m) return null;
+  return m[1] ? (m[1].toLowerCase() as 'orb' | 'humanoid') : m[2] || m[4] ? 'orb' : 'humanoid';
 };
-export const LOOK_SAID = { orb: 'Back to the orb.', humanoid: 'Switching to my humanoid form.' };
+export const LOOK_SAID = { orb: 'Zurück zur Kugel.', humanoid: 'Ich wechsle in meine humanoide Gestalt.' };
 
 type Msg = { role: string; content: string };
 /** Standalone phone: put the camera picture into the last question (OpenAI image format). */

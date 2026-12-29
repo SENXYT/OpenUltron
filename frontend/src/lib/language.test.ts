@@ -31,3 +31,11 @@ describe('replyLanguage (the language chosen in Settings)', () => {
     expect(replyLanguage('en-IN', true)).toContain('Reply in English,');
   });
 });
+
+describe('Deutsch', () => {
+  it('antwortet immer auf Deutsch und duzt', () => {
+    expect(replyLanguage('de-DE')).toMatch(/Always reply in German.*"du"/);
+    expect(replyLanguage('de-DE', true)).toMatch(/Antworte immer auf Deutsch.*„du“.*kurz/);
+    for (const said of ['Wie ist das Wetter?', 'What is the weather?', 'आज मौसम कैसा है']) expect(replyIn(said, 'de-DE')).toBe('');
+  });
+});

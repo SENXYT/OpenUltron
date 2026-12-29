@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { conversation, deleteChat, MAIN, MAX_LINES, newChat, openChat, readChats, renameChat, saveTurn, setLines, switchChat } from './chats';
+import { conversation, deleteChat, MAIN, MAX_LINES, newChat, openChat, readChats, renameChat, saveTurn, setLines, setPrivate, switchChat } from './chats';
 
 let kept: Map<string, string>;
 beforeEach(() => {
@@ -9,7 +9,7 @@ beforeEach(() => {
 const texts = () => openChat().lines.map((l) => l.text);
 
 it('starts with the main chat, also when what was saved is unreadable', () => {
-  expect(readChats()).toMatchObject({ open: MAIN, list: [{ id: MAIN, title: 'Main chat' }] });
+  expect(readChats()).toMatchObject({ open: MAIN, list: [{ id: MAIN, title: 'Hauptchat' }] });
   for (const bad of ['{half', 'null', '{"list":5,"open":"gone"}']) {
     kept.set('ultron.phone.chats', bad);
     expect(openChat().id).toBe(MAIN);
@@ -62,7 +62,7 @@ it('deletes a chat, and only empties the main one', () => {
   expect(deleteChat(open).open).toBe(MAIN);
   expect(kept.get('ultron.phone.chats')).not.toContain('secret');
   const after = deleteChat(MAIN);
-  expect(after.list).toEqual([{ id: MAIN, title: 'Main chat', lines: [] }]);
+  expect(after.list).toEqual([{ id: MAIN, title: 'Hauptchat', lines: [] }]);
   expect(after.clearedAt).toBeGreaterThan(0);
 });
 
@@ -78,4 +78,16 @@ it('says so when the storage is full, and loses nothing saved before', () => {
   vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: () => { throw new Error('QuotaExceededError'); } });
   expect(() => saveTurn(MAIN, 'c', 'd')).toThrow();
   expect(texts()).toEqual(['a', 'b']);
+});
+
+it('marks what was said in private, for good', () => {
+  const { open } = newChat();
+  setPrivate(open, true);
+  expect(readChats().list[0].private).toBe(true);
+  saveTurn(open, 'Ich habe Angst', 'Ich höre dir zu.', true);
+  setPrivate(open, false);
+  saveTurn(open, 'Wetter?', 'Sonne.');
+  const { title, lines } = readChats().list.find((c) => c.id === open)!;
+  expect(title).toBe('Privat'); // not what you said
+  expect(lines.map((l) => !!l.private)).toEqual([true, true, false, false]);
 });

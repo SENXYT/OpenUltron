@@ -9,7 +9,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 import { askedLook } from './phone';
-import { facts, memoryCommand, HANDS_NOTE, HANDS_SAID, memoryNote, readNews, readResults, recitesHands, wants } from './skills';
+import { facts, memoryCommand, memoryHits, HANDS_NOTE, HANDS_SAID, memoryNote, readNews, readResults, recitesHands, wants } from './skills';
 
 beforeEach(() => {
   const kept = new Map<string, string>();
@@ -20,28 +20,28 @@ beforeEach(() => {
 const go = () => new AbortController().signal;
 
 it('remembers, lists and forgets what you ask', () => {
-  expect(memoryCommand('what do you remember about me?')).toMatch(/haven’t asked/);
-  expect(memoryCommand('Ultron, remember that my sister is called Asha.')).toBe('I’ll remember: my sister is called Asha.');
+  expect(memoryCommand('what do you remember about me?')).toMatch(/noch nicht gebeten/);
+  expect(memoryCommand('Ultron, remember that my sister is called Asha.')).toBe('Gemerkt: my sister is called Asha.');
   memoryCommand('remember I park on level 3');
   expect(memoryNote()).toContain('my sister is called Asha; I park on level 3');
-  expect(memoryCommand('forget where I park')).toBe('Forgotten: I park on level 3.');
+  expect(memoryCommand('forget where I park')).toBe('Vergessen: I park on level 3.');
   memoryCommand('remember I park on level 3');
-  expect(memoryCommand('forget about my sister')).toBe('Forgotten: my sister is called Asha.');
+  expect(memoryCommand('forget about my sister')).toBe('Vergessen: my sister is called Asha.');
   expect(memoryNote()).not.toContain('Asha');
 });
 
 it('deletes everything only when you say so in full', () => {
   memoryCommand('remember I like tea');
   memoryCommand('remember I like jazz');
-  expect(memoryCommand('forget everything')).toMatch(/all 2 things/);
-  expect(memoryCommand('forget I like')).toMatch(/Which one/);
+  expect(memoryCommand('forget everything')).toMatch(/alle 2 Sachen/);
+  expect(memoryCommand('forget I like')).toMatch(/Welche meinst du/);
   expect(memoryNote()).toContain('tea');
-  expect(memoryCommand('delete all my memories')).toMatch(/Done/);
+  expect(memoryCommand('delete all my memories')).toMatch(/Erledigt/);
   expect(memoryNote()).toBe('');
 });
 
 it('never keeps secrets, and leaves other sentences to the AI', () => {
-  for (const s of ['remember my wifi password is hunter2', 'remember my card 4111 1111 1111 1111', 'remember that my pin is 4821']) expect(memoryCommand(s)).toMatch(/don’t keep/);
+  for (const s of ['remember my wifi password is hunter2', 'remember my card 4111 1111 1111 1111', 'remember that my pin is 4821']) expect(memoryCommand(s)).toMatch(/merke ich mir nicht/);
   expect(memoryNote()).toBe('');
   for (const s of ['remember when we talked about cars', 'do you remember my name', 'forget it', 'I forget things', 'remember me']) expect(memoryCommand(s)).toBeNull();
 });
@@ -94,7 +94,7 @@ it('asks for the city once, then keeps it', async () => {
   vi.stubGlobal('fetch', async (url: string) => ({
     json: async () => (url.includes('geocoding') ? { results: [{ name: 'Pune', country: 'India', latitude: 1, longitude: 2 }] } : { current: { weather_code: 61, temperature_2m: 24.3, apparent_temperature: 25, relative_humidity_2m: 80, wind_speed_10m: 9 }, daily: { weather_code: [61, 0, 3], temperature_2m_min: day, temperature_2m_max: day, precipitation_probability_max: day } }),
   }));
-  expect(await facts('weather in Pune', go())).toMatch(/Weather in Pune, India\. Now: light rain, 24\.3 °C/);
+  expect(await facts('weather in Pune', go())).toMatch(/Weather in Pune, India\. Now: leichter Regen, 24\.3 °C/);
   expect(await facts('will it rain tomorrow', go())).toMatch(/Weather in Pune/);
 });
 
@@ -104,7 +104,7 @@ it('says so when it could not check', async () => {
 });
 
 it('tells the phone chat that it has no hands, and points to Pilot', () => {
-  expect(HANDS_NOTE).toMatch(/cannot open apps.*take pictures/);
+  expect(HANDS_NOTE).toMatch(/cannot open apps.*take pictures.*tablet/);
   expect(HANDS_NOTE).toMatch(/Never say you did/);
   expect(HANDS_NOTE).toMatch(/Pilot.*crosshair/);
 });
@@ -119,4 +119,70 @@ it('says one sentence when the AI reads the note out, before any of it is spoken
   expect(full).toBe(HANDS_SAID);
   expect(askedLook(full)).toBeNull();
   expect(recitesHands('I can’t open apps from here, but Pilot can.')).toBe(false);
+});
+
+it('merkt, nennt und vergisst auf Deutsch', () => {
+  expect(memoryCommand('Was hast du dir gemerkt?')).toMatch(/noch nicht gebeten/);
+  expect(memoryCommand('Ultron, merk dir, dass ich auf Ebene 3 geparkt habe.')).toBe('Gemerkt: ich auf Ebene 3 geparkt habe.');
+  expect(memoryCommand('Merke dir meine Schwester heißt Asha')).toBe('Gemerkt: meine Schwester heißt Asha.');
+  expect(memoryCommand('Denk daran, dass ich gern Tee trinke')).toBe('Gemerkt: ich gern Tee trinke.');
+  expect(memoryCommand('Was weißt du über mich?')).toContain('Das habe ich mir gemerkt: ich auf Ebene 3 geparkt habe; meine Schwester heißt Asha');
+  expect(memoryCommand('vergiss wo ich geparkt habe')).toBe('Vergessen: ich auf Ebene 3 geparkt habe.');
+  expect(memoryCommand('Vergiss das mit meiner Schwester')).toBe('Vergessen: meine Schwester heißt Asha.');
+  expect(memoryCommand('Vergiss alles')).toContain('Lösch alle meine Erinnerungen');
+  expect(memoryNote()).toContain('Tee');
+  expect(memoryCommand('Lösch alle meine Erinnerungen')).toMatch(/Erledigt/);
+  expect(memoryNote()).toBe('');
+});
+
+it.each(['Merk dir mein Passwort ist 1234', 'merk dir, dass mein WLAN-Kennwort hallo ist', 'merk dir meine PIN ist 4821', 'merk dir die TAN 123456', 'merk dir meine PUK', 'merk dir den Zugangscode 99', 'merk dir die Nummer meiner Kreditkarte', 'merk dir meine IBAN', 'merk dir 4111 1111 1111 1111'])(
+  'merkt kein Geheimnis: %s',
+  (said) => {
+    expect(memoryCommand(said)).toMatch(/merke ich mir nicht/);
+    expect(memoryNote()).toBe('');
+  },
+);
+
+it.each(['Merk dir das', 'merk dir wo ich parke', 'vergiss es', 'vergiss das', 'vergiss die Milch nicht', 'denk daran Milch zu kaufen', 'kannst du dir das merken?'])('an die KI: %s', (said) => expect(memoryCommand(said)).toBeNull());
+
+it('findet, was zu einer Frage gemerkt ist', () => {
+  memoryCommand('merk dir, dass ich auf Ebene 3 geparkt habe');
+  memoryCommand('merk dir mein Geburtstag ist im Mai');
+  expect(memoryHits('Wo habe ich geparkt?')).toEqual(['ich auf Ebene 3 geparkt habe']);
+  expect(memoryHits('Ultron, wann ist mein Geburtstag')).toEqual(['mein Geburtstag ist im Mai']);
+  expect(memoryHits('Was ist die Hauptstadt von Italien?')).toEqual([]);
+  expect(memoryHits('Ich habe gut geparkt')).toEqual([]);
+});
+
+it.each([
+  ['Wie wird das Wetter morgen in Köln?', { kind: 'weather', query: 'Köln' }],
+  ['Wie ist das Wetter in Bad Tölz heute', { kind: 'weather', query: 'Bad Tölz' }],
+  ['Regnet es heute?', { kind: 'weather', query: '' }],
+  ['Brauche ich einen Regenschirm?', { kind: 'weather', query: '' }],
+  ['Brauche ich in Hamburg einen Regenschirm', { kind: 'weather', query: 'Hamburg' }],
+  ['Wie warm ist es', { kind: 'weather', query: '' }],
+  ['wird es in den nächsten Tagen regnen', { kind: 'weather', query: '' }],
+  ['Was gibt es Neues?', { kind: 'news', query: '' }],
+  ['Schlagzeilen', { kind: 'news', query: '' }],
+  ['Nachrichten über Fußball', { kind: 'news', query: 'Fußball' }],
+  ['Nachrichten zu Berlin', { kind: 'news', query: 'Berlin' }],
+  ['Such im Internet nach Rezepten für Pizza', { kind: 'web', query: 'Rezepten für Pizza' }],
+  ['such nach der Höhe der Zugspitze', { kind: 'web', query: 'der Höhe der Zugspitze' }],
+  ['google beste Tablets 2026', { kind: 'web', query: 'beste Tablets 2026' }],
+  ['Wer ist Bundeskanzler?', { kind: 'web', query: 'Wer ist Bundeskanzler' }],
+  ['Wer hat gestern das Spiel gewonnen?', { kind: 'web', query: 'Wer hat gestern das Spiel gewonnen' }],
+  ['Was kostet ein Bitcoin', { kind: 'web', query: 'Was kostet ein Bitcoin' }],
+  ['Hat Rewe heute offen?', { kind: 'web', query: 'Hat Rewe heute offen' }],
+  ['Wann schließt die Post', { kind: 'web', query: 'Wann schließt die Post' }],
+])('schlägt nach: "%s"', (text, want) => expect(wants(text)).toEqual(want));
+
+it.each(['Was ist die Hauptstadt von Italien?', 'erzähl mir einen Witz', 'lies meine Nachrichten vor', 'such mein Handy', 'wie heiß ist die Sonne', 'wann schließt du', 'ist mein Fenster offen', 'schreib eine Nachricht an Ravi'])('ohne Nachschlagen: "%s"', (text) =>
+  expect(wants(text)).toBeNull(),
+);
+
+it('erkennt die vorgelesene Regel auch auf Deutsch', () => {
+  expect(recitesHands('Ich kann keine Apps öffnen, tippen, schreiben oder etwas senden.')).toBe(true);
+  expect(recitesHands(HANDS_SAID)).toBe(true);
+  expect(recitesHands('Von hier kann ich die App leider nicht öffnen.')).toBe(false);
+  expect(askedLook(HANDS_SAID)).toBeNull();
 });

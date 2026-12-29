@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, KeyRound, Monitor, Smartphone, X } from 'lucide-react';
-import { cloudNames, copyPcKeys, errorText, forgetPaidPcKeys, FREE, gemmaDelete, gemmaGet, gemmaState, keyOwner, openKeyPage, pasteKey, pcKeys, tryKey, type GemmaState, type Paid, type Provider } from '../lib/brain';
+import { ArrowDown, ArrowLeft, ArrowUp, Check, KeyRound, Monitor, Smartphone, X } from 'lucide-react';
+import { cloudNames, copyPcKeys, errorText, forgetPaidPcKeys, FREE, gemmaDelete, gemmaFirst, gemmaGet, gemmaState, keyOwner, openKeyPage, pasteKey, pcKeys, tryKey, type GemmaState, type Paid, type Provider } from '../lib/brain';
+import { clockOf, countsToday, restsUntil, wakeAll } from '../lib/limits';
+import { CLOUDS, orderOf, type Brain } from '../lib/models';
 import type { PhoneLink } from '../lib/phone';
 
 export type SetupStep = 'start' | 'key' | 'gemma';
-const NAMES: Record<Provider, string> = { openrouter: 'OpenRouter', nvidia: 'NVIDIA', google: 'Google', claude: 'Claude', openai: 'OpenAI' };
-const BRAINS: (Provider | 'other')[] = ['openrouter', 'nvidia', 'google', 'claude', 'openai', 'other'];
+const PAID: Paid[] = ['claude', 'openai', 'other'];
+const nameOf = (b: Brain | Paid) => (b === 'gemma' ? 'Gemma auf dem Tablet' : b === 'other' ? 'Andere KI' : CLOUDS[b].name);
 const SIGN_IN: Record<Provider, string> = {
-  openrouter: 'It’s free, no card needed.',
-  nvidia: 'It’s free; it may ask for your phone number.',
-  google: 'It’s free, no card needed, and good with photos. On the free plan Google may use what you send to improve its products. If you turned on billing there, it costs you.',
-  claude: 'You pay Anthropic for what you use.',
-  openai: 'You pay OpenAI for what you use.',
+  openrouter: 'Kostenlos, ohne Kreditkarte.',
+  nvidia: 'Kostenlos. Vielleicht fragt die Seite nach deiner Handynummer.',
+  google: 'Kostenlos, ohne Kreditkarte, und gut mit Fotos. Im Gratis-Tarif darf Google deine Eingaben verwenden, um seine Produkte zu verbessern. Hast du dort eine Abrechnung eingeschaltet, kostet es Geld.',
+  groq: 'Kostenlos, ohne Kreditkarte, und sehr schnell. Etwa 100 Fragen am Tag je Modell.',
+  claude: 'Du bezahlst bei Anthropic, was du verbrauchst.',
+  openai: 'Du bezahlst bei OpenAI, was du verbrauchst.',
 };
-const MAKE: Record<Provider, string> = { openrouter: 'Create Key', nvidia: 'Generate API Key', google: 'Create API key', claude: 'Create Key', openai: 'Create new secret key' };
+const MAKE: Record<Provider, string> = { openrouter: 'Create Key', nvidia: 'Generate API Key', google: 'API-Schlüssel erstellen', groq: 'Create API Key', claude: 'Create Key', openai: 'Create new secret key' };
 
 /** Gemma's download, looked at every second. */
 export function useGemma(): GemmaState | null {
@@ -27,46 +30,46 @@ export function useGemma(): GemmaState | null {
   return gemma;
 }
 
-/** First run on the phone: three ways, none needs the others. Later the same steps are pages in Settings. */
+/** First run on the tablet: three ways, none needs the others. Later the same steps are pages in Settings. */
 export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: SetupStep) => void; onSave: (l: PhoneLink) => void; onScan: () => void; onClose: () => void }) {
   const { link, step, onStep: setStep } = p;
   const gemma = useGemma();
   const clouds = cloudNames(link);
   const ready = clouds.length > 0 || gemma?.state === 'ready';
   return (
-    <div className="pu" role="dialog" aria-modal="true" aria-label="Set up Ultron">
+    <div className="pu" role="dialog" aria-modal="true" aria-label="Ultron einrichten">
       <header>
-        {step === 'start' ? <span /> : <button className="ph-ico" onClick={() => setStep('start')} aria-label="Back"><ArrowLeft size={24} /></button>}
-        <button className="ph-ico" onClick={p.onClose} aria-label="Close setup"><X size={24} /></button>
+        {step === 'start' ? <span /> : <button className="ph-ico" onClick={() => setStep('start')} aria-label="Zurück"><ArrowLeft size={24} /></button>}
+        <button className="ph-ico" onClick={p.onClose} aria-label="Einrichten schließen"><X size={24} /></button>
       </header>
       {step === 'start' && (
         <>
-          <h2>How should I think?</h2>
-          <p>Pick one. Each has a free way, and you can add the others later.</p>
+          <h2>Womit soll ich denken?</h2>
+          <p>Wähle eins aus. Alles geht kostenlos, und du kannst den Rest später dazunehmen.</p>
           <button className="pu-way" onClick={p.onScan}>
             <Monitor size={26} aria-hidden />
-            <span><b>Link my PC</b><small>Already use Ultron there? Scan its code. Your AI keys and OmniRoute come along.</small></span>
+            <span><b>Meinen PC verbinden</b><small>Nur wenn Ultron dort schon läuft. Scanne dann seinen Code.</small></span>
           </button>
           <button className="pu-way" onClick={() => setStep('key')}>
             {clouds.length ? <Check size={26} aria-hidden /> : <KeyRound size={26} aria-hidden />}
-            <span><b>AI key</b><small>{clouds.length ? `Ready: ${clouds.join(', ')}` : 'Free from OpenRouter, NVIDIA or Google. Or your own Claude or OpenAI.'}</small></span>
+            <span><b>KI-Schlüssel</b><small>{clouds.length ? `Bereit: ${clouds.join(', ')}` : 'Kostenlos von Google, NVIDIA, OpenRouter oder Groq.'}</small></span>
           </button>
           <button className="pu-way" onClick={() => setStep('gemma')}>
             {gemma?.state === 'ready' ? <Check size={26} aria-hidden /> : <Smartphone size={26} aria-hidden />}
-            <span><b>On this phone</b><small>{gemma?.state === 'ready' ? 'Ready: Google Gemma' : 'Google Gemma. No key, private, works offline. 2.5 GB.'}</small></span>
+            <span><b>Auf dem Tablet</b><small>{gemma?.state === 'ready' ? 'Bereit: Google Gemma' : 'Google Gemma. Ohne Schlüssel, privat, geht ohne Internet. 2,5 GB.'}</small></span>
           </button>
-          <button className={ready ? 'jv-reset jv-go' : 'jv-reset'} onClick={p.onClose}>{ready ? 'Done' : 'Later'}</button>
+          <button className={ready ? 'jv-reset jv-go' : 'jv-reset'} onClick={p.onClose}>{ready ? 'Fertig' : 'Später'}</button>
         </>
       )}
       {step === 'key' && (
         <>
-          <h2>Your AI keys</h2>
+          <h2>Deine KI-Schlüssel</h2>
           <KeyStep link={link} onSave={p.onSave} />
         </>
       )}
       {step === 'gemma' && (
         <>
-          <h2>Gemma on this phone</h2>
+          <h2>Gemma auf dem Tablet</h2>
           <GemmaStep link={link} gemma={gemma} onSave={p.onSave} onDone={() => setStep('start')} />
         </>
       )}
@@ -91,12 +94,13 @@ export function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLi
     const k = raw.trim();
     const owner = keyOwner(k);
     setKey(k);
-    if (!owner) return setNote('That isn’t an AI key. Keys start like this: OpenRouter sk-or-, NVIDIA nvapi-, Google AQ. or AIza, Claude sk-ant-api, OpenAI sk-proj-.');
+    if (!owner) return setNote('Das ist kein KI-Schlüssel. So fangen sie an: Google AQ. oder AIza, NVIDIA nvapi-, OpenRouter sk-or-, Groq gsk_, Claude sk-ant-api, OpenAI sk-proj-.');
     setBusy(true);
-    setNote('Checking…');
+    setNote('Ich prüfe ihn …');
     const problem = await tryKey(link, owner, k);
     setBusy(false);
     if (problem) return setNote(problem);
+    wakeAll(); // a new key starts fresh
     onSave({ ...link, [owner]: k });
     show(null);
     if (!FREE.includes(owner)) setAsking(owner as Paid);
@@ -118,7 +122,7 @@ export function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLi
     const hasCopied = b === 'other' ? !!cur.other : !!cur[b];
     if (!hasOwn && !hasCopied) {
       if (!link.address || !link.key) {
-        return setPaidNote('Link your PC first to copy its key, or add one below.');
+        return setPaidNote('Füge unten zuerst einen Schlüssel hinzu.');
       }
       setPaidBusy(true);
       const ok = await copyPcKeys(link.address, link.key, true);
@@ -126,42 +130,79 @@ export function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLi
       const latest = pcKeys();
       const copied = ok && (b === 'other' ? !!latest.other : !!latest[b]);
       if (!copied) {
-        return setPaidNote(`Connect to your PC first to copy its ${b === 'other' ? 'AI' : NAMES[b]} key, or add one below.`);
+        return setPaidNote(`Dein PC hat keinen Schlüssel für ${nameOf(b)} geschickt. Füge unten einen hinzu.`);
       }
     }
     onSave({ ...link, paid: b });
     setAsking(null);
   };
 
+  const order = orderOf(link.order);
+  const move = (b: Brain, by: -1 | 1) => {
+    const next = [...order];
+    const i = next.indexOf(b);
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    onSave({ ...link, order: next });
+  };
+  const counts = countsToday();
+  /** Every model of it rests: from when it may answer again. */
+  const rests = (b: Provider) => {
+    const back = CLOUDS[b].text.map((m) => restsUntil(`${CLOUDS[b].name} ${m}`));
+    return back.every(Boolean) ? Math.min(...back) : 0;
+  };
+
   return (
     <>
-      <p>Free ones take turns when one is busy. A paid one is used only while you switch it on, and it then answers first.</p>
-      {BRAINS.map((b) => {
+      <p>Ich frage von oben nach unten. Ist ein Gratis-Limit erreicht, antwortet die nächste KI, und später geht es von selbst zurück. Eine bezahlte KI nutze ich nur, wenn du sie einschaltest. Dann antwortet sie zuerst.</p>
+      {([...order, ...PAID] as (Brain | Paid)[]).map((b) => {
+        const at = order.indexOf(b as Brain);
+        const arrows = at >= 0 && (
+          <span className="pu-order">
+            <button className="ph-ico" disabled={!at} onClick={() => move(b as Brain, -1)} aria-label={`${nameOf(b)} früher fragen`}><ArrowUp size={20} /></button>
+            <button className="ph-ico" disabled={at === order.length - 1} onClick={() => move(b as Brain, 1)} aria-label={`${nameOf(b)} später fragen`}><ArrowDown size={20} /></button>
+          </span>
+        );
+        if (b === 'gemma')
+          return (
+            <section key={b} className="pu-ai" aria-label={nameOf(b)}>
+              <div>
+                <span className="pu-name"><b>{nameOf(b)}</b><small>Privat, ohne Internet · heute {counts.Gemma ?? 0} Anfragen</small></span>
+                {arrows}
+              </div>
+            </section>
+          );
         const free = FREE.includes(b as Provider);
         const pcHasAvail = !free && !!pc.paid_available?.includes(b as Paid);
         const mine = b === 'other' ? link.cloudKey : link[b];
         const hasCopied = !!(mine || pc[b]);
         const has = hasCopied || pcHasAvail;
-        if (b === 'other' && !has) return null; // added in Settings, AI and keys, "Another AI"
-        const name = b === 'other' ? 'Another AI' : NAMES[b];
+        if (b === 'other' && !has) return null; // added in Settings, AI and keys, "Andere KI"
+        const name = nameOf(b);
         const on = hasCopied && (free ? !link.off.includes(b as Provider) : link.paid === b);
-        const keySource = mine ? 'Key added' : pc[b] ? 'Key from your PC' : 'Key on your PC';
+        const keySource = mine ? 'Schlüssel da' : pc[b] ? 'Schlüssel vom PC' : 'Schlüssel auf dem PC';
+        const until = on && b !== 'other' ? rests(b) : 0;
+        const n = counts[b === 'other' ? 'Deine KI' : name] ?? 0;
         return (
           <section key={b} className="pu-ai" aria-label={name}>
             <div>
               <button onClick={() => b !== 'other' && show(open === b ? null : b)} aria-expanded={open === b}>
                 <b>{name}</b>
-                <small>{free ? 'Free' : 'Paid'} · {!has ? 'Add a key' : `${keySource}, ${on ? 'on' : 'off'}`}</small>
+                <small>
+                  {free ? 'Kostenlos' : 'Kostet Geld'} · {!has ? 'Schlüssel hinzufügen' : `${keySource}, ${on ? 'an' : 'aus'}`}
+                  {has && ` · heute ${n} ${n === 1 ? 'Anfrage' : 'Anfragen'}`}
+                  {until > 0 && ` · Limit erreicht, wieder ab ${clockOf(until)}`}
+                </small>
               </button>
-              {has && <input type="checkbox" role="switch" checked={on} onChange={(e) => flip(b, e.target.checked)} aria-label={`Use ${name}`} />}
+              {arrows}
+              {has && <input type="checkbox" role="switch" checked={on} onChange={(e) => flip(b, e.target.checked)} aria-label={`${name} benutzen`} />}
             </div>
             {asking === b && (
-              <div className="pu-cost" role="alertdialog" aria-label={`Use ${name}?`}>
-                <p><b>This will cost you money.</b> {name} is a paid API: every answer is charged to your account there. Make sure you have enough credits.</p>
+              <div className="pu-cost" role="alertdialog" aria-label={`${name} benutzen?`}>
+                <p><b>Das kostet Geld.</b> Jede Antwort von {name} wird über dein Konto dort bezahlt.</p>
                 <button className="jv-reset jv-go" disabled={paidBusy} onClick={() => void enablePaid(b as Paid)}>
-                  {paidBusy ? 'Copying key from PC…' : `Yes, use ${name}`}
+                  {paidBusy ? 'Schlüssel wird geholt …' : `Ja, ${name} benutzen`}
                 </button>
-                <button className="jv-reset" disabled={paidBusy} onClick={() => (setAsking(null), setPaidNote(''))}>Keep it off</button>
+                <button className="jv-reset" disabled={paidBusy} onClick={() => (setAsking(null), setPaidNote(''))}>Aus lassen</button>
                 {paidNote && <p role="status">{paidNote}</p>}
               </div>
             )}
@@ -169,21 +210,21 @@ export function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLi
               <>
                 <ol>
                   <li>
-                    Open {name} and sign in. {SIGN_IN[b]}
-                    <button className="jv-reset jv-go" onClick={() => void openKeyPage(b).catch((e) => setNote(errorText(e)))}>Open {name}</button>
+                    Öffne {name} und melde dich an. {SIGN_IN[b]}
+                    <button className="jv-reset jv-go" onClick={() => void openKeyPage(b).catch((e) => setNote(errorText(e)))}>{name} öffnen</button>
                   </li>
-                  <li>Tap <b>{MAKE[b]}</b>, give it any name, then copy the key.</li>
+                  <li>Tippe auf <b>{MAKE[b]}</b>, gib irgendeinen Namen ein und kopiere den Schlüssel.</li>
                   <li>
-                    Come back here and paste it.
-                    <button className="jv-reset jv-go" disabled={busy} onClick={() => void pasteKey().then(add).catch((e) => setNote(errorText(e)))}>Paste my key</button>
+                    Komm hierher zurück und füge ihn ein.
+                    <button className="jv-reset jv-go" disabled={busy} onClick={() => void pasteKey().then(add).catch((e) => setNote(errorText(e)))}>Schlüssel einfügen</button>
                   </li>
                 </ol>
                 <form onSubmit={(e) => (e.preventDefault(), void add(key))}>
-                  <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="Or type it here" aria-label="AI key" autoComplete="off" />
-                  {key && <button className="jv-reset" disabled={busy}>Add</button>}
+                  <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="Oder hier eintippen" aria-label="KI-Schlüssel" autoComplete="off" />
+                  {key && <button className="jv-reset" disabled={busy}>Hinzufügen</button>}
                 </form>
-                <p role="status">{note || 'The key stays on this phone and goes only to that service.'}</p>
-                {mine && <button className="jv-reset" onClick={() => (onSave({ ...link, [b]: '', paid: link.paid === b ? '' : link.paid }), show(null))}>Remove this key</button>}
+                <p role="status">{note || 'Der Schlüssel bleibt verschlüsselt auf dem Tablet und geht nur an diesen Dienst.'}</p>
+                {mine && <button className="jv-reset" onClick={() => (onSave({ ...link, [b]: '', paid: link.paid === b ? '' : link.paid }), show(null))}>Schlüssel entfernen</button>}
               </>
             )}
           </section>
@@ -200,33 +241,33 @@ export function GemmaStep({ link, gemma, onSave, onDone }: { link: PhoneLink; ge
   const get = () => (setNote(''), void gemmaGet().catch((e) => setNote(errorText(e))));
   return (
     <>
-      <p>Google’s free AI runs inside your phone. It answers and sees pictures without internet, and nothing you say leaves the phone. Cloud keys are smarter and easier on the battery.</p>
-      {gemma?.lowMemory && s !== 'ready' && <p className="pu-warn">This phone has less than 6 GB of memory, so Gemma may be very slow or close by itself. A free key works better here.</p>}
+      <p>Diese kostenlose KI von Google läuft direkt auf dem Tablet. Sie antwortet und sieht Bilder ohne Internet, und Privates beantwortet nur sie. Die Online-KIs sind klüger und schonen den Akku.</p>
+      {gemma?.lowMemory && s !== 'ready' && <p className="pu-warn">Dieses Gerät hat weniger als 6 GB Arbeitsspeicher. Gemma kann sehr langsam sein oder abstürzen.</p>}
       {(s === 'none' || s === 'failed') && (
         <>
-          {s === 'failed' && !note && <p role="status">The download didn’t finish. Try again.</p>}
-          <button className="jv-reset jv-go" onClick={get}>Download (2.5 GB, on Wi‑Fi)</button>
+          {s === 'failed' && !note && <p role="status">Der Download wurde nicht fertig. Versuch es noch einmal.</p>}
+          <button className="jv-reset jv-go" onClick={get}>Herunterladen (2,5 GB, im WLAN)</button>
         </>
       )}
       {(s === 'loading' || s === 'waiting' || s === 'checking') && (
         <>
-          <progress max={100} value={s === 'checking' ? 100 : pct} aria-label="Gemma download" />
+          <progress max={100} value={s === 'checking' ? 100 : pct} aria-label="Download von Gemma" />
           <p role="status">
-            {s === 'checking' ? 'Checking the download…' : s === 'waiting' ? `Waiting for Wi‑Fi (${pct}%). Already on Wi‑Fi? Your phone may count it as metered, like a hotspot. Set it to “Unmetered” in the phone’s Wi‑Fi settings.` : `${pct}%. You can leave Ultron, it goes on.`}
+            {s === 'checking' ? 'Ich prüfe den Download …' : s === 'waiting' ? `Wartet auf WLAN (${pct} %). Bist du schon im WLAN? Dann zählt das Tablet es vielleicht als getaktet, wie einen Hotspot. Stell es in den WLAN-Einstellungen auf „Nicht getaktet“.` : `${pct} %. Du kannst Ultron verlassen, es lädt weiter.`}
           </p>
         </>
       )}
       {s === 'ready' && (
         <>
           <label className="pu-check">
-            <input type="checkbox" checked={link.gemmaFirst} onChange={(e) => onSave({ ...link, gemmaFirst: e.target.checked })} />
-            <span><b>Always use Gemma first</b><small>Off: Gemma steps in when there is no internet or no key.</small></span>
+            <input type="checkbox" checked={gemmaFirst(link)} onChange={(e) => onSave({ ...link, order: orderOf(e.target.checked ? ['gemma', ...link.order.filter((b) => b !== 'gemma')] : link.order.filter((b) => b !== 'gemma')) })} />
+            <span><b>Gemma immer zuerst fragen</b><small>Aus: Gemma hilft, wenn das Internet fehlt, alle Limits erreicht sind oder etwas privat ist.</small></span>
           </label>
-          {onDone && <button className="jv-reset jv-go" onClick={onDone}>Done</button>}
+          {onDone && <button className="jv-reset jv-go" onClick={onDone}>Fertig</button>}
         </>
       )}
       {s !== 'none' && s !== 'checking' && (
-        <button className="jv-reset" onClick={() => void gemmaDelete()}>{s === 'ready' ? 'Remove it (frees 2.5 GB)' : 'Cancel'}</button>
+        <button className="jv-reset" onClick={() => void gemmaDelete()}>{s === 'ready' ? 'Entfernen (macht 2,5 GB frei)' : 'Abbrechen'}</button>
       )}
       <p role="alert">{note}</p>
     </>
@@ -244,7 +285,8 @@ export const SETUP_CSS = `
 .pu .jv-reset{flex:none;width:100%;min-height:52px;border:1px solid var(--edge);border-radius:26px;background:none;color:var(--text);font:500 16px "Geist Variable",sans-serif}
 .pu .jv-go{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 22%,transparent)}.pu .jv-reset:disabled{opacity:.5}
 .pu-ai{flex:none;display:flex;flex-direction:column;gap:16px;padding:6px 20px;border:1px solid var(--edge);border-radius:28px;background:#1d0b0b}
-.pu-ai>div:first-child{display:flex;align-items:center;gap:16px}.pu-ai>div:first-child>button{flex:1;min-height:60px;padding:0;border:0;background:none;color:var(--text);text-align:left;font:inherit}
+.pu-ai>div:first-child{display:flex;align-items:center;gap:16px}.pu-ai>div:first-child>button{flex:1;min-width:0;min-height:60px;padding:0;border:0;background:none;color:var(--text);text-align:left;font:inherit}
+.pu-ai>div:first-child>.pu-name{flex:1;min-width:0;padding:8px 0}.pu-name b{display:block}.pu-order{flex:none;display:flex}.pu-order .ph-ico{width:44px}.pu-order .ph-ico:disabled{opacity:.25}
 .pu-ai>:last-child:not(:first-child){margin-bottom:14px}.pu-cost{display:flex;flex-direction:column;gap:12px}.pu-cost p{color:#ffb4a0}
 .pu ol{margin:0;padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:18px}
 .pu li{position:relative;padding-left:42px;counter-increment:s}

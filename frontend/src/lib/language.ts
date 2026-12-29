@@ -11,6 +11,11 @@ export function isHindi(text: string): boolean {
 
 /** The rule for which language to answer in. brief: for Gemma on the phone, which reads its rules slowly. */
 export function replyLanguage(lang: string, brief = false): string {
+  // Written in German for the small model on the tablet: it follows its own language best.
+  if (lang.startsWith('de'))
+    return brief
+      ? 'Antworte immer auf Deutsch, egal in welcher Sprache die Frage kommt. Sag „du“, nie „Sie“ oder „sir“. Antworte kurz und in einfachen Worten.'
+      : 'Always reply in German, whatever language the request is in. Address the user with "du", never "Sie" or "sir". Use simple, everyday words.';
   if (lang === 'pt-BR') return 'Always reply in Brazilian Portuguese, whatever language the request is in. Address the user as "senhor".';
   if (lang === 'es-ES') return 'Always reply in Spanish, whatever language the request is in. Say titles like "sir" in Spanish too.';
   if (lang === 'it-IT') return 'Always reply in Italian, whatever language the request is in. Say titles like "sir" in Italian too.';
