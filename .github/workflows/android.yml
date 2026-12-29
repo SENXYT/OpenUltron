@@ -28,6 +28,8 @@ permissions:
 env:
   NDK_VERSION: 27.2.12479018
   BUILD_TOOLS: 36.0.0
+  # Public fingerprint of the key that ANDROID_SIGNING_SEED gives.
+  CERT_SHA256: 75d3873f8d3ad5bac30f84ad12da9755c4e85b0236960ddf2f27915865887bb9
 
 jobs:
   build:
@@ -170,7 +172,12 @@ jobs:
           "$TOOLS/zipalign" -P 16 -f 4 unsigned/*.apk "$RUNNER_TEMP/aligned.apk"
           "$TOOLS/apksigner" sign --key "$RUNNER_TEMP/key.pk8" --cert "$RUNNER_TEMP/cert.pem" --out "out/$NAME" "$RUNNER_TEMP/aligned.apk"
           rm -f "$RUNNER_TEMP/key.pk8" out/*.idsig
-          "$TOOLS/apksigner" verify --verbose --print-certs "out/$NAME"
+          "$TOOLS/apksigner" verify --verbose --print-certs "out/$NAME" | tee certs.txt
+          # Another key would make every update fail, and uninstalling loses the keys and chats on the tablet.
+          if [ "$TEST_BUILD" = 0 ] && ! grep -q "$CERT_SHA256" certs.txt; then
+            echo "::error::ANDROID_SIGNING_SEED ist nicht mehr der Wert vom Anfang. Trage den alten Wert wieder ein."
+            exit 1
+          fi
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "version=$("$TOOLS/aapt2" dump badging "out/$NAME" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)" >> "$GITHUB_OUTPUT"
 
@@ -189,6 +196,12 @@ jobs:
           NAME: ${{ steps.sign.outputs.name }}
         run: |
           set -euo pipefail
+          # Running an old build again must not become the newest download.
+          NEWEST=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[].tag_name | capture("^tablet-v.*-b(?<n>[0-9]+)$").n | tonumber] | max // 0')
+          if [ "$NEWEST" -ge "$GITHUB_RUN_NUMBER" ]; then
+            echo "::error::Build $NEWEST ist schon veröffentlicht und neuer."
+            exit 1
+          fi
           SHA=$(sha256sum "out/$NAME" | cut -d' ' -f1)
           if [ "$TEST_BUILD" = 1 ]; then
             KIND=(--prerelease --latest=false)
