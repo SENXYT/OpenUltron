@@ -111,7 +111,7 @@ jobs:
 
       - name: Kotlin tests
         working-directory: android/src-tauri/gen/android
-        run: ./gradlew :app:testUniversalReleaseUnitTest -x rustBuildUniversalRelease -x rustBuildArm64Release
+        run: ./gradlew :app:testUniversalDebugUnitTest -x rustBuildUniversalDebug -x rustBuildArm64Debug -x rustBuildArmDebug -x rustBuildX86Debug -x rustBuildX86_64Debug
 
       - uses: actions/upload-artifact@v7
         with:

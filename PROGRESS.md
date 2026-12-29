@@ -12,14 +12,10 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 | 3 Hintergrund | offen |
 | 4 bis 6 | erst nach dem OK des Nutzers |
 
-## Das muss der Nutzer noch tun
+## Signaturschlüssel
 
-1. **Signaturschlüssel anlegen** (einmal, am Tablet): In GitHub unter
-   *Settings > Secrets and variables > Actions > New repository secret* den Namen `ANDROID_SIGNING_SEED`
-   und als Wert ein **zufälliges** Passwort mit mindestens 32 Zeichen aus dem Passwort-Manager eintragen.
-   Das Passwort sicher aufheben: Ohne es gibt es keine Updates mehr, die sich über die App installieren lassen.
-   Danach unter *Actions > Android APK > Run workflow* auf `main` neu bauen.
-2. Die Test-APK danach deinstallieren. Sie ist eine eigene App (`….test`) und lässt sich nicht aktualisieren.
+Der Nutzer hat das Secret `ANDROID_SIGNING_SEED` angelegt (*Settings > Secrets and variables > Actions*).
+Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates mehr über die App installieren.
 
 ## Entscheidungen
 
@@ -37,5 +33,6 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 - Android SDK (Plattform 37.0, NDK 27.2.12479018), `npm@11.19.0`, Rust-Ziel `aarch64-linux-android`.
 - `cd frontend && npm ci && npm test && npm run build:tauri`
 - `cd android && ../frontend/node_modules/.bin/tauri android build --apk --target aarch64`
+- Kotlin-Tests: siehe den Schritt „Kotlin tests“ in `android.yml`. Seit AGP 9 gibt es sie nur für Debug.
 - Meldet Maven Central „429“, hilft der offizielle Google-Spiegel als Gradle-Init-Skript.
 - Es gibt hier kein Gerät und keinen schnellen Emulator (kein KVM).
