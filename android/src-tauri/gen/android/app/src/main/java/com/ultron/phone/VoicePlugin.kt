@@ -43,6 +43,7 @@ class SpeakArgs {
     var lang: String = "de-DE"
     var male: Boolean = true
     var rate: Float = 1f
+    var offline: Boolean = false // private: no voice that sends the text away
 }
 
 @InvokeArg
@@ -185,31 +186,34 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /** The voice you chose in Settings. Where the phone has none, its usual one, lowered or raised. */
-    private fun choose(t: TextToSpeech, want: Locale, male: Boolean) {
+    private fun choose(t: TextToSpeech, want: Locale, male: Boolean, offline: Boolean): Boolean {
         // Without that language Android silently keeps the last one: English read by a Hindi voice.
         val locale = listOf(want, Locale.GERMANY).firstOrNull { t.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE } ?: Locale.US.also { t.language = it }
         val key = "$locale $male"
-        val voice = chosen[key] ?: find(t, locale, male)?.also { if (!it.isNetworkConnectionRequired) chosen[key] = it }
+        val voice = chosen[key] ?: find(t, locale, male, offline)?.also { if (!it.isNetworkConnectionRequired) chosen[key] = it }
         using = voice?.takeIf { t.setVoice(it) == TextToSpeech.SUCCESS }
         val sex = if (using != null) male else runCatching { t.voice?.name }.getOrNull()?.let { VoiceRules.isMale(it) }
         t.setPitch(if (sex == male) 1f else if (male) 0.75f else 1.2f)
+        // The usual voice may be an online one too.
+        return !offline || using != null || runCatching { t.voice }.getOrNull()?.isNetworkConnectionRequired == false
     }
 
-    private fun find(t: TextToSpeech, locale: Locale, male: Boolean): Voice? {
+    private fun find(t: TextToSpeech, locale: Locale, male: Boolean, offline: Boolean): Voice? {
         val all = runCatching { t.voices.orEmpty().filterNotNull() }.getOrDefault(emptyList())
-            .filter { it.name !in broken && (!it.isNetworkConnectionRequired || System.currentTimeMillis() > onlineAgain) }
+            .filter { it.name !in broken && (!it.isNetworkConnectionRequired || (!offline && System.currentTimeMillis() > onlineAgain)) }
         val best = VoiceRules.pick(all.map {
             VoiceInfo(it.name, iso(it.locale), land(it.locale), it.quality, it.isNetworkConnectionRequired,
                 TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty())
         }, iso(locale), land(locale), male)
         return all.firstOrNull { it.name == best?.name }
+            ?: if (offline) all.firstOrNull { iso(it.locale) == iso(locale) && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() } else null
     }
 
     /** One sentence. A voice that turns out not to work is left out from then on, and the sentence said again. */
     private fun say(id: String, args: SpeakArgs) {
         val t = tts ?: return
         synchronized(speaking) {
-            choose(t, Locale.forLanguageTag(args.lang), args.male)
+            if (!choose(t, Locale.forLanguageTag(args.lang), args.male, args.offline)) return finish(id) // it stays on the screen
             t.setSpeechRate(args.rate.coerceIn(0.5f, 2f))
             sentences[id] = args to using
             if (t.speak(args.text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) failed(id)

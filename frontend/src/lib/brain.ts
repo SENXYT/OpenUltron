@@ -140,7 +140,8 @@ export function sseText(line: string): string | null {
   } catch {
     return null; // [DONE], keepalives
   }
-  if (j.error) throw new Error(j.error.message || 'stream error');
+  // A limit can also arrive inside a stream that began well.
+  if (j.error) throw /^(?:429|402|5\d\d)$/.test(String(j.error.code)) ? new AiError(Number(j.error.code), '', line.slice(5, 4000)) : new Error(j.error.message || 'stream error');
   return j.choices?.[0]?.delta?.content || null;
 }
 
@@ -224,7 +225,9 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
   counted(route.name);
   if (!('url' in route)) return yield* native('gemma', gemmaArgs(messages, image), signal);
   const quiet = new AbortController();
-  const timer = setTimeout(() => quiet.abort(new Error('slow')), PATIENCE);
+  // Until the first word, and between two words: a stream that stands still would hang here for good.
+  const watch = () => setTimeout(() => quiet.abort(new Error('slow')), PATIENCE);
+  let timer = watch();
   const both = AbortSignal.any([signal, quiet.signal]);
   const body = JSON.stringify({ ...route.body, stream: true });
   try {
@@ -234,6 +237,7 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
       const text = sseText(line);
       if (!text) continue;
       clearTimeout(timer);
+      timer = watch();
       worked(route.id);
       yield text;
     }

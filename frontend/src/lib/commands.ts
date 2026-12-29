@@ -116,7 +116,7 @@ const HALF: Record<string, Half> = {
 };
 
 /** "halb acht", "morgen früh um 7", "Viertel vor 8 abends": the next time it is, 'toofar' for the day after tomorrow, or null. */
-function germanClock(phrase: string, now: Date, morning: boolean): { at: Date; tomorrow: boolean } | 'toofar' | null {
+function germanClock(phrase: string, now: Date, morning: boolean | 'alarm'): { at: Date; tomorrow: boolean } | 'toofar' | null {
   let t = phrase.toLowerCase().replace(/(\d)\.(\d)/g, '$1:$2').replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim();
   let day = '', half = '' as Half; // set inside take()
   const take = (pattern: string, use: (m: string[]) => void) => {
@@ -160,7 +160,8 @@ function germanClock(phrase: string, now: Date, morning: boolean): { at: Date; t
   else if (half === 'night') hh = hh === 12 ? 0 : hh >= 6 && hh < 12 ? hh + 12 : hh;
 
   const tomorrow = day === 'morgen';
-  const vague = !half && !fixed && !morning && !tomorrow && hh >= 1 && hh <= 12;
+  // "Wecker auf 7 Uhr" is 7 in the morning, also when it is 3 in the afternoon now.
+  const vague = !half && !fixed && (!morning || (morning === 'alarm' && (hh === 12 || day === 'heute'))) && !tomorrow && hh >= 1 && hh <= 12;
   const from = tomorrow ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, -1) : now;
   const at = upcoming(hh, mi, from, vague);
   // "heute" and it has passed: better ask than set it for tomorrow.
@@ -168,7 +169,7 @@ function germanClock(phrase: string, now: Date, morning: boolean): { at: Date; t
   return { at, tomorrow };
 }
 
-function germanAlarm(phrase: string, now: Date, morning: boolean, text = ''): Command | null {
+function germanAlarm(phrase: string, now: Date, morning: boolean | 'alarm', text = ''): Command | null {
   const c = germanClock(phrase, now, morning);
   if (!c) return null;
   // The clock app only knows the time of day: a later "tomorrow" would ring today.
@@ -242,7 +243,7 @@ const GERMAN: Rule[] = [
     const s = germanSeconds(m[1] ?? m[2]);
     return s !== null && s >= 1 && s <= 86400 ? { action: 'timer', number: s } : null;
   }],
-  [String.raw`(?:${verb(SET)})?(?:(?:für )?(${DAYWORD}) )?(?:(?:einen|den|meinen|nen) )?wecker (?:(${DAYWORD}) )?(.+?)(?: (?:namens|genannt|mit dem namen) (.{1,60}?))?${INF}`, (m, now) => germanAlarm(`${m[1] ?? m[2] ?? ''} ${m[3]}`, now, false, m[4])],
+  [String.raw`(?:${verb(SET)})?(?:(?:für )?(${DAYWORD}) )?(?:(?:einen|den|meinen|nen) )?wecker (?:(${DAYWORD}) )?(.+?)(?: (?:namens|genannt|mit dem namen) (.{1,60}?))?${INF}`, (m, now) => germanAlarm(`${m[1] ?? m[2] ?? ''} ${m[3]}`, now, 'alarm', m[4])],
   [String.raw`(?:weck|wecke) ${F}mich ${F}(.+)|mich ${F}(.+?) wecken`, (m, now) => germanAlarm(m[1] ?? m[2], now, true, 'Aufstehen')],
   [String.raw`(?:erinnere|erinner) ${F}mich ${F}(.+)`, (m, now) => germanReminder(m[1], now)],
   [String.raw`wie (?:voll|geladen) ist (?:der|mein) akku|(?:(?:wie (?:ist|steht) |zeig (?:mir )?)(?:der|den|mein|meinen) )?(?:akku|akkustand|akku-stand|ladestand|batteriestand)|wie ?viele? (?:prozent )?(?:akku|batterie) (?:habe ich|hab ich|hat (?:das|mein) (?:tablet|handy)|ist)(?: noch)?(?: (?:übrig|drin))?|wie ?viel (?:akku|batterie) (?:ist )?noch(?: (?:übrig|da|drin))?`, () => ({ action: 'battery' })],
@@ -251,8 +252,8 @@ const GERMAN: Rule[] = [
     return page ? { action: 'settings', text: page } : null;
   }],
   [String.raw`(?:ruf|rufe) ${F}(?:(?:die )?nummer )?${NUMBER} an|(?:wähl|wähle) ${F}(?:(?:die )?nummer )?${NUMBER}|(?:(?:die )?nummer )?${NUMBER} (?:anrufen|wählen)`, (m) => call(m[1] ?? m[2] ?? m[3])],
-  [String.raw`(?!(?:die|das|den|etwas|was|es|ein|eine|einen|musik)(?: |$))(.{2,80}?) ${F}abspielen`, (m) => ({ action: 'playthis', text: m[1] })],
-  [String.raw`(?:spiel|spiele) ${F}(?!(?:(?:mir|uns|ein|eine|einen|das|die|den|etwas|was|noch)\s+)*(?:spiele?|quiz|schach|karten|musik|lied|song|video|etwas|was|irgendwas|es|das|noch|mit|ab)?$)(?!(?:mit|gegen|sind|ist|und|oder|machen|keine)(?: |$))(?!.*(?<!\p{L})(?:spiel|quiz|schach|mit mir|mit uns|und dann))(.{2,80}?)(?: ab)?`, (m) => {
+  [String.raw`(?!(?:die|das|den|etwas|was|es|ein|eine|einen|musik|wie|wo|wann|warum|wer|womit|kann|kannst|können|darf|soll|man|ich|du|ob|welche\p{L}*)(?: |$))(.{2,80}?) ${F}abspielen`, (m) => ({ action: 'playthis', text: m[1] })],
+  [String.raw`(?:spiel|spiele) ${F}(?!(?:(?:mir|uns|ein|eine|einen|das|die|den|etwas|was|noch)\s+)*(?:spiele?|quiz|schach|karten|musik|lied|song|video|etwas|was|irgendwas|es|das|noch|mit|ab)?$)(?!(?:mit|gegen|sind|ist|und|oder|machen|keine|für|des|der|zu|auf|im|in|am|ohne|wie|als)(?: |$))(?!.*(?<!\p{L})(?:spiel|quiz|schach|mit mir|mit uns|und dann))(.{2,80}?)(?: ab)?`, (m) => {
     const what = m[1].replace(/^(?:(?:das|den|die|ein|etwas|was) )?(?:(?:lied|song|titel|video|musik) (?:von )?|(?<=^(?:etwas|was) )von )/i, '').trim();
     const on = what.match(/^(.{2,}) (?:auf|bei|in|mit) (youtube|spotify)$/i);
     return what.split(/\s+/).length > 10 ? null : { action: 'playthis', text: on ? on[1] : what };

@@ -306,4 +306,11 @@ class PilotRulesTest {
         assertFalse(PilotRules.agreesToRisk("Abbrechen", dialog))
         assertFalse(PilotRules.agreesToRisk("OK", "Wecker um 7:00 Uhr\n#1 button \"OK\""))
     }
+
+    @Test fun aBankInTheBrowserIsABank() {
+        for (id in listOf("url_bar", "location_bar_edit_text", "mozac_browser_toolbar_url_view")) assertTrue(id, PilotRules.addressBar(id))
+        assertFalse(PilotRules.addressBar("search_box"))
+        for (page in listOf("sparkasse.de", "www.ing.de/kunde", "paypal.com", "https://n26.com")) assertTrue(page, PilotRules.blocked(page))
+        for (page in listOf("wikipedia.org", "youtube.com", "chefkoch.de/rezepte")) assertFalse(page, PilotRules.blocked(page))
+    }
 }

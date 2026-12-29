@@ -1,3 +1,4 @@
+import { calledWith } from '../lib/wakeWord';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { useNavigate } from 'react-router';
@@ -173,6 +174,9 @@ function loadSettings(): Settings {
     if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
     // Phone, once: everyone starts with the neural orb, then chooses their own default in Settings.
     if (onPhone() && !saved.look) Object.assign(saved, { look: 'orb', orb: 'neural' });
+    // Mein Ultron 2.2, once: German. Before, any change in Settings saved the English defaults too.
+    if (onNativePhone() && saved.tablet !== 1)
+      Object.assign(saved, { tablet: 1 }, saved.lang?.startsWith('en') ? { lang: 'de-DE' } : {}, saved.callMe === 'sir' ? { callMe: '' } : {});
     if (!HAS_BROWSER_VOICE && !onNativePhone() && saved.engine === 'browser') saved.engine = 'ultron'; // it would be silent
     return { ...DEFAULTS, ...saved };
   } catch {
@@ -1045,6 +1049,7 @@ export function UltronPage() {
     if (sourceRef.current === src) sourceRef.current = null;
   }, []);
 
+  const offlineVoice = useRef(false); // what is said now is private
   const playBrowser = useCallback(
     (text: string, runId: number) =>
       new Promise<void>((resolve) => {
@@ -1053,7 +1058,7 @@ export function UltronPage() {
         // Hindi needs a Hindi voice: an English one mangles it
         const hindi = isHindi(text);
         // Android's WebView has no speechSynthesis: the phone's own voice instead.
-        if (onNativePhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang, isMaleVoice(s.kokoroVoice), s.rate).catch(() => undefined).then(resolve);
+        if (onNativePhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang, isMaleVoice(s.kokoroVoice), s.rate, offlineVoice.current).catch(() => undefined).then(resolve);
         if (!HAS_BROWSER_VOICE) return resolve(); // the reply is still on screen
         const u = new SpeechSynthesisUtterance(text);
         const v = hindi ? speechSynthesis.getVoices().find((x) => x.lang === 'hi-IN') : pickBrowserVoice(s.browserVoice);
@@ -1143,12 +1148,15 @@ export function UltronPage() {
       if (newLook) setLook(newLook);
       const routine = onNativePhone() && !task && !newLook && !noticed ? await routineCommand(text, () => runId === runIdRef.current) : null;
       const command = onNativePhone() && !task && !newLook && !noticed && !routine ? parseCommand(text, isSynced()) : null;
+      const remembered = onNativePhone() && !isSynced() && !noticed && !task && !newLook && !routine ? memoryCommand(text) : null;
+      // Your messages and memories aren't read out by an online voice either.
+      offlineVoice.current = asksPrivate || !!noticed || !!remembered;
       const did =
         noticed ||
         (task && (await runTask(task, known, abort.signal))) ||
         (newLook && LOOK_SAID[newLook]) ||
         routine ||
-        (onNativePhone() && !isSynced() && memoryCommand(text)) ||
+        remembered ||
         (command && (await runCommand(command)));
       if (runId !== runIdRef.current) return;
       if (did) {
@@ -1159,7 +1167,11 @@ export function UltronPage() {
         abortRef.current = null;
         return resume();
       }
-      if (onPhone() && flyingRef.current && !asksPrivate) {
+      // What you had it remember stays here too, unless you allowed it for online AIs: then this is Gemma's question.
+      const hits = onNativePhone() && !isSynced() && !loadLink().shareMemory && !NEW_CHAT.test(text) ? memoryHits(text) : [];
+      const secret = asksPrivate || hits.length > 0;
+      offlineVoice.current = secret;
+      if (onPhone() && flyingRef.current && !secret) {
         const said = await fly(text, loadLink(), abort.signal);
         if (runId !== runIdRef.current) return;
         say({ role: 'ultron', text: said });
@@ -1169,9 +1181,6 @@ export function UltronPage() {
         abortRef.current = null;
         return resume();
       }
-      // What you had it remember stays here too, unless you allowed it for online AIs: then this is Gemma's question.
-      const hits = onNativePhone() && !isSynced() && !loadLink().shareMemory && !NEW_CHAT.test(text) ? memoryHits(text) : [];
-      const secret = asksPrivate || hits.length > 0;
       const gemmaReady = onNativePhone() && (!isSynced() || secret) && (await gemmaState()).state === 'ready';
       if (runId !== runIdRef.current) return;
       if (secret && !gemmaReady && !NEW_CHAT.test(text)) {
@@ -1422,6 +1431,11 @@ export function UltronPage() {
       for (const route of alone) {
         setLocal(route.name === 'Gemma');
         setBy(route.name);
+        // Gemma knows what you had it remember. Its words are private from the first one on: you may cut it off.
+        const turn = historyRef.current[historyRef.current.length - 1];
+        const own = secret || (route.name === 'Gemma' && !loadLink().shareMemory && !!memoryNote());
+        turn.private = own || undefined;
+        offlineVoice.current = own;
         author = route.name === 'Gemma' ? (secret ? PRIVATE : 'Gemma auf dem Tablet') : route.name;
         try {
           // Gemma gets the short rules and no worked example: every word costs it time.
@@ -1570,14 +1584,27 @@ export function UltronPage() {
       // Whisper hallucinates short filler on near-silence; ignore it.
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore(onPhone() ? 'klang wie ein Geräusch' : 'sounded like noise');
       if (settingsRef.current.wakeWord) {
+        if (onPhone()) {
+          const rest = calledWith(said);
+          const awake = Date.now() < awakeRef.current;
+          if (rest === null && !awake) return ignore('ohne „Ultron“ davor. Das kannst du in den Einstellungen ausschalten');
+          if (!awake) orbBeat('wakeAt');
+          if (rest === '') {
+            // Only its name: listen on. It is no answer to anything it asked.
+            awakeRef.current = Date.now() + FOLLOW_UP_MS;
+            setAwakeUntil(awakeRef.current);
+            return resume();
+          }
+          return respond(rest ?? said, true);
+        }
         // ponytail: fuzzy list of how speech-to-text tends to mishear "Ultron".
         const WAKE = /\b(ultron|ultrons|ultran|altron|alltron|all tron|ul tron|ultra on|ultrun|ultrum|ultram|ul thron|ultra)\b/i;
         // Only the first question needs the wake word; follow-ups within
         // FOLLOW_UP_MS of Ultron finishing a reply are heard directly.
         const awake = Date.now() < awakeRef.current;
-        if (!awake && !WAKE.test(said)) return ignore(onPhone() ? 'ohne „Ultron“ davor. Das kannst du in den Einstellungen ausschalten' : 'no “Ultron” wake word — turn it off in Settings to talk freely');
+        if (!awake && !WAKE.test(said)) return ignore('no “Ultron” wake word — turn it off in Settings to talk freely');
         if (!awake) orbBeat('wakeAt');
-        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || (onPhone() ? 'Ja?' : 'Yes?');
+        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || 'Yes?';
       }
       await respond(said, true);
     },

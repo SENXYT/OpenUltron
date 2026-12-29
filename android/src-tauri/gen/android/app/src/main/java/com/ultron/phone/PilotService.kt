@@ -630,6 +630,8 @@ class PilotService : AccessibilityService() {
             out.append("App: ${appName(pkg)}\n")
             walk(root, pkg, items, out, seen)
         }
+        // A bank's page in a browser is the bank as well.
+        if (items.any { PilotRules.addressBar(codeName(it.node)) && PilotRules.blocked(it.node.text?.toString(), it.label) }) throw Stopped("$NO_ENTRY. Mach diesen Teil bitte selbst.")
         if (out.isEmpty()) out.append("(this screen shows me no buttons or text)")
         return Screen(front, PilotRules.listed(out.toString()).take(9000), items)
     }
@@ -863,6 +865,7 @@ class PilotService : AccessibilityService() {
 
     private fun open(name: String, front: String): String {
         val site = Regex("""^(https?://)?([\w-]+(\.[\w-]+)+(/\S*)?)$""").find(name.trim())
+        if (site != null && PilotRules.blocked(site.groupValues[2])) throw Stopped("$NO_ENTRY. Öffne diese Seite bitte selbst.")
         val intent = if (site != null) Intent(Intent.ACTION_VIEW, Uri.parse("https://" + site.groupValues[2])) else {
             val apps = apps()
             val want = name.trim().lowercase()

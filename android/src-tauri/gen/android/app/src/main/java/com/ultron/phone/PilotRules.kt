@@ -399,6 +399,9 @@ press enter"""
     private val CARD = Regex("""\b\d(?:[ -]?\d){12,18}\b""")
     private val SECRET = Regex("""\b(otp|code|pin|passcode|password|cvv|verification)\b|कोड|ओटीपी""", RegexOption.IGNORE_CASE)
 
+    /** Where Chrome, Samsung Internet, Firefox, Edge and others show the page's address. */
+    fun addressBar(codeName: String): Boolean = Regex("""url_?bar|location_?bar|address_?bar|toolbar_url|omnibox|url_field""", RegexOption.IGNORE_CASE).containsMatchIn(codeName)
+
     private val SECRET_DE = german(
         """\p{L}*(?:passwo(?:e)?rt|kennwo(?:e)?rt)\p{L}*|passphrase|geheim(?:zahl|nummer|code)|(?:sim|handy|karten|app)pin|(?:m|i|sms|push|photo|foto|chip|qr|app)-?tans?|""" +
             """tan[ -](?:nummer|code|eingeben|eingabe|verfahren|anfordern)|(?:ihre|deine|eine|neue) tan|""" +

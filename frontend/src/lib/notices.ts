@@ -25,15 +25,15 @@ const READ: [RegExp, (m: RegExpMatchArray) => [string, string | undefined]][] = 
   [/^(?:lies|zeig|zeige) (?:(?:mir|mal|bitte|doch) )*(?:die )?(nachrichten|sms) (?:von|aus) (?!heute|gestern|der |dem )(.{2,40}?)(?: (?:vor|an))?$/i, (m) => [m[1], m[2]]],
   [/^(?:lies|zeig|zeige) (?:(?:mir|mal|bitte|doch) )*meine (?:(?:neuen|letzten) )?(.{2,30}?)[ -](nachrichten|benachrichtigungen)(?: (?:vor|an))?$/i, (m) => [m[2], m[1]]],
   [/^(?:habe|hab) ich (?:irgendwelche )?(?:neuen? )?(nachrichten|benachrichtigungen|mitteilungen)(?: (?:von|auf|bei|in) (.{2,40}?))?(?: (?:bekommen|erhalten|da))?$/i, (m) => [m[1], m[2]]],
-  [/^hat (?:mir )?(?!(?:du|er|sie|es|ich|man|jemand)\s)(.{2,40}?) (?:mir )?(?:geschrieben|geantwortet|zurückgeschrieben|eine nachricht (?:geschickt|geschrieben))$/i, (m) => ['messages', m[1]]],
-  [/^was hat (?:mir )?(?!(?:du|er|sie|es|ich|man)\s)(.{2,40}?) (?:mir )?(?:geschrieben|geschickt)$/i, (m) => ['messages', m[1]]],
+  [/^hat (?!(?:du|er|sie|es|ich|man|jemand|mir jemand)\s)(mir .{2,40}?|.{2,40}? mir|\S{2,40}) (?:geschrieben|geantwortet|zurückgeschrieben|eine nachricht (?:geschickt|geschrieben))$/i, (m) => ['messages', m[1].replace(/^mir | mir$/i, '')]],
+  [/^was hat (?!(?:du|er|sie|es|ich|man)\s)(mir .{2,40}?|.{2,40}? mir) (?:geschrieben|geschickt)$/i, (m) => ['messages', m[1].replace(/^mir | mir$/i, '')]],
   [/^(?:was (?:habe|hab) ich verpasst|(?:habe|hab) ich (?:was|etwas) verpasst)$/i, () => ['notifications', '']],
 ];
 const REPLY = /^(?:reply|answer|respond|write back) to (.{2,40}?)(?:\s*[:,]\s*|\s+(?:that|saying|and say|and tell (?:him|her|them)(?: that)?)\s+)(.{1,500})$/i;
 
 // "Antworte Anna, dass ich …", "schreib Anna zurück …", "kannst du Anna antworten: …". "dass" stays in
 // the message: without it the German word order would be wrong.
-const WHO = String.raw`(?!(?:mir|uns|bitte|auf|in|mit|kurz|nur|immer|ab|so|nicht|ich|wie|was|warum|du|er|sie|man)(?![\p{L}]))(.{2,40}?)`;
+const WHO = String.raw`(?!(?:mir|uns|bitte|auf|in|mit|kurz|knapp|nur|immer|ab|so|nicht|ich|wie|was|warum|du|er|sie|man|jetzt|sofort|direkt|schnell|genau|einfach|trotzdem|ohne|doch|erst|dann|noch\p{L}*|möglichst|als|deutsch|englisch|\p{L}+lich|in \p{L}+)(?![\p{L}]))(.{2,40}?)`;
 const SEP = String.raw`(?:\s*[:,]\s*|\s+(?=(?:dass|ich) )|\s+und sag(?: ihr| ihm)?(?: dass)?\s+)`;
 const ANTWORT = [
   new RegExp(String.raw`^(?:antworte|antwort) (?:(?:an|auf die nachricht von) )?${WHO}${SEP}(.{1,500})$`, 'iu'),

@@ -92,8 +92,10 @@ function keyFromSetupLink(link: PhoneLink): PhoneLink {
 export function loadLink(): PhoneLink {
   let link = DEFAULTS;
   try {
-    const raw = JSON.parse(localStorage.getItem(LINK) || '{}') as Partial<PhoneLink>;
-    link = useVault() ? { ...DEFAULTS, ...raw, ...getLinkSecrets() } : { ...DEFAULTS, ...raw };
+    const raw = JSON.parse(localStorage.getItem(LINK) || '{}') as Partial<PhoneLink> & { gemmaFirst?: boolean };
+    // Up to 2.1 this was a switch: whoever wanted Gemma first keeps it first.
+    const first = raw.gemmaFirst && !raw.order ? { order: ['gemma'] } : {};
+    link = { ...DEFAULTS, ...raw, ...first, ...(useVault() ? getLinkSecrets() : {}) };
   } catch {
     /* nothing saved, or not readable */
   }
@@ -227,8 +229,9 @@ export async function listenOnce(lang: string): Promise<string> {
   return r?.text ?? '';
 }
 
-export async function speakNative(text: string, lang: string, male: boolean, rate: number): Promise<void> {
-  await invoke('plugin:ultronvoice|speak', { text, lang, male, rate });
+/** *offline*: only a voice that is on the tablet; Google's online voices would get the text. */
+export async function speakNative(text: string, lang: string, male: boolean, rate: number, offline = false): Promise<void> {
+  await invoke('plugin:ultronvoice|speak', { text, lang, male, rate, offline });
 }
 
 export function stopNative(): void {

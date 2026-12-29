@@ -34,7 +34,7 @@ Die App heißt **Mein Ultron** und läuft neben dem Original.
 - Fragen zu Gemerktem beantwortet ebenfalls nur Gemma, außer du erlaubst es den Online-KIs in **KI und Schlüssel**.
 - Ohne Gemma sagt Ultron das und schickt nichts ins Internet.
 - **Ausnahme Sprechen:** Aus deiner Stimme macht die Spracherkennung von Android Text. Je nach Einstellung nutzt sie dafür Google-Server.
-  Willst du das nicht, tippe Privates ein.
+  Willst du das nicht, tippe Privates ein. Vorgelesen wird Privates nur mit einer Stimme, die auf dem Tablet liegt.
 
 ## Wie gut ist Gemma?
 

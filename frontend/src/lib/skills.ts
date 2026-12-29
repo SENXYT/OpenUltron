@@ -54,23 +54,28 @@ function germanMemory(text: string, items: string[]): string | null {
     return items.length
       ? `Damit würde ich ${items.length === 1 ? 'die eine Sache' : `alle ${items.length} Sachen`} löschen, die ich mir gemerkt habe. Wenn du das willst, sag: Lösch alle meine Erinnerungen.`
       : 'Es gibt nichts zu vergessen.';
-  const gone = text.match(/^vergiss(?:,? dass| das (?:mit|über)| die sache mit| was ich (?:dir )?(?:über|zu|von))? (.{3,100}?)(?: (?:gesagt|erzählt) (?:habe|hab))?$/i);
+  const gone = text.match(/^vergiss,?(?: dass| das (?:mit|über)| die sache mit| was ich (?:dir )?(?:über|zu|von))? (.{3,100}?)(?: (?:gesagt|erzählt) (?:habe|hab))?$/i);
   return gone && !/^(?:es|das|das wieder|ihn|sie)$/i.test(gone[1]) ? forget(items, gone[1], SMALL_DE) : null;
 }
 
 // Words that say nothing about which memory a question means.
 const EMPTY = new Set(
   ('habe hast haben hatte bist sind mein meine meinen meinem meiner meines dein deine deinen eine einen einem einer noch denn eigentlich gerade heute morgen gestern wann welche welcher welches welchen wieder nicht auch wird werden kann kannst soll sollte muss über weißt weisst sagst gesagt nochmal schon doch dass dies diese dieser sich etwas alles gibt geht heißt heisst ultron bitte ' +
+    'tag tage uhr was wer wie wen wem wo man ich sie der die das und ist hat war gut neu vor aus bei mit von zum zur ' +
     'what where when have that this with your does about tell know which there remember').split(' '),
 );
-const content = (s: string) => words(s).filter((w) => w.length >= 4 && !EMPTY.has(w));
+// Names can be short: "Max", "Eva", "Ben".
+const names = (s: string) => (s.match(/(?<!\p{L})\p{Lu}\p{Ll}{2}(?!\p{L})/gu) ?? []).map((w) => w.toLowerCase());
+const content = (s: string) => [...words(s).filter((w) => w.length >= 4), ...names(s)].filter((w) => !EMPTY.has(w));
+// Speech arrives without a question mark, so the first words tell too.
+const ASKS =
+  /^(?:(?:und|also|sag(?: mir)?(?: mal)?|erzähl(?: mir)?(?: mal)?|verrat mir|nenn(?: mir)?|(?:in|auf|an|bei|mit|zu|von|für|seit|bis|um|über|aus|nach|unter|vor)(?= (?:welch|w[aeo][nmrs]?(?!\p{L})|wie)))[\s,]+)*(?:was|wo|wann|wie|wer|wen|wem|wessen|welche\p{L}*|warum|wieso|weshalb|wo(?:her|hin|mit|von|für|ran|rauf)|ob|ist|sind|war|waren|hat|habe?|haben|hatten?|heißt|kann|darf|muss|soll|mag|mochte|will|wird|kommt|kennst|erinnerst|weißt|weisst|what|where|when|how|who|which|is|does|did|do|am)(?!\p{L})/iu;
 const shared = (a: string, b: string) => a === b || (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5));
 
 /** What you asked it to remember that a question is about: then only the AI on the tablet should answer it. */
 export function memoryHits(said: string): string[] {
   const text = said.trim().replace(CALL, '');
-  const question = /\?$/.test(text) || /^(?:was|wo|wann|wie|wer|wen|wem|welche\p{L}*|warum|wieso|weshalb|woher|wohin|habe? ich|wei(?:ß|ss)t du|what|where|when|how|who|which)(?![\p{L}])/iu.test(text);
-  if (!question) return [];
+  if (!/\?\s*$/.test(text) && !ASKS.test(text)) return [];
   const asked = content(text);
   return load().filter((x) => content(x).some((w) => asked.some((q) => shared(q, w))));
 }
