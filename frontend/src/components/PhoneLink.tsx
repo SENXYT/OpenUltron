@@ -192,7 +192,7 @@ export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; k
           await new Promise((r) => setTimeout(r, 250));
         }
       } catch (e) {
-        if (!dead) setNote((e as Error).name === 'NotAllowedError' ? 'Ultron needs the camera. Allow it in Android Settings, Apps, Ultron, Permissions.' : 'The scanner didn’t start. Choose “Type it in instead”.');
+        if (!dead) setNote((e as Error).name === 'NotAllowedError' ? 'Ultron needs the camera. Allow it in Android Settings, Apps, Mein Ultron, Permissions.' : 'The scanner didn’t start. Choose “Type it in instead”.');
       }
     })();
     return () => {
