@@ -68,7 +68,7 @@ Erinnerungen gehen bis 24 Stunden im Voraus, denn sie stehen in deiner Uhr-App.
   Spracherkennung von Android deine Frage auf, und die kann Google-Server nutzen.
 - **Gesperrtes Tablet:** Nur Timer, Wecker, Musik, Licht und einfache Fragen. Alles Persönliche erst nach dem Entsperren.
   Einen Wecker, den du bei gesperrtem Tablet stellst, prüfe bitte in der Uhr-App.
-- **Fehler gehören dazu:** Manchmal überhört er dich, manchmal wacht er bei einem ähnlichen Wort auf.
+- **Fehler gehören dazu:** Im Labor überhörte er etwa jeden vierten Ruf und wachte bei durchgehendem Gerede ein- bis zweimal in der Stunde falsch auf.
 - **Nach einem Neustart** des Tablets öffne die App einmal, dann läuft er wieder. Android erlaubt es nicht anders.
 
 **Akku.** Damit Samsung Ultron nicht beendet: **Einstellungen > Apps > Mein Ultron > Akku > Nicht eingeschränkt**. So misst du den Verbrauch:

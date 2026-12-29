@@ -19,8 +19,8 @@ data class Dock(val right: Boolean, val down: Float) {
 /** What decides in the background (LiveService.kt, WakeWord.kt), without Android: tested in LiveRulesTest. */
 object LiveRules {
     // The wake word, tuned here and nowhere else.
-    const val THRESHOLD = 0.5f // the model's score, 0 to 1
-    const val HITS = 2 // this many of 3 scores in a row
+    const val THRESHOLD = 0.9f // the model's score, 0 to 1
+    const val HITS = 3 // this many of 3 scores in a row; measured in scripts/wakeword
     const val COOLDOWN = 2_000L
 
     const val RATE = 16_000

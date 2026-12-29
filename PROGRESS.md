@@ -9,7 +9,7 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 |---|---|
 | 1 Grundlage | fertig, geprüft, veröffentlicht (2.1.0) |
 | 2 Deutsch, Tablet, KI | fertig, geprüft, Funde behoben (2.2.0) |
-| 3 Hintergrund | gebaut, geprüft, Funde behoben; Weckwort-Modell fehlt noch (2.3.0) |
+| 3 Hintergrund | fertig, geprüft, Funde behoben (2.3.0). Wartet auf den Test am Tablet |
 | 4 bis 6 | erst nach dem OK des Nutzers |
 
 ## Signaturschlüssel
