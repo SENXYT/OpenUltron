@@ -8,7 +8,8 @@ import { isNo, isYes } from '../notices';
 import { onNativePhone } from '../phone';
 import { school } from '../school/school';
 import { memoryHits } from '../skills';
-import { agenda, changeEntry, events, items, joinLessons, occurrences, parse, removeEntry, type Entry, type Event, type Item, type Repeat, type Scope } from './agenda';
+import { merged } from '../school/plan';
+import { agenda, changeEntry, events, items, occurrences, parse, removeEntry, type Entry, type Event, type Item, type Repeat, type Scope } from './agenda';
 import { elsewhere, stamp } from './tasks';
 import { bare, type Answer, type Extra } from './types';
 import { DAYS, day0, MONTHS, parseDay, readWhen, sayClock, sayWhen } from './when';
@@ -51,7 +52,7 @@ function sayLessons(from: Date, to: Date, day: string, after = from): string {
   const s = school();
   if (!s) return '';
   const first = stamp(from, false), end = stamp(day0(to, to.getHours() || to.getMinutes() ? 1 : 0), false);
-  const there = joinLessons(s.lessons).filter((l) => l.date >= first && l.date < end);
+  const there = merged(s.lessons).filter((l) => l.date >= first && l.date < end);
   const held = there.filter((l) => l.kind !== 'cancelled');
   const days = new Set(held.map((l) => l.date)).size;
   if (daysOf(from, to) > 1) return days ? `Schule hast du an ${days === 1 ? 'einem Tag' : `${days} Tagen`}.` : '';

@@ -85,6 +85,7 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.28.0") // the same for the computer that runs the tests
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.vaadin.external.google:android-json:0.0.20131108.vaadin1") // Android's own org.json, which is only a stub in the tests
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
 }

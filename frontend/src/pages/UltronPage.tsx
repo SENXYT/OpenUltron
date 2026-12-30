@@ -46,6 +46,7 @@ import { asUltron, characterWish, nameOf, TONES, type Tone } from '../lib/charac
 import { clearSteps, step, stepFailed, stepsDone } from '../lib/steps';
 import type { Answer, Ctx, PageId } from '../lib/extras/types';
 import { WriteCard } from '../components/WriteCard';
+import { schoolNote } from '../lib/school/plan';
 import { startSync } from '../lib/sync/shared';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
@@ -359,6 +360,10 @@ function pickBrowserVoice(name: string): SpeechSynthesisVoice | undefined {
     voices.find((v) => /^en/i.test(v.lang))
   );
 }
+
+const schoolText = (note: string) => note && `\n\n${note}\n`;
+/** For Gemma every line costs time: the timetable only when it is about school. */
+const ABOUT_SCHOOL = /(?<!\p{L})(?:schul\p{L}*|hausaufgabe\p{L}*|klausur\p{L}*|unterricht\p{L}*|stundenplan|stunden?|fach|fächer|lern\p{L}*|test|arbeit|lehrer\p{L}*|raum)(?!\p{L})/iu;
 
 export function UltronPage() {
   const navigate = useNavigate();
@@ -1437,7 +1442,7 @@ export function UltronPage() {
       const hard = alonePhone && !secret && needsThought(text, s.mind);
       // The online AIs may look things up by themselves, and do small things too as long as they have read nothing from outside.
       const canLook = alonePhone && !secret && !visionRef.current && !screen;
-      const looked = (canLook ? TOOLS_NOTE : hands) + (alonePhone && loadLink().shareMemory && !locked ? memoryNote() : '') + found;
+      const looked = (canLook ? TOOLS_NOTE : hands) + (alonePhone && loadLink().shareMemory && !locked ? memoryNote() : '') + (canLook && !locked ? schoolText(schoolNote()) : '') + found;
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
       const talk = locked ? historyRef.current.slice(-1) : historyRef.current; // locked: nothing of what you said before
@@ -1646,7 +1651,7 @@ export function UltronPage() {
             // Gemma gets the short rules and no worked example: every word costs it time.
             ask: (route) =>
               route.name === 'Gemma'
-                ? [{ role: 'system', content: systemPrompt(s, true) + hands + (locked ? '' : memoryNote()) + found + notes + language }, ...forGemma(talk).slice(-HISTORY_LIMIT)]
+                ? [{ role: 'system', content: systemPrompt(s, true) + hands + (locked ? '' : memoryNote() + (ABOUT_SCHOOL.test(text) ? schoolText(schoolNote()) : '')) + found + notes + language }, ...forGemma(talk).slice(-HISTORY_LIMIT)]
                 : [{ ...messages[0], content: messages[0].content + notes }, ...messages.slice(1)],
             image,
             signal: abort.signal,

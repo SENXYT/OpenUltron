@@ -92,7 +92,7 @@ fn share<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
-/// The calendar on the tablet: reads it, and adds what you said yes to.
+/// Android's calendar, only to read.
 fn calendar<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ultroncalendar")
         .setup(|_app, _api| {
@@ -136,6 +136,17 @@ fn dock<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// Your timetable, homework and exams from WebUntis.
+fn untis<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultronuntis")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "UntisPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 /// What happens to the app when its window goes (you swipe it away) while LiveService keeps running.
 #[cfg(target_os = "android")]
 mod outlive {
@@ -166,6 +177,11 @@ mod outlive {
                     .and_then(|_| app.plugin(super::write()))
                     .and_then(|_| app.plugin(super::live()))
                     .and_then(|_| app.plugin(super::share()))
+                    .and_then(|_| app.plugin(super::calendar()))
+                    .and_then(|_| app.plugin(super::remind()))
+                    .and_then(|_| app.plugin(super::pen()))
+                    .and_then(|_| app.plugin(super::dock()))
+                    .and_then(|_| app.plugin(super::untis()))
                     .and_then(|_| WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]))
                     .and_then(|window| window.activity_id(activity_id).build());
                 if let Err(e) = again {
@@ -193,6 +209,7 @@ pub fn run() {
         .plugin(remind())
         .plugin(pen())
         .plugin(dock())
+        .plugin(untis())
         .build(tauri::generate_context!())
         .expect("error while running Ultron")
         .run(|_app, _event| {

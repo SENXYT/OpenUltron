@@ -1,7 +1,7 @@
 /** What your school's WebUntis says: timetable, exams, homework. Fetched by untis.ts, kept here for everybody who asks. */
 import { KEPT } from '../extras/keep';
 
-/** date: "2027-01-08", from and to: "07:35". subject: as WebUntis shortens it, name: in full. */
+/** date: "2027-01-08", from and to: "08:00". subject: as WebUntis shortens it, name: in full. */
 export type Lesson = { date: string; from: string; to: string; subject: string; name: string; room: string; kind: 'normal' | 'cancelled' | 'substitute' | 'changed'; info: string };
 export type Exam = { id: string; subject: string; date: string; from: string; name: string; text: string };
 /** due, given: "2027-01-08". done: ticked in WebUntis. */

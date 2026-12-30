@@ -42,7 +42,8 @@ fn main() {
             .plugin("ultroncalendar", plugin(&["state", "allow", "events"]))
             .plugin("ultronremind", plugin(&["state", "allow", "list", "put", "remove", "next", "here", "schedule", "unschedule", "plan", "focus"]))
             .plugin("ultronpen", plugin(&["circle", "next", "halt", "show", "listen"]))
-            .plugin("ultrondock", plugin(&["power", "next", "bright"])),
+            .plugin("ultrondock", plugin(&["power", "next", "bright"]))
+            .plugin("ultronuntis", plugin(&["state", "search", "login", "loginQr", "logout", "sync", "interval", "data"])),
     )
     .expect("tauri build");
 }

@@ -1,28 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ExternalLink, QrCode, RefreshCw, ScanLine, Unlink, X } from 'lucide-react';
+import { ExternalLink, QrCode, RefreshCw, ScanLine, Unlink } from 'lucide-react';
 import { openKeyPage } from '../../lib/brain';
 import { newKey } from '../../lib/sync/box';
 import { readSyncCode, repoOf, syncCode, type Code } from '../../lib/sync/code';
 import { myKeys, takeKeys } from '../../lib/sync/keys';
 import { connect, disconnect, pair, SYNCED, syncNow, syncState, WHY } from '../../lib/sync/sync';
-import { SCAN_CSS, useCode } from '../PhoneLink';
+import { QrScanner } from '../PhoneLink';
 import type { PageProps } from './ExtraPage';
 import { Frame, Sure } from './Frame';
 
 const NO_CODE = 'Das ist nicht der richtige Code. Auf deinem anderen Gerät: Einstellungen, „Alltag und Extras“, „Geräte abgleichen“, „Anderes Gerät verbinden“.';
 
 function Scan({ onCode, onExit }: { onCode: (c: Code) => void; onExit: () => void }) {
-  const { video, found, note } = useCode(readSyncCode, NO_CODE);
+  const [found, setFound] = useState<Code | null>(null);
   return (
-    <div className="pv pl-scan" role="dialog" aria-label="Scanne den Code auf deinem anderen Gerät">
-      <video ref={video} className="pv-cam" muted playsInline />
-      <div className="pv-frame" aria-hidden><i /><i /><i /><i /></div>
-      <header className="pv-top">
-        <button className="ph-ico" onClick={onExit} aria-label="Scanner schließen"><X size={24} /></button>
-        <b>Scanne den Code deines anderen Geräts</b>
-      </header>
-      {found ? (
+    <QrScanner title="Scanne den Code deines anderen Geräts" label="Scanne den Code auf deinem anderen Gerät" wrong={NO_CODE} stuck="Der Scanner ist nicht gestartet. Geh zurück und versuch es noch einmal." onExit={onExit}
+      onText={(text) => {
+        const c = readSyncCode(text);
+        if (c) setFound(c);
+        return !!c;
+      }}>
+      {found && (
         <section className="pl-ask" role="alertdialog" aria-label="Geräte verbinden?">
           <h3>Mit diesem Gerät abgleichen?</h3>
           <p>{found.pair.repo}</p>
@@ -30,9 +29,8 @@ function Scan({ onCode, onExit }: { onCode: (c: Code) => void; onExit: () => voi
           <button className="jv-reset jv-go" onClick={() => onCode(found)}>Ja, verbinden</button>
           <button className="jv-reset" onClick={onExit}>Nein</button>
         </section>
-      ) : note && <p className="pv-note" role="status">{note}</p>}
-      <style>{SCAN_CSS}</style>
-    </div>
+      )}
+    </QrScanner>
   );
 }
 

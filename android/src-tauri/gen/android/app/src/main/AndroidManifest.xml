@@ -97,6 +97,18 @@
             </intent-filter>
         </receiver>
 
+        <!-- Looks for news from WebUntis, after you signed in there (Untis.kt): about once an hour, and more often on a school morning.
+             Only Android can start them. -->
+        <service android:name=".UntisJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".UntisReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
+
         <!-- "Stift-Kreis" in the quick settings, if you put it there (PenPlugin.kt). Only Android can start it. -->
         <service
             android:name=".PenTile"

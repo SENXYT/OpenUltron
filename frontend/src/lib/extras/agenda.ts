@@ -4,7 +4,8 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { onNativePhone } from '../phone';
-import { school, type Lesson } from '../school/school';
+import { merged } from '../school/plan';
+import { school } from '../school/school';
 import { shelf } from './keep';
 import { DUE, readTasks, stamp } from './tasks';
 import { day0 } from './when';
@@ -120,18 +121,6 @@ export async function events(from: Date, to: Date): Promise<Event[] | 'ask' | 'n
 }
 
 // ------------------------------------------------------------------- all of it
-const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
-/** Lessons of one subject right after each other are one double lesson. */
-export function joinLessons(lessons: Lesson[]): Lesson[] {
-  const out: Lesson[] = [];
-  for (const l of [...lessons].sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from))) {
-    const i = out.findIndex((p) => p.date === l.date && p.subject === l.subject && p.room === l.room && p.kind === l.kind && p.info === l.info && minutes(l.from) - minutes(p.to) >= 0 && minutes(l.from) - minutes(p.to) <= 15);
-    if (i < 0) out.push(l);
-    else out[i] = { ...out[i], to: l.to };
-  }
-  return out;
-}
-
 export type Only = { device?: boolean; lessons?: boolean; exams?: boolean; tasks?: boolean; done?: boolean /* ticked tasks too */ };
 const same = (title: string, start: number, allDay: boolean) => `${title.trim().toLowerCase()}|${allDay ? stamp(new Date(start), false) : start}`;
 
@@ -151,7 +140,7 @@ export async function items(from: Date, to: Date, o: Only = {}): Promise<Item[]>
   }
   const s = school();
   if (s && o.lessons !== false)
-    for (const l of joinLessons(s.lessons)) {
+    for (const l of merged(s.lessons)) {
       const start = parse(`${l.date}T${l.from}`), end = parse(`${l.date}T${l.to}`);
       if (!start || !end) continue;
       const note = [l.kind === 'substitute' ? 'Vertretung' : l.kind === 'changed' ? 'Geändert' : '', l.info].filter(Boolean).join(': ');

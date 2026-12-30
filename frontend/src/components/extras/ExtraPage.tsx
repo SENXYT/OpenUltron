@@ -17,6 +17,7 @@ const PAGES = {
   sync: lazy(() => import('./SyncPage')),
   dock: lazy(() => import('./DockPage')),
   calendar: lazy(() => import('./CalendarPage')),
+  school: lazy(() => import('./SchoolPage')),
 } satisfies Record<PageId, unknown>;
 
 export function ExtraPage({ id, ...props }: PageProps & { id: PageId }) {
