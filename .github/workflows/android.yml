@@ -211,5 +211,7 @@ jobs:
             NOTE="Lässt sich über die vorhandene App installieren. Einstellungen und Schlüssel bleiben."
           fi
           printf '%s\n\nDatei am Tablet antippen: `%s`\n\nSHA-256: `%s`\n' "$NOTE" "$NAME" "$SHA" > notes.md
-          gh release create "tablet-v$VERSION-b$GITHUB_RUN_NUMBER" "out/$NAME" --target "$GITHUB_SHA" \
+          # The same file under a name with the version: so an older download isn't installed by mistake.
+          cp "out/$NAME" "out/${NAME%.apk}-$VERSION.apk"
+          gh release create "tablet-v$VERSION-b$GITHUB_RUN_NUMBER" "out/$NAME" "out/${NAME%.apk}-$VERSION.apk" --target "$GITHUB_SHA" \
             --title "Mein Ultron $VERSION (Build $GITHUB_RUN_NUMBER)" --notes-file notes.md "${KIND[@]}"

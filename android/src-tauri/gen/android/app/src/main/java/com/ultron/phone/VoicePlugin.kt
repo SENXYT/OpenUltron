@@ -2,12 +2,15 @@ package com.ultron.phone
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
+import android.speech.RecognitionService
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -74,7 +77,9 @@ class QrArgs {
 )
 class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private var recognizer: SpeechRecognizer? = null
-    private var recognizerOffline = false // it works on the tablet alone
+    private var recognizerFrom: Source? = null // which one it is
+    private var good: Source? = null // it answered when Android's usual one didn't
+    private var goodUntil = 0L // then the usual one gets another chance
     private var turn: Turn? = null // the listen call still waiting for a sentence
     @Volatile private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
@@ -149,8 +154,6 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
                 return@runOnUiThread
             }
             turn?.end("") // a newer listen replaces it
-            if (recognizerOffline != args.offline) drop()
-            recognizerOffline = args.offline
             turn = Turn(invoke, args).also { it.begin() }
         }
     }
@@ -158,6 +161,27 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private fun drop() {
         runCatching { recognizer?.destroy() }
         recognizer = null
+    }
+
+    /** One of the recognizers on this tablet. No [app]: Android's usual one, or with [tablet] its own that needs no internet. */
+    private data class Source(val app: ComponentName? = null, val tablet: Boolean = false)
+
+    /** Whom to ask, in this order: the usual one can hang for hours, until the tablet is restarted. */
+    private fun sources(offline: Boolean): List<Source> {
+        val tablet = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)) listOf(Source(tablet = true)) else emptyList()
+        if (offline) return tablet
+        val usual = runCatching { Settings.Secure.getString(activity.contentResolver, "voice_recognition_service") }.getOrNull()?.let(ComponentName::unflattenFromString)
+        val others = runCatching { activity.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0) }.getOrDefault(emptyList())
+            .mapNotNull { it.serviceInfo }.filter { it.exported }.map { ComponentName(it.packageName, it.name) }.filter { it != usual }
+        val all = listOf(Source()) + others.map { Source(it) } + tablet
+        val first = good?.takeIf { it in all && SystemClock.elapsedRealtime() < goodUntil } ?: return all
+        return listOf(first) + (all - first)
+    }
+
+    private fun open(from: Source): SpeechRecognizer = when {
+        from.tablet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> SpeechRecognizer.createOnDeviceSpeechRecognizer(activity)
+        from.app != null -> SpeechRecognizer.createSpeechRecognizer(activity, from.app)
+        else -> SpeechRecognizer.createSpeechRecognizer(activity)
     }
 
     /**
@@ -168,6 +192,8 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         private val clock = Handler(Looper.getMainLooper())
         private var heard = ""
         private var tries = 0
+        private val sources = sources(args.offline)
+        private var at = 0 // whom of them it asks
         private var since = 0L
         private val live get() = turn === this
 
@@ -176,11 +202,12 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             tries++
             since = SystemClock.elapsedRealtime()
             // One recognizer, reused: re-binding it for every sentence makes some tablets' recognition drop the connection.
-            val r = recognizer ?: try {
-                if (args.offline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SpeechRecognizer.createOnDeviceSpeechRecognizer(activity) else SpeechRecognizer.createSpeechRecognizer(activity)
-            } catch (_: Exception) { return fail(SpeechRecognizer.ERROR_SERVER_DISCONNECTED) }.also { recognizer = it }
+            val from = sources.getOrNull(at) ?: return fail(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+            if (recognizerFrom != from) drop()
+            recognizerFrom = from
+            val r = recognizer ?: try { open(from) } catch (_: Exception) { return again(SpeechRecognizer.ERROR_SERVER_DISCONNECTED, mute = true) }.also { recognizer = it }
             r.setRecognitionListener(Ears(r))
-            wait(EarRules.READY) { again(SpeechRecognizer.ERROR_SERVER_DISCONNECTED) }
+            wait(EarRules.READY) { again(SpeechRecognizer.ERROR_SERVER_DISCONNECTED, mute = true) }
             try { r.startListening(request()) } catch (_: Exception) { again(SpeechRecognizer.ERROR_CLIENT) }
         }
 
@@ -204,14 +231,19 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             clock.postDelayed({ if (live) then() }, ms)
         }
 
-        private fun again(error: Int) {
+        /** [mute]: it said nothing at all, not even an error. */
+        private fun again(error: Int, mute: Boolean = false) {
             if (error in EarRules.LANGUAGE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runCatching { recognizer?.triggerModelDownload(request()) }
-            when (EarRules.next(error, heard, SystemClock.elapsedRealtime() - since, tries)) {
+            val more = at + 1 < sources.size
+            val dead = mute && !more && tries > 1 && heard.isEmpty() // nobody left to ask: say so soon
+            when (if (dead) EarRules.Next.FAIL else EarRules.next(error, heard, SystemClock.elapsedRealtime() - since, tries, more)) {
                 EarRules.Next.ANSWER -> end(heard)
                 EarRules.Next.FAIL -> { if (error !in EarRules.LANGUAGE) drop(); fail(error) }
                 EarRules.Next.AGAIN -> {
                     if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) drop()
-                    wait(EarRules.pause(error, tries)) { begin() }
+                    val other = more && EarRules.other(error, mute, tries)
+                    if (other) at++
+                    wait(if (other) EarRules.SWITCH else EarRules.pause(error, tries)) { begin() }
                 }
             }
         }
@@ -224,7 +256,11 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         private inner class Ears(private val r: SpeechRecognizer) : RecognitionListener {
             // A dropped recognizer may still send something: that is not about the new one.
             private val mine get() = live && recognizer === r
-            override fun onReadyForSpeech(params: Bundle?) { if (mine) wait(EarRules.NOBODY) { r.stopListening(); settle() } }
+            override fun onReadyForSpeech(params: Bundle?) {
+                if (!mine) return
+                if (at > 0) { good = sources[at]; goodUntil = SystemClock.elapsedRealtime() + EarRules.GOOD }
+                wait(EarRules.NOBODY) { r.stopListening(); settle() }
+            }
             override fun onBeginningOfSpeech() { if (mine && heard.isEmpty()) wait(EarRules.NOISE) { r.stopListening(); settle() } }
             override fun onPartialResults(partialResults: Bundle?) {
                 val now = first(partialResults)

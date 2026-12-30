@@ -127,7 +127,10 @@ class LiveService : Service() {
     /** The page takes the microphone itself; [then] once it is free. */
     fun busy(then: () -> Unit) {
         hold()
-        ear.rest(then)
+        var told = false
+        val once = { if (!told) { told = true; then() } }
+        ear.rest(once)
+        main.postDelayed(once, 1_500) // whatever happens to the microphone: the page never waits for ever
     }
 
     fun ready() {
