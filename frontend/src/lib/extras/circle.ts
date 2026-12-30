@@ -2,6 +2,7 @@
  * The pen circle: you circle something on the screen, in whatever app, and only that piece goes to an AI that explains it, translates it,
  * works it out, copies the text or answers your question. PenCircle.kt takes the picture and shows the answer, this asks and speaks.
  */
+import { DEVICE } from '../device';
 import { invoke } from '@tauri-apps/api/core';
 import { behind } from '../behind';
 import { parseCommand } from '../commands';
@@ -16,7 +17,7 @@ export type Circled = { what: Job | 'ask' | 'replaced'; image: string; own?: boo
 const pen = <T = void>(command: string, args?: Record<string, unknown>) => invoke<T>(`plugin:ultronpen|${command}`, args);
 /** Freezes the screen for you to draw on. said: what stands in the way, or ''. own: only Gemma may see it. */
 export const startCircle = (own = false): Promise<{ ok: boolean; said: string }> =>
-  pen<{ ok: boolean; said: string }>('circle', { own }).catch(() => ({ ok: false, said: 'Der Stift-Kreis geht nur in der App auf dem Tablet.' }));
+  pen<{ ok: boolean; said: string }>('circle', { own }).catch(() => ({ ok: false, said: `Der Stift-Kreis geht nur in der App auf dem ${DEVICE}.` }));
 /** The text over whatever app is in front. */
 const show = (text: string) => pen('show', { text }).catch(() => undefined);
 
@@ -47,7 +48,7 @@ const question = (said: string, before: string[]) =>
   `${GUARD}Beantworte die Frage des Nutzers dazu auf Deutsch, kurz und in einfachen Worten. Hat sie nichts mit dem Bild zu tun, beantworte sie trotzdem.${PLAIN}` +
   `${before.length ? `\n\nBisher gesagt:\n${before.slice(-6).join('\n')}` : ''}\n\nFrage: ${said}`;
 
-const NO_GEMMA = 'Das ist privat, also darf nur Gemma das Bild sehen. Gemma ist noch nicht auf dem Tablet. Lade es unter Einstellungen, KI und Schlüssel.';
+const NO_GEMMA = `Das ist privat, also darf nur Gemma das Bild sehen. Gemma ist noch nicht auf dem ${DEVICE}. Lade es unter Einstellungen, KI und Schlüssel.`;
 const GEMMA_SILENT = 'Gemma konnte das Bild gerade nicht lesen. Versuch es noch einmal, vielleicht mit einem kleineren Kreis.';
 const SILENT = 'Gerade hat mir keine KI geantwortet, die Bilder ansehen kann. Am besten geht es mit dem kostenlosen Schlüssel von Google: Einstellungen, KI und Schlüssel.';
 const OFFLINE = 'Du hast gerade kein Internet, und ohne kann ich mir das Bild nicht ansehen. Versuch es später noch einmal.';

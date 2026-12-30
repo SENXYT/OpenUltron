@@ -2,6 +2,7 @@
  * How hard to think about a question, and what the online AIs may do on the tablet by themselves (tools).
  * No AI is asked here to decide that: it would cost the time it is meant to save.
  */
+import { DEVICE } from './device';
 import { fromAi } from './extras/calendar';
 import { kindOf, readGrade, tellGrade } from './extras/grades';
 import { added } from './extras/tasks';
@@ -59,7 +60,7 @@ const GRADE = tool(
 );
 const ACT = tool(
   'tablet',
-  'Tut sofort etwas auf dem Tablet, wenn der Nutzer das gerade will. Rechne Zeiten selbst aus. Der Satz muss genau so gebaut sein wie eins dieser Beispiele: „Stell einen Timer auf 10 Minuten“, „Stell einen Wecker auf 7:30 Uhr“, „Erinnere mich um 18 Uhr an Wäsche“, „Erinnere mich in 20 Minuten an den Ofen“, „Öffne YouTube“, „Spiel Musik von Queen“, „Pause“, „Nächstes Lied“, „Lautstärke auf 40 Prozent“, „Lauter“, „Taschenlampe an“, „Wie voll ist der Akku“, „Merk dir, dass ich auf Ebene 3 parke“.',
+  `Tut sofort etwas auf dem ${DEVICE}, wenn der Nutzer das gerade will. Rechne Zeiten selbst aus. Der Satz muss genau so gebaut sein wie eins dieser Beispiele: „Stell einen Timer auf 10 Minuten“, „Stell einen Wecker auf 7:30 Uhr“, „Erinnere mich um 18 Uhr an Wäsche“, „Erinnere mich in 20 Minuten an den Ofen“, „Öffne YouTube“, „Spiel Musik von Queen“, „Pause“, „Nächstes Lied“, „Lautstärke auf 40 Prozent“, „Lauter“, „Taschenlampe an“, „Wie voll ist der Akku“, „Merk dir, dass ich auf Ebene 3 parke“.`,
   { satz: 'Der Befehl als ein Satz' },
 );
 /** act: may it do things? Not after it has read a web page: what is written there must not steer the tablet. */
@@ -96,11 +97,11 @@ export async function useTool(c: Call, act: boolean, signal: AbortSignal, may: (
     if (command && ALLOWED.has(command.action)) {
       const no = may(command);
       if (no) return { said: no };
-      step('Ich erledige das auf dem Tablet');
+      step(`Ich erledige das auf dem ${DEVICE}`);
       const done = await runCommand(command);
       if (done) return { said: done };
     }
-    return { note: ` Du wolltest „${satz}“ auf dem Tablet tun, das ging nicht. Sag das dem Nutzer ehrlich, und dass Pilot (Fadenkreuz neben dem Textfeld) Apps bedienen kann.` };
+    return { note: ` Du wolltest „${satz}“ auf dem ${DEVICE} tun, das ging nicht. Sag das dem Nutzer ehrlich, und dass Pilot (Fadenkreuz neben dem Textfeld) Apps bedienen kann.` };
   }
   return { note: '' };
 }
@@ -158,7 +159,7 @@ export function voiceWish(said: string, now: Voice): { change: Partial<Voice>; s
   const step = /(?<!\p{L})viel(?!\p{L})/u.test(s) ? 2 : 1;
   switch (m[1]) {
     case 'leiser': return { change: { volume: between(now.volume - 0.2 * step, 0.1, 1) }, said: 'Okay, ich spreche leiser.' };
-    case 'lauter': return now.volume >= 1 ? { change: {}, said: 'Lauter kann meine Stimme nicht. Stell das Tablet lauter, sag dafür: Lauter.' } : { change: { volume: between(now.volume + 0.2 * step, 0.1, 1) }, said: 'Okay, ich spreche lauter.' };
+    case 'lauter': return now.volume >= 1 ? { change: {}, said: `Lauter kann meine Stimme nicht. Stell das ${DEVICE} lauter, sag dafür: Lauter.` } : { change: { volume: between(now.volume + 0.2 * step, 0.1, 1) }, said: 'Okay, ich spreche lauter.' };
     case 'tiefer': return { change: { pitch: between(now.pitch - 0.1 * step, 0.6, 1.4) }, said: 'Okay, so klingt es tiefer.' };
     case 'höher': return { change: { pitch: between(now.pitch + 0.1 * step, 0.6, 1.4) }, said: 'Okay, so klingt es höher.' };
     case 'langsamer': return { change: { rate: between(now.rate - 0.1 * step, 0.7, 1.5) }, said: 'Okay, ich spreche langsamer.' };

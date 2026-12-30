@@ -1,3 +1,4 @@
+import { DEVICE } from '../lib/device';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScanLine, X } from 'lucide-react';
 import { cloudNames, pcKeys } from '../lib/brain';
@@ -95,14 +96,14 @@ export function PhoneLinkSettings(p: {
         <button aria-pressed={!link.standalone} onClick={() => p.onSave({ ...link, standalone: false })}>Mit meinem PC</button>
       </div>
       {link.standalone ? (
-        <p className="jv-hint">Ultron läuft allein auf diesem Tablet.</p>
+        <p className="jv-hint">Ultron läuft allein auf diesem {DEVICE}.</p>
       ) : (
         <>
           <p className="jv-hint" role="status">
             {p.linked
               ? `Verbunden mit ${link.address.replace('https://', '')}. Gleiches Gehirn, gleiche Werkzeuge und gleicher Chat wie auf deinem PC.`
               : paired
-                ? 'Dein PC antwortet nicht. Bis dahin läuft Ultron auf diesem Tablet.'
+                ? `Dein PC antwortet nicht. Bis dahin läuft Ultron auf diesem ${DEVICE}.`
                 : 'Öffne Ultron auf deinem PC, dann „Settings“, „Phone“, „Pair my phone“. Scanne den Code, den er zeigt.'}
           </p>
           <button className="jv-reset jv-go" onClick={p.onScan}>
@@ -127,7 +128,7 @@ export function PhoneLinkSettings(p: {
       <p className="jv-hint">
         {clouds.length
           ? `Ohne den PC: ${clouds.join(', ')}${hasPcKeys ? ' (Schlüssel von deinem PC kopiert)' : ''}.`
-          : 'Ohne den PC braucht Ultron einen kostenlosen KI-Schlüssel oder Gemma auf diesem Tablet.'}
+          : `Ohne den PC braucht Ultron einen kostenlosen KI-Schlüssel oder Gemma auf diesem ${DEVICE}.`}
       </p>
     </>
   );
@@ -142,7 +143,7 @@ export function OtherAi({ link, onChange, onSave }: { link: PhoneLink; onChange:
   });
   return (
     <>
-      <p className="jv-hint">Für jeden KI-Dienst mit OpenAI-Adresse. Dein Schlüssel bleibt auf diesem Tablet und geht nur an diese Adresse.</p>
+      <p className="jv-hint">Für jeden KI-Dienst mit OpenAI-Adresse. Dein Schlüssel bleibt auf diesem {DEVICE} und geht nur an diese Adresse.</p>
       <label>
         API-Schlüssel
         <input type="password" {...field('cloudKey')} autoComplete="off" />
@@ -228,10 +229,10 @@ export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; k
       onExit={onExit}
     >
       {found && (
-        <section className="pl-ask" role="alertdialog" aria-label="Dieses Tablet verbinden?">
+        <section className="pl-ask" role="alertdialog" aria-label={`Dieses ${DEVICE} verbinden?`}>
           <h3>Mit diesem PC verbinden?</h3>
           <p>{found.address.replace('https://', '')}</p>
-          <p>Ultron nutzt dann Gehirn und Werkzeuge dieses PCs, teilt seinen Chat und kopiert seine KI-Schlüssel auf dieses Tablet. Sag nur ja, wenn es dein PC ist.</p>
+          <p>Ultron nutzt dann Gehirn und Werkzeuge dieses PCs, teilt seinen Chat und kopiert seine KI-Schlüssel auf dieses {DEVICE}. Sag nur ja, wenn es dein PC ist.</p>
           <button className="jv-reset jv-go" onClick={() => onLink(found)}>Ja, verbinden</button>
           <button className="jv-reset" onClick={onExit}>Nein</button>
         </section>

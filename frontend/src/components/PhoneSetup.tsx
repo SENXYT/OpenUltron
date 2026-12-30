@@ -1,3 +1,4 @@
+import { DEVICE } from '../lib/device';
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Check, KeyRound, Monitor, Smartphone, X } from 'lucide-react';
 import { cloudNames, copyPcKeys, errorText, forgetPaidPcKeys, FREE, gemmaDelete, gemmaFirst, gemmaGet, gemmaState, keyOwner, openKeyPage, pasteKey, pcKeys, tryKey, type GemmaState, type Paid, type Provider } from '../lib/brain';
@@ -7,7 +8,7 @@ import type { PhoneLink } from '../lib/phone';
 
 export type SetupStep = 'start' | 'key' | 'gemma';
 const PAID: Paid[] = ['claude', 'openai', 'other'];
-const nameOf = (b: Brain | Paid) => (b === 'gemma' ? 'Gemma auf dem Tablet' : b === 'other' ? 'Andere KI' : CLOUDS[b].name);
+const nameOf = (b: Brain | Paid) => (b === 'gemma' ? `Gemma auf dem ${DEVICE}` : b === 'other' ? 'Andere KI' : CLOUDS[b].name);
 const SIGN_IN: Record<Provider, string> = {
   openrouter: 'Kostenlos, ohne Kreditkarte.',
   nvidia: 'Kostenlos. Vielleicht fragt die Seite nach deiner Handynummer.',
@@ -56,7 +57,7 @@ export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: Se
           </button>
           <button className="pu-way" onClick={() => setStep('gemma')}>
             {gemma?.state === 'ready' ? <Check size={26} aria-hidden /> : <Smartphone size={26} aria-hidden />}
-            <span><b>Auf dem Tablet</b><small>{gemma?.state === 'ready' ? 'Bereit: Google Gemma' : 'Google Gemma. Ohne Schlüssel, privat, geht ohne Internet. 2,5 GB.'}</small></span>
+            <span><b>Auf dem {DEVICE}</b><small>{gemma?.state === 'ready' ? 'Bereit: Google Gemma' : 'Google Gemma. Ohne Schlüssel, privat, geht ohne Internet. 2,5 GB.'}</small></span>
           </button>
           <button className={ready ? 'jv-reset jv-go' : 'jv-reset'} onClick={p.onClose}>{ready ? 'Fertig' : 'Später'}</button>
         </>
@@ -69,7 +70,7 @@ export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: Se
       )}
       {step === 'gemma' && (
         <>
-          <h2>Gemma auf dem Tablet</h2>
+          <h2>Gemma auf dem {DEVICE}</h2>
           <GemmaStep link={link} gemma={gemma} onSave={p.onSave} onDone={() => setStep('start')} />
         </>
       )}
@@ -223,7 +224,7 @@ export function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLi
                   <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="Oder hier eintippen" aria-label="KI-Schlüssel" autoComplete="off" />
                   {key && <button className="jv-reset" disabled={busy}>Hinzufügen</button>}
                 </form>
-                <p role="status">{note || 'Der Schlüssel bleibt verschlüsselt auf dem Tablet und geht nur an diesen Dienst.'}</p>
+                <p role="status">{note || `Der Schlüssel bleibt verschlüsselt auf dem ${DEVICE} und geht nur an diesen Dienst.`}</p>
                 {mine && <button className="jv-reset" onClick={() => (onSave({ ...link, [b]: '', paid: link.paid === b ? '' : link.paid }), show(null))}>Schlüssel entfernen</button>}
               </>
             )}
@@ -241,7 +242,7 @@ export function GemmaStep({ link, gemma, onSave, onDone }: { link: PhoneLink; ge
   const get = () => (setNote(''), void gemmaGet().catch((e) => setNote(errorText(e))));
   return (
     <>
-      <p>Diese kostenlose KI von Google läuft direkt auf dem Tablet. Sie antwortet und sieht Bilder ohne Internet, und Privates beantwortet nur sie. Die Online-KIs sind klüger und schonen den Akku.</p>
+      <p>Diese kostenlose KI von Google läuft direkt auf dem {DEVICE}. Sie antwortet und sieht Bilder ohne Internet, und Privates beantwortet nur sie. Die Online-KIs sind klüger und schonen den Akku.</p>
       {gemma?.lowMemory && s !== 'ready' && <p className="pu-warn">Dieses Gerät hat weniger als 6 GB Arbeitsspeicher. Gemma kann sehr langsam sein oder abstürzen.</p>}
       {(s === 'none' || s === 'failed') && (
         <>
@@ -253,7 +254,7 @@ export function GemmaStep({ link, gemma, onSave, onDone }: { link: PhoneLink; ge
         <>
           <progress max={100} value={s === 'checking' ? 100 : pct} aria-label="Download von Gemma" />
           <p role="status">
-            {s === 'checking' ? 'Ich prüfe den Download …' : s === 'waiting' ? `Wartet auf WLAN (${pct} %). Bist du schon im WLAN? Dann zählt das Tablet es vielleicht als getaktet, wie einen Hotspot. Stell es in den WLAN-Einstellungen auf „Nicht getaktet“.` : `${pct} %. Du kannst Ultron verlassen, es lädt weiter.`}
+            {s === 'checking' ? 'Ich prüfe den Download …' : s === 'waiting' ? `Wartet auf WLAN (${pct} %). Bist du schon im WLAN? Dann zählt das ${DEVICE} es vielleicht als getaktet, wie einen Hotspot. Stell es in den WLAN-Einstellungen auf „Nicht getaktet“.` : `${pct} %. Du kannst Ultron verlassen, es lädt weiter.`}
           </p>
         </>
       )}

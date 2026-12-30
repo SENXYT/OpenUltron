@@ -1,4 +1,5 @@
 /** Your diary: read, search, write, change, delete, and take a copy with you. */
+import { DEVICE } from '../../lib/device';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Download, Pencil, Plus, Share2, Trash2 } from 'lucide-react';
 import { dayName, newEntry, NOT_SAVED } from '../../lib/extras/diary';
@@ -90,7 +91,7 @@ export default function DiaryPage({ onClose }: PageProps) {
   return (
     <Frame title="Tagebuch" own onClose={onClose}>
       <style>{CSS}</style>
-      <p className="xp-small">Bleibt nur auf diesem Tablet. Löschst du die App, ist es weg: Sichere es ab und zu als Datei.</p>
+      <p className="xp-small">Bleibt nur auf diesem {DEVICE}. Löschst du die App, ist es weg: Sichere es ab und zu als Datei.</p>
       <form className="dy-new" onSubmit={add}>
         <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Neuer Eintrag" aria-label="Neuer Eintrag" />
         <button className="xp-btn go" disabled={!text.trim()}><Plus size={20} aria-hidden />Eintragen</button>
@@ -114,7 +115,7 @@ export default function DiaryPage({ onClose }: PageProps) {
           </div>
           {sharing && (
             <div className="xp-ask" role="alertdialog" aria-label="Teilen">
-              <p>Alle Einträge gehen dann an die App, die du wählst. Damit können sie das Tablet verlassen.</p>
+              <p>Alle Einträge gehen dann an die App, die du wählst. Damit können sie das {DEVICE} verlassen.</p>
               <div>
                 <button className="xp-btn go" onClick={share}>Trotzdem teilen</button>
                 <button className="xp-btn" autoFocus onClick={() => setSharing(false)}>Abbrechen</button>

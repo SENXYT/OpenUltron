@@ -1,3 +1,4 @@
+import { DEVICE } from './device';
 import type { Command } from './commands';
 
 // Done without opening anything: works from behind another app too.
@@ -10,6 +11,6 @@ export const worksLocked = (c: Command): boolean => HARMLESS.has(c.action);
 /** Opens another app, which Android silently refuses from behind without "Über anderen Apps einblenden". */
 export const needsFront = (c: Command): boolean => !QUIET.includes(c.action);
 /** The clock app sits behind the lock: whether it took the alarm can't be seen from here. */
-export const unsure = (c: Command): string => (CLOCK.includes(c.action) ? ' Das Tablet ist gesperrt, deshalb konnte ich es nicht prüfen. Sieh zur Sicherheit in der Uhr nach.' : '');
+export const unsure = (c: Command): string => (CLOCK.includes(c.action) ? ` Das ${DEVICE} ist gesperrt, deshalb konnte ich es nicht prüfen. Sieh zur Sicherheit in der Uhr nach.` : '');
 export const NOT_BEHIND = 'Das geht aus dem Hintergrund erst, wenn du „Über anderen Apps einblenden“ erlaubst: Einstellungen, Hintergrund.';
-export const UNLOCK = 'Entsperre zuerst das Tablet, dann mache ich das.';
+export const UNLOCK = `Entsperre zuerst das ${DEVICE}, dann mache ich das.`;

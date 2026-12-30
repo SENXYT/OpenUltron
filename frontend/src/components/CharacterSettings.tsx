@@ -1,4 +1,5 @@
 /** Settings, "Charakter": what Ultron is called, how he talks, his voice and his colour. */
+import { DEVICE } from '../lib/device';
 import { useEffect, useState } from 'react';
 import { nameOf, tidyName, TONES, type Tone } from '../lib/character';
 import { nativeVoices, type NativeVoice } from '../lib/phone';
@@ -19,7 +20,7 @@ export function CharacterSettings({ settings: s, update, accents, onTry }: Props
         Name
         <input value={s.botName} onChange={(e) => update({ botName: tidyName(e.target.value) })} placeholder="Ultron" autoComplete="off" />
       </label>
-      {nameOf(s) !== 'Ultron' && <p className="jv-hint">In der App hört er auf {nameOf(s)}. Aus anderen Apps rufst du ihn weiter mit „Ultron“: Nur dieses Wort erkennt das Tablet ohne Internet.</p>}
+      {nameOf(s) !== 'Ultron' && <p className="jv-hint">In der App hört er auf {nameOf(s)}. Aus anderen Apps rufst du ihn weiter mit „Ultron“: Nur dieses Wort erkennt das {DEVICE} ohne Internet.</p>}
       <fieldset>
         <legend>So redet er</legend>
         <Card>

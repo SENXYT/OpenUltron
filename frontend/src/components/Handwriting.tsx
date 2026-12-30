@@ -1,3 +1,4 @@
+import { DEVICE } from '../lib/device';
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Dices, Download, NotebookPen, PenLine, Plus, RotateCcw, Share2, Trash2, Undo2 } from 'lucide-react';
 import { ink, outline } from '../lib/hand/ink';
@@ -124,7 +125,7 @@ export function Handwriting({ onClose, text }: { onClose: () => void; text?: str
           {written.length > 0 && (
             asking ? (
               <div className="hw-ask" role="alertdialog" aria-label="Alle Schriftproben löschen?">
-                <p>Alle deine Schriftproben werden vom Tablet gelöscht. Das kannst du nicht rückgängig machen. Gespeicherte Bilder und PDFs bleiben.</p>
+                <p>Alle deine Schriftproben werden vom {DEVICE} gelöscht. Das kannst du nicht rückgängig machen. Gespeicherte Bilder und PDFs bleiben.</p>
                 <button className="hw-btn go" onClick={wipe}>Ja, alle löschen</button>
                 <button className="hw-btn" autoFocus onClick={() => setAsking(false)}>Abbrechen</button>
               </div>
@@ -165,7 +166,7 @@ function Chars({ samples, written, onOpen }: { samples: Samples; written: number
           <div className="hw-grid">{chars.map((c) => <Cell key={c} char={c} variants={samples[c]} onOpen={() => onOpen(ALL, ALL.indexOf(c))} />)}</div>
         </section>
       ))}
-      <p className="hw-small">Deine Schriftproben bleiben nur auf diesem Tablet. Keine KI bekommt sie, und nichts davon geht ins Internet. Nicht für Unterschriften oder um andere zu täuschen.</p>
+      <p className="hw-small">Deine Schriftproben bleiben nur auf diesem {DEVICE}. Keine KI bekommt sie, und nichts davon geht ins Internet. Nicht für Unterschriften oder um andere zu täuschen.</p>
     </>
   );
 }

@@ -1,4 +1,5 @@
 /** Settings, "Alltag und Extras": the pages of the extras, and what each lets you choose (their own files). */
+import { DEVICE } from '../../lib/device';
 import { BellRing, BookHeart, BookOpenCheck, CalendarDays, Clock, GraduationCap, ListTodo, Presentation, RefreshCw, ScanText, School, Timer } from 'lucide-react';
 import type { PageId } from '../../lib/extras/types';
 import { Card, Row } from '../PhoneSettings';
@@ -11,7 +12,7 @@ export function ExtrasSettings({ onExtra }: { onExtra: (id: PageId) => void }) {
   return (
     <>
       <Card>
-        <Row icon={BookHeart} name="Tagebuch" now="Nur auf dem Tablet. Lesen, sichern, löschen" onClick={() => onExtra('diary')} />
+        <Row icon={BookHeart} name="Tagebuch" now={`Nur auf dem ${DEVICE}. Lesen, sichern, löschen`} onClick={() => onExtra('diary')} />
         <Row icon={CalendarDays} name="Kalender" now="Termine, Stundenplan und Fälliges" onClick={() => onExtra('calendar')} />
         <Row icon={ListTodo} name="Aufgaben" now="Deine Liste zum Abhaken" onClick={() => onExtra('tasks')} />
         <Row icon={School} name="Schule" now="Stundenplan, Hausaufgaben und Klausuren aus WebUntis" onClick={() => onExtra('school')} />

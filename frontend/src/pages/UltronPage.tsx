@@ -1,3 +1,4 @@
+import { DEVICE } from '../lib/device';
 import { liveBusy, liveFront, liveState, liveStop } from '../lib/live';
 import { useLive } from '../lib/useLive';
 import { needsFront, NOT_BEHIND, UNLOCK, unsure, worksLocked } from '../lib/locked';
@@ -173,7 +174,7 @@ const RING_S = MAX_UTTERANCE_MS / 1000 + 2;
 const HISTORY_LIMIT = 12;
 const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
 const NEW_CHAT = /^\W*(ultron\W+)?((starte|beginne|öffne|mach)( bitte)? )?((ein|einen|eine) )?neue[ns]? (chat|gespräch|unterhaltung)( (starten|beginnen|bitte))?\W*$|^\W*(ultron\W+)?vergiss (das|dieses|unser|den|diesen) (gespräch|chat)\W*$|^\W*(ultron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(ultron\W+)?forget (this|our) (conversation|chat)\W*$/i;
-const NO_GEMMA = 'Das ist privat, deshalb darf nur Gemma den Text schreiben. Gemma ist noch nicht auf dem Tablet. Lade es unter Einstellungen, KI und Schlüssel.';
+const NO_GEMMA = `Das ist privat, deshalb darf nur Gemma den Text schreiben. Gemma ist noch nicht auf dem ${DEVICE}. Lade es unter Einstellungen, KI und Schlüssel.`;
 const PRIVATE = 'Privat · Gemma'; // shown under a line no online AI sees
 const asLog = (lines: (ChatLine & { from?: string })[]): Line[] => lines.map((e) => ({ role: e.role, text: e.text, own: e.private || undefined, meta: e.private ? PRIVATE : e.from === 'phone' ? 'phone' : undefined }));
 /** What the model gets of an earlier chat: nothing from before the last "new conversation". */
@@ -239,12 +240,12 @@ function tabletPrompt(s: Settings, brief: boolean): string {
     return (
       `Dein Name ist ${name}. ` +
       tone.brief +
-      'Du bist der ruhige, freundliche Assistent auf dem Tablet des Nutzers und sprichst laut. ' +
+      `Du bist der ruhige, freundliche Assistent auf dem ${DEVICE} des Nutzers und sprichst laut. ` +
       'Antworte direkt auf die Frage, ohne Begrüßung und ohne dich vorzustellen. Nur wenn jemand fragt, wer du bist, sag, dass du ' + name + ' bist. ' +
       `Schreib Zahlen mit Ziffern. Bist du nicht sicher, sag: Das weiß ich nicht sicher. ${rest}`
     );
   return (
-    `Du bist ${name}, der ruhige, genaue und freundliche persönliche Assistent auf dem Tablet des Nutzers. Du sprichst laut. ${tone.rule}` +
+    `Du bist ${name}, der ruhige, genaue und freundliche persönliche Assistent auf dem ${DEVICE} des Nutzers. Du sprichst laut. ${tone.rule}` +
     `Fragt jemand, wer du bist, sag: Ich bin ${name}, dein persönlicher Assistent. ` +
     'Nenne dich nie Gemma, Nemotron, Gemini, GPT oder anders. ' +
     `Die Spracherkennung verhört sich manchmal: Ergibt eine Frage keinen Sinn, frag kurz nach. Weißt du etwas nicht sicher, sag das. ${rest}`
@@ -494,7 +495,7 @@ export function UltronPage() {
       setChats(change());
       return true;
     } catch {
-      setLog((l) => [...l, { role: 'system', text: 'Auf dem Tablet ist kein Platz mehr für Chats, deshalb ist das nicht gespeichert. Lösche zuerst einen alten Chat.' }]);
+      setLog((l) => [...l, { role: 'system', text: `Auf dem ${DEVICE} ist kein Platz mehr für Chats, deshalb ist das nicht gespeichert. Lösche zuerst einen alten Chat.` }]);
       return false;
     }
   }, []);
@@ -1378,8 +1379,8 @@ export function UltronPage() {
       const gemmaReady = onNativePhone() && (!isSynced() || secret) && (await gemmaState()).state === 'ready';
       if (runId !== runIdRef.current) return;
       if (secret && !gemmaReady && !NEW_CHAT.test(text)) {
-        const why = hits.length && !asksPrivate ? `Das hast du mir gesagt: ${hits.join('. ')}.` : 'Das ist privat, deshalb darf nur Gemma antworten. Gemma ist noch nicht auf dem Tablet. Lade es unter Einstellungen, KI und Schlüssel. Ich habe nichts gesendet.';
-        say({ role: 'ultron', text: why, meta: 'Auf dem Tablet' });
+        const why = hits.length && !asksPrivate ? `Das hast du mir gesagt: ${hits.join('. ')}.` : `Das ist privat, deshalb darf nur Gemma antworten. Gemma ist noch nicht auf dem ${DEVICE}. Lade es unter Einstellungen, KI und Schlüssel. Ich habe nichts gesendet.`;
+        say({ role: 'ultron', text: why, meta: `Auf dem ${DEVICE}` });
         go('speaking');
         await playBrowser(why, runId);
         if (runId !== runIdRef.current) return;
@@ -1513,7 +1514,7 @@ export function UltronPage() {
       if (runId !== runIdRef.current) return;
       if (!online && !alone.length) {
         historyRef.current.pop();
-        say({ role: 'system', text: 'Ich brauche zuerst eine KI: Füge einen kostenlosen Schlüssel hinzu oder lade Gemma auf das Tablet.' });
+        say({ role: 'system', text: `Ich brauche zuerst eine KI: Füge einen kostenlosen Schlüssel hinzu oder lade Gemma auf das ${DEVICE}.` });
         setSetup('start');
         abortRef.current = null;
         return resume();
@@ -1675,7 +1676,7 @@ export function UltronPage() {
               const own = secret || (name === 'Gemma' && !loadLink().shareMemory && !!memoryNote());
               historyRef.current[historyRef.current.length - 1].private = own || undefined;
               offlineVoice.current = own;
-              author = name === 'Gemma' ? (secret ? PRIVATE : 'Gemma auf dem Tablet') : name;
+              author = name === 'Gemma' ? (secret ? PRIVATE : `Gemma auf dem ${DEVICE}`) : name;
               if (before && said.text) feed(' ');
             }
             if (said.text) (stepsDone(), feed(said.text));
@@ -1718,7 +1719,7 @@ export function UltronPage() {
         }
       }
       // Saved before it is spoken: a reply you stop listening to stays in the chat.
-      const kept = secret || yours || (author === 'Gemma auf dem Tablet' && !loadLink().shareMemory && !!memoryNote());
+      const kept = secret || yours || (author === `Gemma auf dem ${DEVICE}` && !loadLink().shareMemory && !!memoryNote());
       if (full && kept) {
         const asked = historyRef.current[historyRef.current.length - 1];
         if (asked) asked.private = true;

@@ -1,3 +1,4 @@
+import { DEVICE } from '../lib/device';
 import { behind } from '../lib/behind';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { X } from 'lucide-react';
@@ -16,7 +17,7 @@ const ASKS: [string, string][] = [
   ['Kalorien', 'Schätze die Kalorien von diesem Essen, Stück für Stück, und nenne die Summe.'],
   ['Pflanze retten', 'Schau dir diese Pflanze an. Welchen Schädling, welche Krankheit oder welches Problem siehst du, und was kann ich dagegen tun?'],
 ];
-const BOTH_FAILED = 'Dieses Tablet kann nicht beide Kameras gleichzeitig nutzen. Ich nehme die hintere.';
+const BOTH_FAILED = `Dieses ${DEVICE} kann nicht beide Kameras gleichzeitig nutzen. Ich nehme die hintere.`;
 
 const halt = (s: MediaStream) => s.getTracks().forEach((t) => t.stop());
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -126,7 +127,7 @@ export function PhoneVision({ cam, onCam, onExit, onAsk }: { cam: Cam; onCam: (c
           name === 'NotAllowedError'
             ? `Ultron braucht die Kamera. ${ALLOW_CAMERA()}`
             : name === 'OverconstrainedError' || name === 'NotFoundError'
-              ? `Dieses Tablet hat keine Kamera ${cam === 'front' ? 'vorn' : 'hinten'}.`
+              ? `Dieses ${DEVICE} hat keine Kamera ${cam === 'front' ? 'vorn' : 'hinten'}.`
               : 'Die Kamera ist nicht gestartet. Schließe andere Kamera-Apps und versuch es noch einmal.',
         );
       }

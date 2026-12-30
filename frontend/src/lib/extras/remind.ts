@@ -1,4 +1,5 @@
 /** Reminders for when you open an app or come to a place (Remind.kt keeps them and watches). */
+import { DEVICE } from '../device';
 import { invoke } from '@tauri-apps/api/core';
 import { isNo, isYes } from '../notices';
 import { onNativePhone } from '../phone';
@@ -101,7 +102,7 @@ const describe = (w: Wish, name = w.app ?? w.place!) => {
   if (name === HOME) return w.leave ? `${word} zu Hause weggehst` : `${word} nach Hause kommst`;
   return w.leave ? `${word} hier weggehst: ${name}` : `${word} hier ankommst: ${name}`;
 };
-const DENIED = 'Ohne die Berechtigung weiß ich nicht, wo das Tablet ist. Du kannst sie in den Android-Einstellungen unter Apps, Ultron erlauben, und zwar den genauen Standort.';
+const DENIED = `Ohne die Berechtigung weiß ich nicht, wo das ${DEVICE} ist. Du kannst sie in den Android-Einstellungen unter Apps, Ultron erlauben, und zwar den genauen Standort.`;
 
 /** Asks for the place permission in plain words first. */
 async function withPlace(then: () => Promise<Answer>): Promise<Answer> {
@@ -110,7 +111,7 @@ async function withPlace(then: () => Promise<Answer>): Promise<Answer> {
   return own(
     may.place === 'rough'
       ? 'Ich kenne den Standort nur ungefähr, das reicht dafür nicht. Darf ich nach dem genauen fragen?'
-      : 'Dafür muss ich wissen, wo das Tablet ist. Das bleibt auf dem Tablet, und ich schaue nur nach, solange eine Erinnerung auf einen Ort wartet. Soll ich Android danach fragen?',
+      : `Dafür muss ich wissen, wo das ${DEVICE} ist. Das bleibt auf dem ${DEVICE}, und ich schaue nur nach, solange eine Erinnerung auf einen Ort wartet. Soll ich Android danach fragen?`,
     async (said) => {
       if (isNo(said)) return own('Okay, dann ohne Orte.');
       if (!isYes(said)) return null;
@@ -120,7 +121,7 @@ async function withPlace(then: () => Promise<Answer>): Promise<Answer> {
 }
 
 const WHERE: Record<string, string> = {
-  off: 'Der Standort ist am Tablet ausgeschaltet. Schalte ihn oben in den Schnelleinstellungen ein und versuch es noch einmal.',
+  off: `Der Standort ist am ${DEVICE} ausgeschaltet. Schalte ihn oben in den Schnelleinstellungen ein und versuch es noch einmal.`,
   nowhere: 'Ich konnte gerade nicht genau genug feststellen, wo wir sind. Versuch es am Fenster noch einmal.',
   old: 'Dafür ist dieses Android zu alt.',
   ask: DENIED,
@@ -141,7 +142,7 @@ async function put(w: Wish & { text: string }, asked = false): Promise<Answer> {
     });
   const got = await call<{ state: string; name?: string }>('put', { text: w.text, app: w.app ?? '', place: w.place ?? '', leave: !!w.leave, always: !!w.always }).catch(() => ({ state: 'failed', name: '' }));
   if (got.state === 'noapp' && w.maybe) return withPlace(() => put({ ...w, app: undefined, maybe: undefined, place: w.maybe }, asked));
-  if (got.state === 'noapp') return own(`Eine App namens ${w.app} finde ich auf dem Tablet nicht.`);
+  if (got.state === 'noapp') return own(`Eine App namens ${w.app} finde ich auf dem ${DEVICE} nicht.`);
   if (got.state === 'noplace')
     return own(`Den Ort ${w.place} kenne ich noch nicht. Bist du gerade dort?`, async (said) => {
       if (isYes(said)) return own((await savePlace(w.place!)) || (await put(w, true)).said);
@@ -170,7 +171,7 @@ const saved = (said: string): string | null => {
 export const remind: Extra = {
   hears: (said) => !!wish(said) || !!saved(said) || SHOW.test(bare(said)) || DROP.test(bare(said)),
   async answer(said, ctx) {
-    if (!onNativePhone()) return own('Das geht nur in der App auf dem Tablet.');
+    if (!onNativePhone()) return own(`Das geht nur in der App auf dem ${DEVICE}.`);
     const place = saved(said);
     if (place) return withPlace(async () => own((await savePlace(place)) || `Gemerkt: Hier ist ${place}. Jetzt kannst du sagen: Erinnere mich an etwas, ${place === HOME ? 'wenn ich nach Hause komme' : 'wenn ich dort bin'}.`));
     if (!wish(said)) {

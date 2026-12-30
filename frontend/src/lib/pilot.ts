@@ -1,4 +1,5 @@
 /** Pilot on the phone: PilotService.kt reads the screen and taps; this hands it the request and the AIs to ask. */
+import { DEVICE } from './device';
 import { invoke } from '@tauri-apps/api/core';
 import { errorText, pcKeys, routes, type CloudRoute } from './brain';
 import { AiError, clockOf, counted, pause, restsUntil } from './limits';
@@ -32,10 +33,10 @@ export function pilotAway(link: PhoneLink, now = Date.now()): string {
   const all = pilotRoutes(link);
   const still = 'Timer, Wecker und die anderen Sofortbefehle gehen weiter.';
   if (!all.length) return `Pilot geht gerade nicht. Er braucht einen Schlüssel von Google, NVIDIA oder OpenRouter: Einstellungen, KI und Schlüssel. ${still}`;
-  if (navigator.onLine === false) return `Pilot geht gerade nicht, weil kein Internet da ist. Gemma auf dem Tablet kann ihn nicht steuern. ${still}`;
+  if (navigator.onLine === false) return `Pilot geht gerade nicht, weil kein Internet da ist. Gemma auf dem ${DEVICE} kann ihn nicht steuern. ${still}`;
   const back = all.map((r) => restsUntil(r.id, now));
   if (back.some((t) => !t)) return '';
-  return `Pilot geht gerade nicht: Bei allen KIs, die ihn steuern können, ist das Gratis-Limit erreicht. Gemma auf dem Tablet kann das nicht. Nächster Versuch ab ${clockOf(Math.min(...back), now)}. ${still}`;
+  return `Pilot geht gerade nicht: Bei allen KIs, die ihn steuern können, ist das Gratis-Limit erreicht. Gemma auf dem ${DEVICE} kann das nicht. Nächster Versuch ab ${clockOf(Math.min(...back), now)}. ${still}`;
 }
 
 type Used = { asked: number; status: number; retry?: string; body?: string };

@@ -1,4 +1,5 @@
 /** Write with the pen or take a photo; an AI reads it. Then it is text, tasks or appointments, whatever you tap. */
+import { DEVICE } from '../../lib/device';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { CalendarPlus, Copy, FileText, ImagePlus, ListTodo, ScanText, Trash2, Undo2 } from 'lucide-react';
 import { askAdd } from '../../lib/extras/calendar';
@@ -46,7 +47,7 @@ export default function ReadPage({ arg, onClose, ai, gemma, show }: PageProps) {
     const reply = own && !(await gemma()) ? null : await ai(READ_ASK, { own, image: shot || picture(lines) });
     if (!here.current) return;
     setBusy(false);
-    if (reply === null) return setNote('Gemma ist noch nicht auf dem Tablet. Lade es unter Einstellungen, KI und Schlüssel, oder schalte „Nur auf dem Tablet“ aus.');
+    if (reply === null) return setNote(`Gemma ist noch nicht auf dem ${DEVICE}. Lade es unter Einstellungen, KI und Schlüssel, oder schalte „Nur auf dem ${DEVICE}“ aus.`);
     if (!reply.trim()) return setNote(own ? 'Gemma konnte das nicht lesen.' : 'Gerade konnte keine KI das Bild lesen. Am besten geht es mit einem kostenlosen Google-Schlüssel: Einstellungen, KI und Schlüssel.');
     const got = cleanRead(reply);
     if (!got) return setNote('Ich sehe auf dem Bild keine Schrift.');
@@ -91,7 +92,7 @@ export default function ReadPage({ arg, onClose, ai, gemma, show }: PageProps) {
         )}
       </div>
       <label className="xp-card xp-row">
-        <span>Nur auf dem Tablet lesen<small>{own ? 'Gemma liest. Das Bild bleibt hier, dauert aber länger und ist ungenauer.' : 'Aus: Nur dieses Bild geht an deine Online-KI. Das ist schneller und genauer.'}</small></span>
+        <span>Nur auf dem {DEVICE} lesen<small>{own ? 'Gemma liest. Das Bild bleibt hier, dauert aber länger und ist ungenauer.' : 'Aus: Nur dieses Bild geht an deine Online-KI. Das ist schneller und genauer.'}</small></span>
         <input type="checkbox" role="switch" checked={own} onChange={(e) => (setOwn(e.target.checked), localStorage.setItem(OWN, e.target.checked ? '1' : '0'))} />
       </label>
       {note && <p role="status">{note}</p>}
