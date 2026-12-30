@@ -21,6 +21,8 @@ class Keys private constructor(private val link: InputMethod.AccessibilityInputC
 
     /** Nothing is written here yet. An app that doesn't tell counts as empty. */
     fun blank() = around()?.first.isNullOrBlank()
+    /** The same, and the app says so. */
+    fun empty() = around()?.first?.isBlank() == true
 
     /** Writes at the cursor. "done": read back. "sent": the app doesn't let anyone look. "failed": it didn't take it. */
     fun type(text: String): String {

@@ -6,6 +6,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.7.0',
+    items: [
+      ['Er schreibt in Notes', 'Notes beginnt oft mit dem Stift. Jetzt schalte ich selbst auf die Tastatur um und tippe wie sie: „Öffne Notes und schreib …“. Ist eine Notiz schon offen, reicht „Schreib …“.'],
+      ['Auch in anderen Apps', 'Steht der Cursor in einem Feld, sag einfach „Schreib …“. Gesendet wird nie etwas.'],
+      ['Handschrift: mehr Abstand', 'Die Wörter stehen weiter auseinander. Wortabstand, Buchstabenabstand, Zeilenabstand und Neigung kannst du einstellen.'],
+      ['Handschrift: mehr Abwechslung', 'Schreib jedes Zeichen jetzt fünfmal. Deine alten Proben bleiben, du füllst nur die fehlenden Felder auf. Kein Buchstabe gleicht mehr genau dem anderen.'],
+    ],
+  },
+  {
     version: '2.6.0',
     items: [
       ['Eigene Ohren', 'Androids Spracherkennung hat nicht mehr geantwortet. Jetzt kann ich dich selbst verstehen. Lade sie einmal: Einstellungen, Stimme und Sprache, Eigene Ohren (670 MB, im WLAN).'],
