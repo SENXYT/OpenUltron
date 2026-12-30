@@ -10,20 +10,28 @@ object EarRules {
     const val RESULT = 2_500L // you are done, but no result comes: take what it understood on the way
     const val NOISE = 15_000L // something is there, but no word of it
 
+    const val SWITCH = 100L // before asking another recognizer
+    const val GOOD = 10 * 60_000L // how long the other one stays the first
+
     enum class Next { ANSWER, AGAIN, FAIL }
 
     /**
      * [heard]: what it understood so far. [after]: ms since it began. [tries]: how often it was started for this sentence.
+     * [more]: there is another recognizer to ask.
      * Words are never thrown away, and a recognizer that is only busy or gone gets a second chance.
      */
-    fun next(error: Int, heard: String, after: Long, tries: Int): Next = when {
+    fun next(error: Int, heard: String, after: Long, tries: Int, more: Boolean = false): Next = when {
         heard.isNotBlank() -> Next.ANSWER
         error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
             if (after < 1_200 && tries < 2) Next.AGAIN else Next.ANSWER // gave up before you could speak
-        error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS || error in LANGUAGE -> Next.FAIL
+        error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS || (error in LANGUAGE && !more) -> Next.FAIL
         tries < 4 -> Next.AGAIN
         else -> Next.FAIL
     }
+
+    /** Better ask another recognizer than this one again? One that is silent hangs, one without German never learns it now. */
+    fun other(error: Int, mute: Boolean, tries: Int): Boolean =
+        mute || error in LANGUAGE || (tries > 1 && error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
 
     fun pause(error: Int, tries: Int): Long = if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED) 700L * tries else 250L * tries
 
@@ -33,6 +41,6 @@ object EarRules {
         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> "Die Spracherkennung erreicht das Internet nicht."
         in LANGUAGE -> "Das Sprachpaket fehlt noch auf dem Tablet. Ich habe Android gebeten, es zu laden. Versuch es in ein paar Minuten noch einmal, oder schalte „Nur auf dem Tablet zuhören“ aus."
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Ich darf das Mikrofon nicht benutzen. Erlaube es in den Android-Einstellungen."
-        else -> "Die Spracherkennung antwortet nicht. Tippe auf die Kugel und versuch es noch einmal."
+        else -> "Androids Spracherkennung antwortet nicht. Starte das Tablet einmal neu, dann geht es meistens wieder. Schreiben kannst du mir trotzdem."
     }
 }

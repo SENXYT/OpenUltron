@@ -3,6 +3,7 @@ package com.ultron.phone
 import android.speech.SpeechRecognizer
 import com.ultron.phone.EarRules.Next
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,6 +23,17 @@ class EarRulesTest {
         assertEquals(Next.ANSWER, EarRules.next(SpeechRecognizer.ERROR_SPEECH_TIMEOUT, "", 5_000, 1))
         assertEquals(Next.AGAIN, EarRules.next(SpeechRecognizer.ERROR_NO_MATCH, "", 300, 1))
         assertEquals(Next.ANSWER, EarRules.next(SpeechRecognizer.ERROR_NO_MATCH, "", 300, 2))
+    }
+
+    @Test fun `a recognizer that hangs or knows no German is swapped for another one`() {
+        assertTrue(EarRules.other(SpeechRecognizer.ERROR_SERVER_DISCONNECTED, true, 1))
+        assertTrue(EarRules.other(13, false, 1))
+        assertTrue(EarRules.other(SpeechRecognizer.ERROR_SERVER_DISCONNECTED, false, 2))
+        assertFalse(EarRules.other(SpeechRecognizer.ERROR_RECOGNIZER_BUSY, false, 1)) // busy for a moment
+        assertFalse(EarRules.other(SpeechRecognizer.ERROR_NO_MATCH, false, 2))
+        assertEquals(Next.AGAIN, EarRules.next(13, "", 100, 1, more = true))
+        assertEquals(Next.FAIL, EarRules.next(13, "", 100, 4, more = false))
+        assertEquals(Next.FAIL, EarRules.next(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, "", 100, 1, more = true))
     }
 
     @Test fun `what trying again can't fix is said at once`() {

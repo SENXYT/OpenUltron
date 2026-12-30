@@ -12,6 +12,7 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 | 3 Hintergrund | fertig, vom Nutzer am Tablet bestätigt (2.3.0). Der Akku-Test ist verschoben |
 | 2.4 Hänger, Tempo, Klugheit, Stimme | fertig. Wartet auf den Test am Tablet |
 | 4 Schreiben, 5 Handschrift | fertig, geprüft, Funde behoben (2.5.0). Veröffentlicht als `tablet-v2.5.0-b14`. Wartet auf den Test am Tablet |
+| 2.5.1 Spracherkennung antwortet nicht | Android-Erkennung hing (Video 30.12., vermutlich noch mit 2.3.0). Jetzt fragt `VoicePlugin.sources` nach 4 s eine andere. Nicht am Tablet geprüft |
 | 6 Extras | einzeln, erst nach dem OK des Nutzers |
 
 ## Signaturschlüssel
