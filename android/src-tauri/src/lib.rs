@@ -59,12 +59,34 @@ fn notice<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// Writes your text into Samsung Notes or another app. Sending stays with you.
+fn write<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultronwrite")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "WritePlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 /// Ultron in the background: its name, the floating orb, the notification.
 fn live<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ultronlive")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             _api.register_android_plugin("com.ultron.phone", "LivePlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
+/// Pages in your handwriting: into the gallery or the downloads, or to Samsung Notes.
+fn share<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultronshare")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "SharePlugin")?;
             Ok(())
         })
         .build()
@@ -97,7 +119,9 @@ mod outlive {
                     .and_then(|_| app.plugin(super::pilot()))
                     .and_then(|_| app.plugin(super::command()))
                     .and_then(|_| app.plugin(super::notice()))
+                    .and_then(|_| app.plugin(super::write()))
                     .and_then(|_| app.plugin(super::live()))
+                    .and_then(|_| app.plugin(super::share()))
                     .and_then(|_| WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]))
                     .and_then(|window| window.activity_id(activity_id).build());
                 if let Err(e) = again {
@@ -118,7 +142,9 @@ pub fn run() {
         .plugin(pilot())
         .plugin(command())
         .plugin(notice())
+        .plugin(write())
         .plugin(live())
+        .plugin(share())
         .build(tauri::generate_context!())
         .expect("error while running Ultron")
         .run(|_app, _event| {

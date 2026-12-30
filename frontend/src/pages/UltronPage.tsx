@@ -1,4 +1,4 @@
-import { liveBusy, liveState, liveStop } from '../lib/live';
+import { liveBusy, liveFront, liveState, liveStop } from '../lib/live';
 import { useLive } from '../lib/useLive';
 import { needsFront, NOT_BEHIND, UNLOCK, unsure, worksLocked } from '../lib/locked';
 import { calledWith } from '../lib/wakeWord';
@@ -35,6 +35,11 @@ import { awake as awakeRoutes, cloudNames, errorText, forgetPcKeys, gemmaState, 
 import { behind } from '../lib/behind';
 import { asksScreen, goodbye, needsThought, readScreen, tools as toolsFor, TOOLS_NOTE, useTool as doTool, voiceWish, type Mind } from '../lib/mind';
 import { pace } from '../lib/pace';
+import { NO_WORDS, parseWriting, wording, write } from '../lib/write';
+import { handWish } from '../lib/hand/ask';
+import { loadSamples } from '../lib/hand/store';
+import { Handwriting } from '../components/Handwriting';
+import { WriteCard } from '../components/WriteCard';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
 import { dropReply, noticeAsk, noticeCommand, replyWaits } from '../lib/notices';
@@ -154,6 +159,7 @@ const RING_S = MAX_UTTERANCE_MS / 1000 + 2;
 const HISTORY_LIMIT = 12;
 const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
 const NEW_CHAT = /^\W*(ultron\W+)?((starte|beginne|öffne|mach)( bitte)? )?((ein|einen|eine) )?neue[ns]? (chat|gespräch|unterhaltung)( (starten|beginnen|bitte))?\W*$|^\W*(ultron\W+)?vergiss (das|dieses|unser|den|diesen) (gespräch|chat)\W*$|^\W*(ultron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(ultron\W+)?forget (this|our) (conversation|chat)\W*$/i;
+const NO_GEMMA = 'Das ist privat, deshalb darf nur Gemma den Text schreiben. Gemma ist noch nicht auf dem Tablet. Lade es unter Einstellungen, KI und Schlüssel.';
 const PRIVATE = 'Privat · Gemma'; // shown under a line no online AI sees
 const asLog = (lines: (ChatLine & { from?: string })[]): Line[] => lines.map((e) => ({ role: e.role, text: e.text, meta: e.private ? PRIVATE : e.from === 'phone' ? 'phone' : undefined }));
 /** What the model gets of an earlier chat: nothing from before the last "new conversation". */
@@ -389,8 +395,10 @@ export function UltronPage() {
   camRef.current = cam;
   const [scan, setScan] = useState(false); // reading the PC's link code
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [writeText, setWriteText] = useState(''); // what it couldn't write for you: yours to copy
+  const [hand, setHand] = useState<{ text: string } | null>(null); // the page with your handwriting
   // Phone: something covers the whole screen, so the orb or humanoid behind it stops drawing (GPU, battery).
-  const covered = onPhone() && (vision || scan || showSettings || !!setup);
+  const covered = onPhone() && (vision || scan || showSettings || !!hand || !!setup);
   const coveredRef = useRef(covered);
   coveredRef.current = covered;
   const visionRef = useRef(false);
@@ -704,6 +712,7 @@ export function UltronPage() {
   const abortRef = useRef<AbortController | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
   const historyRef = useRef<Turn[]>([]);
+  const didRef = useRef<{ text: string; after?: Turn } | null>(null); // the last thing said without an AI: the weather, what Pilot did
   const replyRef = useRef(''); // the reply so far, kept if a new question cuts it off
   const runIdRef = useRef(0);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1205,7 +1214,7 @@ export function UltronPage() {
           const done = await runCommand(command);
           return tell(done ? done + unsure(command) : UNLOCK);
         }
-        const theirs = command || isSynced() || asksPrivate || flyingRef.current || visionRef.current || NEW_CHAT.test(text) || cameraCommand(text, camRef.current) || noticeAsk(text) || replyWaits() || parseTask(text, []) || memoryHits(text).length || /(?<!\p{L})(?:vergiss|merke? dir|routine|benachrichtigung\p{L}*|nachricht(?:en)?|kalender|termine?|erinnerungen|pilot|foto\p{L}*)(?!\p{L})/iu.test(text);
+        const theirs = command || isSynced() || asksPrivate || flyingRef.current || visionRef.current || NEW_CHAT.test(text) || cameraCommand(text, camRef.current) || noticeAsk(text) || replyWaits() || parseTask(text, []) || parseWriting(text) || handWish(text) || memoryHits(text).length || /(?<!\p{L})(?:vergiss|merke? dir|routine|benachrichtigung\p{L}*|nachricht(?:en)?|kalender|termine?|erinnerungen|pilot|foto\p{L}*)(?!\p{L})/iu.test(text);
         if (theirs) return tell(UNLOCK);
       }
 
@@ -1235,6 +1244,53 @@ export function UltronPage() {
           return go('idle');
         }
       }
+      const wanted = text.replace(/^(?:\W*(?:hey|ok|okay|ultron|bitte)(?!\p{L}))*\W*(?:privat|vertraulich|geheim|unter uns|nur für dich)(?!\p{L})[\s:,.!]*/iu, '');
+      const wish = mine && !noticed && !task ? handWish(wanted) : null;
+      let writing = mine && !noticed && !task && !wish ? parseWriting(wanted) : null;
+      const exact = /:/.test(wanted); // you made a pause: these are your words
+      // "Schreib hier ein Gedicht" said to Ultron himself means this chat. And with Pilot on, a chat and a button are his to find.
+      if (writing && (writing.app === 'hier' && !exact ? !behind() || flyingRef.current : writing.app !== 'notes' && writing.app !== 'hier' && flyingRef.current)) writing = null;
+      const about = writing ?? (wish && 'what' in wish ? wish.what : null);
+      if (about?.last) {
+        const answer = [...historyRef.current].reverse().find((t) => t.role === 'assistant');
+        const said = didRef.current && didRef.current.after === answer ? didRef.current.text : answer?.content;
+        if (!said) return tell('Ich habe in diesem Chat noch nichts gesagt. Sag mir den Text bitte dazu.');
+        about.text = said;
+      }
+      wrote: if (wish || writing) {
+        offlineVoice.current = asksPrivate;
+        let noGemma = false;
+        const compose = async (ask: string) => {
+          const ready = (await gemmaState()).state === 'ready';
+          const ais = asksPrivate ? (ready ? [{ name: 'Gemma' as const }] : []) : awakeRoutes(phoneRoutes(loadLink(), pcKeys(), [], null, ready, { temperature: 0.6, max_tokens: 1500 }, false, true));
+          let words = '';
+          if (asksPrivate && !ready) noGemma = true;
+          for await (const said of race(ais, { ask: () => [{ role: 'user', content: ask }], image: null, signal: abort.signal, hedge: 5000, failed: () => undefined })) {
+            setBy(said.route.name);
+            setLocal(said.route.name === 'Gemma');
+            words += said.text;
+          }
+          return words;
+        };
+        if (writing) {
+          const done = await write(writing, compose, abort.signal);
+          if (runId !== runIdRef.current) return;
+          // "Schreib in Python: …" was no app after all: answered as usual.
+          if (writing.maybe && (done.state === 'noapp' || done.state === 'noservice')) break wrote;
+          if (done.copy) (setHand(null), setWriteText(done.text));
+          return tell(noGemma && !done.text ? NO_GEMMA : done.said);
+        }
+        // The page itself is in the app: from another one it has to come to the front.
+        if (now && !now.overlay && behind()) return tell(NOT_BEHIND);
+        const words = wish && 'what' in wish ? await wording(wish.what, compose) : '';
+        if (runId !== runIdRef.current) return;
+        if (wish && 'what' in wish && !words.trim()) return tell(noGemma ? NO_GEMMA : NO_WORDS);
+        setHand({ text: words });
+        if (behind()) await liveFront().catch(() => undefined);
+        const known = await loadSamples().then((r) => Object.keys(r.samples).length > 0, () => true);
+        if (runId !== runIdRef.current) return;
+        return tell(known ? (words ? 'Hier ist dein Text in deiner Handschrift.' : 'Hier ist deine Handschrift.') : 'Ich kenne deine Schrift noch nicht. Schreib zuerst jedes Zeichen ein paar Mal mit dem S Pen.');
+      }
       const newLook = onNativePhone() && !task && !noticed ? lookCommand(text) : null;
       if (newLook) setLook(newLook);
       const routine = mine && !task && !newLook && !noticed ? await routineCommand(text, () => runId === runIdRef.current) : null;
@@ -1253,6 +1309,7 @@ export function UltronPage() {
       if (runId !== runIdRef.current) return;
       if (did) {
         say({ role: 'ultron', text: did });
+        didRef.current = { text: did, after: [...historyRef.current].reverse().find((t) => t.role === 'assistant') };
         go('speaking');
         await playBrowser(did, runId);
         if (runId !== runIdRef.current) return;
@@ -1298,6 +1355,7 @@ export function UltronPage() {
           setLog([]);
         } else localStorage.setItem(FRESH_KEY, String(Date.now() / 1000));
         historyRef.current = [];
+        didRef.current = null;
         replyRef.current = '';
         say({ role: 'ultron', text: onPhone() ? 'Okay, neuer Chat.' : 'Fresh start.' });
         abortRef.current = null;
@@ -1906,6 +1964,7 @@ export function UltronPage() {
       const show = (lines: ChatLine[]) => {
         setLog(asLog(lines));
         historyRef.current = asHistory(lines);
+        didRef.current = null;
       };
       show(openChat().lines);
       replyRef.current = '';
@@ -1937,7 +1996,7 @@ export function UltronPage() {
     window.addEventListener('offline', warm);
     return () => window.removeEventListener('offline', warm);
   }, [link, setup]);
-  const quiet = phase === 'idle' && !flying && !(pilotCard || support || vision || sheet || showSettings || scan || setup);
+  const quiet = phase === 'idle' && !flying && !(pilotCard || hand || writeText || support || vision || sheet || showSettings || scan || setup);
   const [news, setNews] = useState<Notes | null>(null); // once after an update
   useEffect(() => {
     if (onNativePhone()) setNews(unseenNotes(APP_VERSION));
@@ -1945,8 +2004,8 @@ export function UltronPage() {
   const showNews = !!news && quiet;
   const closeNews = () => (notesSeen(APP_VERSION), setNews(null));
   const goSettings = (page: SettingsPage | null) => (page ? setSettingsPage(page) : setShowSettings(false));
-  useBack(onPhone() && (showNews || !!pilotCard || !!support || vision || !!sheet || showSettings || scan || !!setup), () =>
-    showNews ? closeNews() : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
+  useBack(onPhone() && !hand && (showNews || !!writeText || !!pilotCard || !!support || vision || !!sheet || showSettings || scan || !!setup), () =>
+    showNews ? closeNews() : writeText ? setWriteText('') : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
   );
 
   useEffect(() => {
@@ -2696,6 +2755,8 @@ export function UltronPage() {
       )}
 
       {tour !== null && <UltronTour key={tour} start={tour} onClose={closeTour} />}
+      {hand && <Handwriting key={hand.text} text={hand.text} onClose={() => setHand(null)} />}
+      {writeText && <WriteCard text={writeText} onClose={() => setWriteText('')} />}
       {pilotCard && (
         <PilotSheet
           state={pilotCard}
@@ -2733,6 +2794,7 @@ export function UltronPage() {
           onPage={goSettings}
           settings={settings}
           update={update}
+          onHand={() => setHand({ text: '' })}
           onTry={() => void playBrowser('So klinge ich jetzt.', runIdRef.current)}
           onReset={() => (update(DEFAULTS), setLook(DEFAULTS.look))}
           onLook={(l, orb) => (update({ look: l, orb }), setLook(l))}
