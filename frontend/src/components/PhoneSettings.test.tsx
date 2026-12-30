@@ -15,7 +15,7 @@ const settings: Props['settings'] = {
 const color = (label: string) => ({ label, c: '#f00' });
 const html = (page: SettingsPage, more: Partial<Props> = {}) =>
   renderToStaticMarkup(
-    <PhoneSettings page={page} onPage={vi.fn()} settings={settings} update={vi.fn()} onTry={vi.fn()} onReset={vi.fn()} onLook={vi.fn()}
+    <PhoneSettings page={page} onPage={vi.fn()} settings={settings} update={vi.fn()} onHand={vi.fn()} onTry={vi.fn()} onReset={vi.fn()} onLook={vi.fn()}
       accents={{ ultron: color('Ultron-Rot'), neon: color('Neon'), arc: color('Arc'), crimson: color('Crimson'), gold: color('Gold'), emerald: color('Emerald'), violet: color('Violett') }}
       pcVoices={[['bm_george', 'George'], ['bf_emma', 'Emma']]} phoneVoices={[]} live={null} onLive={vi.fn()} refreshLive={vi.fn()} link={loadLink()} linked={false} onLink={vi.fn()} onSave={vi.fn()}
       onScan={vi.fn()} onForget={vi.fn()} adhd={null} onAdhd={vi.fn()}
@@ -38,7 +38,7 @@ it('shows what runs in the background and what is missing', () => {
 it('lists every topic with its value now, About and help last', () => {
   const menu = html('menu');
   const names = [...menu.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
-  expect(names).toEqual(['KI und Schlüssel', 'Pilot', 'Hintergrund', 'Dein PC', 'Stimme und Sprache', 'Gespräch', 'Aussehen', 'Info und Hilfe']);
+  expect(names).toEqual(['KI und Schlüssel', 'Pilot', 'Hintergrund', 'Dein PC', 'Stimme und Sprache', 'Gespräch', 'Aussehen', 'Meine Handschrift', 'Info und Hilfe']);
   for (const now of ['Kostenlosen Schlüssel hinzufügen', 'Weiblich, Englisch (Indien)', 'Kurze Antworten, nennt dich sir', 'Neuronale Kugel, Ultron-Rot', `Version ${APP_VERSION}`]) expect(menu).toContain(now);
 });
 

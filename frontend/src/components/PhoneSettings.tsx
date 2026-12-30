@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, Ear, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, Ear, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, PenLine, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage, why } from '../lib/brain';
 import { onWebPhone, type PhoneLink } from '../lib/phone';
 import { paceLine, paces } from '../lib/pace';
@@ -59,6 +59,7 @@ const HELP: [title: string, text: string, say?: string][] = [
   ['Sofortbefehle', 'Wecker, Timer, Musik, Lautstärke und Apps öffnen gehen sofort und ohne KI.', 'Stell einen Timer auf 10 Minuten'],
   ['Im Hintergrund', 'Schalte unter Einstellungen, Hintergrund „Ultron läuft“ ein. Dann reicht sein Name, auch in anderen Apps. Sag ihn, warte kurz und stell dann deine Frage.', 'Ultron'],
   ['Schreiben lassen', 'In Samsung Notes oder in eine andere App: „Schreib hier: …“ nimmt das Feld, in dem du bist. Gesendet wird nie etwas. Klappt es nicht, kannst du den Text kopieren.', 'Schreib in Notes eine Einkaufsliste mit Milch, Eiern und Brot'],
+  ['Meine Handschrift', 'Schreib jedes Zeichen ein paar Mal mit dem S Pen. Danach schreibt Ultron Texte in deiner Schrift. Die Schriftproben bleiben auf dem Tablet.', 'Schreib in meiner Handschrift: Liebe Oma, danke für das Geschenk!'],
   ['Bildschirm lesen', 'Ultron liest die App, die gerade vorne ist, nur wenn du danach fragst. Der Text geht an die KI. Dafür muss Pilot erlaubt sein. Bank-Apps und Passwörter liest er nie.', 'Was siehst du auf meinem Bildschirm?'],
   ['Stimme ändern', 'Leiser, lauter, tiefer, höher, langsamer oder schneller.', 'Sprich etwas tiefer'],
   ['Aufhören', 'Danach wartet Ultron wieder auf seinen Namen. „Schalte dich aus“ beendet ihn ganz.', 'Ich brauche dich nicht mehr'],
@@ -76,6 +77,7 @@ type Props = {
   onPage: (p: SettingsPage | null) => void;
   settings: Settings;
   update: (patch: Partial<Settings>) => void;
+  onHand: () => void; // the page with your handwriting
   onTry: () => void; // hear the voice
   onReset: () => void;
   onLook: (look: Settings['look'], orb: Settings['orb']) => void;
@@ -130,6 +132,7 @@ export function PhoneSettings(p: Props) {
               <Row icon={AudioLines} name="Stimme und Sprache" now={`${voiceName}, ${LANGS[s.lang]}`} onClick={() => go('voice')} />
               <Row icon={MessageSquareText} name="Gespräch" now={`${s.replyStyle === 'short' ? 'Kurze' : 'Ausführliche'} Antworten${s.callMe ? `, nennt dich ${s.callMe}` : ''}`} onClick={() => go('talk')} />
               <Row icon={Palette} name="Aussehen" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
+              {!web && <Row icon={PenLine} name="Meine Handschrift" now="Texte in deiner eigenen Schrift" onClick={p.onHand} />}
             </Card>
             <Card>
               <Row icon={CircleHelp} name="Info und Hilfe" now={web ? 'Was du sagen kannst, Datenschutz' : `Version ${APP_VERSION}`} onClick={() => go('about')} />

@@ -191,6 +191,7 @@ function cutByAi(reply: string, said: string): string[] | null {
 }
 
 // ----------------------------------------------------------------- doing it
+export const NO_WORDS = 'Mir ist gerade kein Text gelungen, weil keine KI geantwortet hat. Versuch es gleich noch einmal.';
 const COPY = 'Du kannst den Text hier kopieren.';
 /** What each answer of WritePlugin.kt means. */
 function told(state: string, w: Writing): string {
@@ -214,21 +215,27 @@ function told(state: string, w: Writing): string {
   }
 }
 
+/** The words themselves: yours, or what the AI made of them. '' when none answered. */
+export async function wording(w: Writing, compose: (ask: string) => Promise<string>): Promise<string> {
+  if (!w.ask) return w.text ?? '';
+  const cuts = !!w.title && !!w.text; // only the commas are missing
+  const reply = await compose((cuts ? cutting : composing)(w.ask)).catch(() => '');
+  if (!cuts) return plain(reply) || (w.text ?? '');
+  const parts = cutByAi(reply, w.ask);
+  return parts ? page(w.title!, parts.map((p) => thing(p, true))) : w.text!;
+}
+
 /** Writes it. *compose* asks the AI and gives plain text, '' when none answered. */
 export async function write(w: Writing, compose: (ask: string) => Promise<string>, signal: AbortSignal): Promise<Written> {
   let text = w.text ?? '';
   const stopped = () => ({ ok: false, said: told('stopped', w), text, copy: false });
   if (signal.aborted) return stopped();
   if (w.ask) {
-    const cuts = !!w.title && !!w.text; // only the commas are missing
-    const reply = await compose((cuts ? cutting : composing)(w.ask)).catch(() => '');
+    const words = await wording(w, compose);
     if (signal.aborted) return stopped();
-    if (cuts) {
-      const parts = cutByAi(reply, w.ask);
-      if (parts) text = page(w.title!, parts.map((p) => thing(p, true)));
-    } else text = plain(reply) || text;
+    text = words;
   }
-  if (!text.trim()) return { ok: false, said: 'Mir ist gerade kein Text gelungen, weil keine KI geantwortet hat. Versuch es gleich noch einmal.', text: '', copy: false };
+  if (!text.trim()) return { ok: false, said: NO_WORDS, text: '', copy: false };
   const halt = () => void invoke('plugin:ultronwrite|halt').catch(() => undefined);
   signal.addEventListener('abort', halt);
   let state: string;

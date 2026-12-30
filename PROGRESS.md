@@ -10,8 +10,8 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 | 1 Grundlage | fertig, geprüft, veröffentlicht (2.1.0) |
 | 2 Deutsch, Tablet, KI | fertig, geprüft, Funde behoben (2.2.0) |
 | 3 Hintergrund | fertig, vom Nutzer am Tablet bestätigt (2.3.0). Der Akku-Test ist verschoben |
-| 2.4 Hänger, Tempo, Klugheit, Stimme | gebaut |
-| 4 Schreiben, 5 Handschrift | in Arbeit, vom Nutzer freigegeben |
+| 2.4 Hänger, Tempo, Klugheit, Stimme | fertig. Wartet auf den Test am Tablet |
+| 4 Schreiben, 5 Handschrift | fertig (2.5.0). Wartet auf den Test am Tablet |
 | 6 Extras | einzeln, erst nach dem OK des Nutzers |
 
 ## Signaturschlüssel
@@ -69,6 +69,12 @@ Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates me
 - **Verstehen und Sätze:** `lib/write.ts` (`parseWriting`, `write`), Karte `components/WriteCard.tsx`, Einbau in `respond` (`writing`).
 - **Schreiben:** `WritePlugin.kt`, `WriteRules.kt` (testbar), Abschnitt „writing where you ask“ in `PilotService.kt`.
 - **Samsung Notes** bekommt den Text per Teilen. Was Notes daraus am Tablet macht (Auswahldialog, Titel doppelt?), ist nicht geprüft.
+
+## Phase 5: wo was liegt
+
+- **Seite:** `components/Handwriting.tsx`, Logik in `lib/hand/` (Proben `store.ts` in IndexedDB, Satz `layout.ts`, Ausgabe `page.ts` und `pdf.ts`,
+  Sprachbefehle `ask.ts`). **Speichern und Teilen:** `SharePlugin.kt`.
+- Geprüft mit künstlichen Strichbuchstaben und simuliertem Stift, nicht mit echter Handschrift und nicht mit dem S Pen.
 
 ## Bauen im Container
 

@@ -54,6 +54,18 @@ Dafür muss **Pilot** in Android erlaubt sein. Bank- und Passwort-Apps, Passwort
 - Seltene Apps erkennt er nur so: „Schreib in der App Obsidian …“ oder mit einer Pause nach dem Namen.
 - Es entsteht immer eine neue Notiz. Eine vorhandene Liste ergänzen kann er noch nicht.
 
+## Meine Handschrift
+
+1. **Einstellungen > Meine Handschrift**, oder sag „Öffne meine Handschrift“.
+2. Schreib jedes Zeichen 3- bis 5-mal mit dem S Pen. Du kannst jederzeit aufhören und später weitermachen. Einzelne Zeichen kannst du neu schreiben.
+3. Tippe deinen Text ein, oder sag „Schreib in meiner Handschrift: Liebe Oma …“. Wähle Papier, Farbe und Dicke, dann speichern oder teilen.
+
+- Bilder landen in **Bilder/Mein Ultron**, PDFs in **Downloads/Mein Ultron**.
+- Die Schriftproben bleiben auf dem Tablet, der Löschknopf entfernt alle. Beim Deinstallieren der App sind sie auch weg.
+- Fehlt ein Zeichen, sagt Ultron es und du kannst es gleich nachschreiben.
+- **Schreibschrift** ist nur ein Versuch: Manche Buchstaben verbindet er nicht.
+- Unterschriften sind nicht vorgesehen.
+
 ## Stimme
 
 - „Sprich leiser“, „Sprich tiefer“, „Sprich langsamer“, „Sprich normal“. Oder die Regler unter **Einstellungen > Stimme und Sprache**.
