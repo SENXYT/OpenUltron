@@ -13,6 +13,7 @@ const PAGES = {
   read: lazy(() => import('./ReadPage')),
   reminders: lazy(() => import('./RemindersPage')),
   dock: lazy(() => import('./DockPage')),
+  calendar: lazy(() => import('./CalendarPage')),
 } satisfies Record<PageId, unknown>;
 
 export function ExtraPage({ id, ...props }: PageProps & { id: PageId }) {

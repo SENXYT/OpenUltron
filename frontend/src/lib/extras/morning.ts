@@ -5,7 +5,8 @@
 import { brief, briefPrefs } from '../brief';
 import { parseCommand } from '../commands';
 import { isSynced } from '../phone';
-import { events, sayEvents } from './calendar';
+import { items } from './agenda';
+import { noCalendar, sayDay } from './calendar';
 import { sayTasks } from './tasks';
 import { bare, type Extra } from './types';
 import { day0 } from './when';
@@ -24,15 +25,17 @@ function wanted(said: string): string | null {
   return c?.action === 'brief' ? (c.text ?? '') : null;
 }
 
-/** What is still to come today. '' without the permission: nothing is asked here. */
+/** What is still to come today. '' without any calendar: nothing is asked here. */
 async function today(): Promise<string> {
   const now = new Date();
-  const list = await events(now, day0(now, 1));
-  if (!Array.isArray(list)) return '';
-  const coming = list.filter((e) => e.start >= now.getTime() || (e.allDay && e.end > now.getTime()));
-  if (!coming.length) return 'Heute steht kein Termin mehr an.';
-  const said = sayEvents(coming.slice(0, MOST), 'heute');
-  return coming.length > MOST ? said.replace(/^Heute hast du \d+ Termine\./, `Heute hast du noch ${coming.length} Termine. Die nächsten vier:`) : said;
+  const end = day0(now, 1);
+  const list = (await items(now, end, { tasks: false })).filter((e) => e.kind !== 'lesson' && (e.start >= now.getTime() || (e.allDay && e.end > now.getTime())));
+  const lessons = sayDay([], now, end, 'heute');
+  const school = lessons.includes('steht nichts') ? '' : lessons;
+  if (!list.length) return school || ((await noCalendar()) ? '' : 'Heute steht kein Termin mehr an.');
+  let said = sayDay(list.slice(0, MOST), now, end, 'heute');
+  if (list.length > MOST) said = said.replace(/^Heute hast du \d+ Termine\./, `Heute hast du noch ${list.length} Termine. Die nächsten vier:`);
+  return said;
 }
 
 export const morning: Extra = {

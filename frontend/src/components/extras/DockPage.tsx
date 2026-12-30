@@ -1,7 +1,7 @@
 /** The tablet on its charger: a big clock, the weather, what comes next, and the orb to talk to. */
 import { useEffect, useState } from 'react';
 import { X, Zap } from 'lucide-react';
-import { events, type Event } from '../../lib/extras/calendar';
+import { items, type Item } from '../../lib/extras/agenda';
 import { dockChoice, dockMine, isNight, power, screen, type Power } from '../../lib/extras/dock';
 import { openTasks } from '../../lib/extras/tasks';
 import { day0, DAYS } from '../../lib/extras/when';
@@ -18,7 +18,7 @@ export default function DockPage({ onClose, talk }: PageProps) {
   const [mine] = useState(dockMine);
   const [now, setNow] = useState(() => new Date());
   const [sky, setSky] = useState<Sky | null>(null);
-  const [next, setNext] = useState<Event[]>([]);
+  const [next, setNext] = useState<Item[]>([]);
   const [cable, setCable] = useState<Power | null>(null);
   const [locked, setLocked] = useState(true); // until we know better
   const dark = c.night && isNight(now);
@@ -44,11 +44,11 @@ export default function DockPage({ onClose, talk }: PageProps) {
     };
     const often = async () => {
       const t = new Date();
-      const [p, l, list] = await Promise.all([power(), liveState(), c.events ? events(t, day0(t, 2)) : []]);
+      const [p, l, list] = await Promise.all([power(), liveState(), c.events ? items(t, day0(t, 2), { tasks: false, lessons: false }) : []]);
       if (dead) return;
       setCable(p);
       setLocked(l?.locked !== false);
-      setNext(Array.isArray(list) ? list.filter((e) => e.end > t.getTime()).slice(0, 4) : []);
+      setNext(list.slice(0, 4));
     };
     void weather();
     void often();
@@ -63,7 +63,7 @@ export default function DockPage({ onClose, talk }: PageProps) {
     else if (cable && plugged && !mine) onClose();
   }, [cable, plugged, mine, onClose]);
 
-  const at = (e: Event) => {
+  const at = (e: Item) => {
     const s = new Date(e.start);
     const day = s < day0(now, 1) ? '' : `${DAYS[s.getDay()].slice(0, 2)} `;
     return e.allDay ? `${day}ganztägig` : `${day}${s.getHours()}:${two(s.getMinutes())}`;

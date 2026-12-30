@@ -91,5 +91,5 @@ it('hears a mood and a time as they are meant', async () => {
   const now = new Date(2026, 11, 30, 12);
   expect(readWhen('morgen 14.30 Friseur', now)).toMatchObject({ start: new Date(2026, 11, 31, 14, 30), allDay: false, rest: 'Friseur' });
   expect(readWhen('Montag bis Freitag Praktikum', now)).toMatchObject({ start: new Date(2027, 0, 4), end: new Date(2027, 0, 9), allDay: true, rest: 'Praktikum' });
-  expect((await say('Trag jeden Montag um 18 Uhr Training ein'))!.said).toContain('wiederholen');
+  expect((await say('Trag jeden Montag um 18 Uhr Training ein'))!.said).toContain('jeden Montag');
 });
