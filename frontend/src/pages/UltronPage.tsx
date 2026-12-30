@@ -40,7 +40,7 @@ import { handWish } from '../lib/hand/ask';
 import { loadSamples } from '../lib/hand/store';
 import { ExtraPage } from '../components/extras/ExtraPage';
 import { Handwriting } from '../components/Handwriting';
-import { dropExtra, extraCommand, extraHears, extraWaits, holdExtra, listenExtras } from '../lib/extras';
+import { answersExtra, dropExtra, extraCommand, extraHears, extraWaits, holdExtra, listenExtras } from '../lib/extras';
 import { askAi } from '../lib/extras/ai';
 import { asUltron, characterWish, nameOf, TONES, type Tone } from '../lib/character';
 import { clearSteps, step, stepFailed, stepsDone } from '../lib/steps';
@@ -73,7 +73,7 @@ const INSTAGRAM = 'mrashwathama';
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 type Look = 'orb' | 'humanoid';
-type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string };
+type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string; own?: boolean }; // own: the pen circle gives it to nobody but Gemma
 
 const ACCENTS = {
   ultron: { label: 'Ultron red', c: '#ff2a1f' },
@@ -173,7 +173,7 @@ const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent
 const NEW_CHAT = /^\W*(ultron\W+)?((starte|beginne|öffne|mach)( bitte)? )?((ein|einen|eine) )?neue[ns]? (chat|gespräch|unterhaltung)( (starten|beginnen|bitte))?\W*$|^\W*(ultron\W+)?vergiss (das|dieses|unser|den|diesen) (gespräch|chat)\W*$|^\W*(ultron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(ultron\W+)?forget (this|our) (conversation|chat)\W*$/i;
 const NO_GEMMA = 'Das ist privat, deshalb darf nur Gemma den Text schreiben. Gemma ist noch nicht auf dem Tablet. Lade es unter Einstellungen, KI und Schlüssel.';
 const PRIVATE = 'Privat · Gemma'; // shown under a line no online AI sees
-const asLog = (lines: (ChatLine & { from?: string })[]): Line[] => lines.map((e) => ({ role: e.role, text: e.text, meta: e.private ? PRIVATE : e.from === 'phone' ? 'phone' : undefined }));
+const asLog = (lines: (ChatLine & { from?: string })[]): Line[] => lines.map((e) => ({ role: e.role, text: e.text, own: e.private || undefined, meta: e.private ? PRIVATE : e.from === 'phone' ? 'phone' : undefined }));
 /** What the model gets of an earlier chat: nothing from before the last "new conversation". */
 const asHistory = (lines: ChatLine[]): Turn[] =>
   lines.filter((e) => e.ts > Number(localStorage.getItem(FRESH_KEY) || 0)).slice(-10).map((e) => ({ role: e.role === 'ultron' ? 'assistant' : 'user', content: e.text, private: e.private }));
@@ -1191,12 +1191,13 @@ export function UltronPage() {
       // Private: only Gemma may answer, and nothing about it goes online, not even to your own PC.
       const secretChat = onNativePhone() && !!openChat().private;
       const asksPrivate = onNativePhone() && (secretChat || isPrivate(text));
-      say({ role: 'user', text: raw });
+      offlineVoice.current = asksPrivate;
+      say({ role: 'user', text: raw, own: asksPrivate || undefined });
       if (!onPhone() && LEARN_VOICE.test(text)) setTour(VOICE);
 
       /** Says it and is done with this question. */
       const tell = async (line: string, on = true) => {
-        say({ role: 'ultron', text: line });
+        say({ role: 'ultron', text: line, own: offlineVoice.current || undefined });
         go('speaking');
         await playBrowser(line, runId);
         if (runId !== runIdRef.current) return;
@@ -1211,10 +1212,11 @@ export function UltronPage() {
       const heard = heardMs.current;
       heardMs.current = undefined;
       if (onNativePhone() && !flyingRef.current && !replyWaits()) {
-        const bye = extraWaits() ? null : goodbye(text);
-        if (bye) {
+        const bye = goodbye(text);
+        if (bye && !(extraWaits() && answersExtra(text))) {
           const off = bye === 'off' && !!now?.on;
-          await tell(off ? 'Okay, ich schalte mich aus. Öffne die App, wenn du mich wieder brauchst.' : 'Okay.', false);
+          const left = dropExtra(); // "Was du gesagt hast, steht in deinem Tagebuch."
+          await tell(off ? 'Okay, ich schalte mich aus. Öffne die App, wenn du mich wieder brauchst.' : (left ?? 'Okay.'), false);
           if (runId !== runIdRef.current) return;
           phoneEarsRef.current = false;
           go('idle');
@@ -1265,15 +1267,16 @@ export function UltronPage() {
           return go('idle');
         }
       }
+      const wanted = text.replace(/^(?:\W*(?:hey|ok|okay|ultron|bitte)(?!\p{L}))*\W*(?:privat|vertraulich|geheim|unter uns|nur für dich)(?!\p{L})[\s:,.!]*/iu, '');
       if (mine && !noticed && !task && !visionRef.current) {
-        const got = await extraCommand(text, extraCtx(asksPrivate, abort.signal));
+        const got = await extraCommand(wanted || text, extraCtx(asksPrivate, abort.signal));
         if (runId !== runIdRef.current) return;
         if (got) {
           offlineVoice.current = asksPrivate || !!got.own;
+          if (got.own) setLog((l) => l.map((x, i) => (i === l.length - 1 ? { ...x, own: true } : x))); // your sentence too
           return tell(got.said);
         }
       }
-      const wanted = text.replace(/^(?:\W*(?:hey|ok|okay|ultron|bitte)(?!\p{L}))*\W*(?:privat|vertraulich|geheim|unter uns|nur für dich)(?!\p{L})[\s:,.!]*/iu, '');
       const wish = mine && !noticed && !task ? handWish(wanted) : null;
       let writing = mine && !noticed && !task && !wish ? parseWriting(wanted) : null;
       const exact = /:/.test(wanted); // you made a pause: these are your words
@@ -1515,7 +1518,7 @@ export function UltronPage() {
         const shown = cleanForSpeech(onPhone() ? full.replace(/\[[^\]]*$/, '') : full, s.creator);
         spokenRef.current = shown;
         replyRef.current = cleanForSpeech(full);
-        setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: shown, meta: author }]);
+        setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: shown, meta: author, own: offlineVoice.current || undefined }]);
         let m: [string, number] | null;
         while ((m = firstSentence(pending))) {
           speak(m[0]);
@@ -1742,15 +1745,16 @@ export function UltronPage() {
       const s = settingsRef.current;
       const shown = cleanForSpeech(text, s.creator);
       // Locked: not out loud, you read it later.
-      if (onNativePhone() && behind() && (await liveState())?.locked !== false) return say({ role: 'ultron', text: shown });
+      if (onNativePhone() && behind() && (await liveState())?.locked !== false) return say({ role: 'ultron', text: shown, own: offlineVoice.current || undefined });
       const runId = ++runIdRef.current;
-      say({ role: 'ultron', text: shown });
+      say({ role: 'ultron', text: shown, own: offlineVoice.current || undefined });
 
       spokenRef.current = shown;
       go('speaking');
       for (const part of shown.match(/[^.!?…।]+[.!?…।]*\s*/g) || [shown]) {
         if (runId !== runIdRef.current) return;
-        if (s.engine !== 'browser') {
+        // On the tablet always its own voice: this may be private, and the PC needn't be there.
+        if (s.engine !== 'browser' && !onNativePhone()) {
           const blob = await (s.engine === 'ultron'
             ? ultronSpeech(part)
             : synthesizeSpeech(part, { voiceId: s.kokoroVoice, speed: s.rate })).catch(() => null);
@@ -1770,12 +1774,21 @@ export function UltronPage() {
   announceRef.current = announce;
   useEffect(() => {
     if (!onNativePhone()) return;
+    let over = false;
+    let last: Promise<void> = Promise.resolve();
+    const quiet = () => phaseRef.current === 'idle' || phaseRef.current === 'listening';
+    // One after the other, and never into the middle of an answer to you.
     const answer = (a: Answer) => {
-      if (a.next) holdExtra(a);
-      offlineVoice.current = !!a.own;
-      void announceRef.current(a.said);
+      last = last.then(async () => {
+        for (const until = Date.now() + 60_000; !quiet() && Date.now() < until; ) await new Promise((r) => setTimeout(r, 250));
+        if (over) return;
+        if (a.next) holdExtra(a);
+        offlineVoice.current = !!a.own;
+        await announceRef.current(a.said);
+      }).catch(() => undefined);
     };
-    return listenExtras({ announce: (text) => answer({ said: text }), show: (id, arg) => (id === 'dock' && coveredRef.current ? undefined : showExtra(id, arg)), ask: (said) => askRef.current(said), answer, ctx: () => extraCtx(!!openChat().private, new AbortController().signal) });
+    const stop = listenExtras({ announce: (text) => answer({ said: text }), show: (id, arg) => (id === 'dock' && coveredRef.current ? undefined : showExtra(id, arg)), ask: (said) => askRef.current(said), answer, ctx: () => extraCtx(!!openChat().private, new AbortController().signal) });
+    return () => ((over = true), stop());
   }, [extraCtx, showExtra]);
 
   // Reminders and the morning brief. While this page is listening it speaks

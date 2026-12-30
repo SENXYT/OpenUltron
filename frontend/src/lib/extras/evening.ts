@@ -13,9 +13,11 @@ const START = /^(?:(?:(?:starte?|mach|mache|beginne|lass uns)(?: (?:mir|bitte|ma
 const SKIP = /^(?:weiter|nächste frage|überspring\p{L}*(?: (?:das|die frage))?|keine ahnung|weiß (?:ich )?nicht|nein|nee|nö|keine[sr]?|noch nicht|egal|(?:gar )?nichts|nichts besonderes|nein danke)$/iu;
 // The frame knows "stopp" and "abbrechen" itself; these end it too.
 const END = /^(?:stopp?|abbrechen|beenden|ende|schluss|aufhören|hör (?:damit )?auf|das reicht|fertig für heute)$/iu;
-const QUESTION = /^(?:wie|was|wann|wo|wer|warum|wieso|kannst|hast|ist)(?!\p{L}).*\?$/iu;
+const QUESTION = /^(?:wie|was|wann|wo|wer|warum|wieso|kannst|hast|ist)(?!\p{L}).*\?$|^(?:wie (?:spät|viele?|wird|ist|geht|heißt|alt|hoch|groß|weit)|wann (?:ist|kommt|habe|hab|muss)|wo (?:ist|liegt|sind)|wer (?:ist|war|hat)|warum (?:ist|sind|hat)|was (?:ist|bedeutet|heißt|kostet)|kannst du|hast du)(?!\p{L})/iu; // speech comes without the question mark
 
 const MOODS: [RegExp, number][] = [
+  [/nicht (?:so |mal |ganz )*(?:schlecht|übel|schlimm)/iu, 4],
+  [/nicht (?:so |mal |besonders |wirklich |sehr )*(?:gut|toll|schön|super)/iu, 2],
   [/sehr schlecht|furchtbar|schrecklich|katastroph|ganz (?:schlimm|mies)/iu, 1],
   [/nicht (?:so )?(?:gut|toll|schön)|schlecht|mies|anstrengend|blöd|doof/iu, 2],
   [/geht so|so lala|okay|(?<!\p{L})ok(?!\p{L})|mittel|normal|durchwachsen|passt schon/iu, 3],

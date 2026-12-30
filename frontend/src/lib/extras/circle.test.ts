@@ -139,7 +139,9 @@ describe('private', () => {
   });
   it('a private page of Ultron itself counts too', async () => {
     gemma = true;
-    vi.stubGlobal('document', { hidden: false, querySelector: (q: string) => (q === '[data-private]' ? {} : null) });
+    vi.stubGlobal('innerHeight', 800);
+    vi.stubGlobal('innerWidth', 800);
+    vi.stubGlobal('document', { hidden: false, querySelectorAll: (q: string) => (q === '[data-private]' ? [{ getBoundingClientRect: () => ({ top: 0, bottom: 9, left: 0, right: 9 }) }] : []) });
     await draw({ what: 'explain', image: IMAGE });
     expect(asked[0].o!.own).toBe(true);
   });

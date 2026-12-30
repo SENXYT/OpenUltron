@@ -15,6 +15,7 @@ const two = (n: number) => String(n).padStart(2, '0');
 
 export default function DockPage({ onClose, talk }: PageProps) {
   const [c] = useState(dockChoice);
+  const [mine] = useState(dockMine);
   const [now, setNow] = useState(() => new Date());
   const [sky, setSky] = useState<Sky | null>(null);
   const [next, setNext] = useState<Event[]>([]);
@@ -59,8 +60,8 @@ export default function DockPage({ onClose, talk }: PageProps) {
   const [plugged, setPlugged] = useState(false);
   useEffect(() => {
     if (cable?.charging) setPlugged(true);
-    else if (cable && plugged && !dockMine()) onClose();
-  }, [cable, plugged, onClose]);
+    else if (cable && plugged && !mine) onClose();
+  }, [cable, plugged, mine, onClose]);
 
   const at = (e: Event) => {
     const s = new Date(e.start);
@@ -73,7 +74,7 @@ export default function DockPage({ onClose, talk }: PageProps) {
   const shift = `translate(${((m * 7) % 23) - 11}px,${((m * 5) % 19) - 9}px)`;
   const said = talk.phase === 'speaking' || talk.phase === 'thinking' ? talk.words : talk.heard;
   return (
-    <section className={dark ? 'xd dark' : 'xd'} role="dialog" aria-modal="true" aria-label="Ladegerät-Modus">
+    <section className={dark ? 'xd dark' : 'xd'} role="dialog" aria-modal="true" aria-label="Ladegerät-Modus" data-private>
       <style>{CSS}</style>
       <button className="xd-x" onClick={onClose} aria-label="Uhr schließen"><X size={24} /></button>
       <div className="xd-in" style={{ transform: shift }}>

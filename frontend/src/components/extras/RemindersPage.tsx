@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { MapPin, X } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { mayRemind, readRules, removePlace, removeRule, savePlace, sayRule, type Kept, type May } from '../../lib/extras/remind';
 import type { PageProps } from './ExtraPage';
-import { Frame } from './Frame';
+import { Drop, Frame } from './Frame';
 
 export default function RemindersPage({ onClose, ask }: PageProps) {
   const [kept, setKept] = useState<Kept | null>(null);
@@ -30,16 +30,16 @@ export default function RemindersPage({ onClose, ask }: PageProps) {
     setBusy(false);
     void load();
   };
-  if (!kept) return <Frame title="Erinnerungen" onClose={onClose}>{null}</Frame>;
+  if (!kept) return <Frame title="Erinnerungen" own onClose={onClose}>{null}</Frame>;
   const { rules, places } = kept;
   return (
-    <Frame title="Erinnerungen" onClose={onClose}>
+    <Frame title="Erinnerungen" own onClose={onClose}>
       {rules.length ? (
         <ul className="xp-card" aria-label="Erinnerungen">
           {rules.map((r) => (
             <li key={r.id} className="xp-row">
               <span>{r.text}<small>{sayRule(r)}</small></span>
-              <button className="xp-ico" onClick={() => drop(removeRule(r.id))} aria-label={`„${r.text}“ löschen`}><X size={20} /></button>
+              <Drop name={r.text} onYes={() => drop(removeRule(r.id))} />
             </li>
           ))}
         </ul>
@@ -51,7 +51,7 @@ export default function RemindersPage({ onClose, ask }: PageProps) {
         <ul className="xp-card" aria-label="Orte">
           {places.map((p) => (
             <li key={p} className="xp-row"><MapPin size={20} aria-hidden /><span>{p}</span>
-              <button className="xp-ico" onClick={() => drop(removePlace(p))} aria-label={`${p} und seine Erinnerungen löschen`}><X size={20} /></button>
+              <Drop name={p} yes="Mit Erinnerungen löschen" onYes={() => drop(removePlace(p))} />
             </li>
           ))}
         </ul>

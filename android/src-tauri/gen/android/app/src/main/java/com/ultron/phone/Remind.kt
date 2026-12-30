@@ -16,6 +16,7 @@ import android.location.Location
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -124,6 +125,8 @@ object Remind {
     /** Another app came to the front. */
     fun opened(c: Context, app: String) {
         if (app == front || app == "com.android.systemui" || Live.locked(c)) return
+        // The keyboard has a window of its own: you are still in the same app.
+        if (Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$app/") == true) return
         front = app
         val mine = watched ?: rules(c).map { it.app }.filter { it.isNotEmpty() }.toSet().also { watched = it }
         if (app !in mine) return

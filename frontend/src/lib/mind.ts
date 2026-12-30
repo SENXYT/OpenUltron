@@ -104,7 +104,7 @@ const clean = (said: string) => said.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, 
 export function goodbye(said: string): 'off' | 'rest' | null {
   const s = clean(said);
   if (/^(?:(?:schalte?|mach) dich (?:selbst )?(?:aus|ab)|(?:kannst|könntest) du dich (?:ausschalten|ausmachen|abschalten)|beende dich|dich (?:ausschalten|abschalten)|(?:geh|schalte) ganz aus|hör auf zuzuhören|(?:ausschalten|abschalten))$/.test(s)) return 'off';
-  if (/^(?:(?:alles (?:gut|klar) ?)?(?:(?:ich )?brauche? dich (?:gerade |heute )?(?:nicht(?: mehr)?|nicht länger)|das (?:war s|wars|war es|war alles)|(?:nein )?danke? (?:das war s|das wars|das war alles|nichts|nicht)|nichts(?: mehr)?|schon gut|vergiss es|egal|tschüss|bis später|gute nacht|geh schlafen|du kannst gehen)|alles gut(?: danke)?|(?:nein )?danke|nein danke)$/.test(s)) return 'rest';
+  if (/^(?:(?:alles (?:gut|klar) ?)?(?:(?:ich )?brauche? dich (?:gerade |heute )?(?:nicht(?: mehr)?|nicht länger)|das (?:war s|wars|war es|war alles)|(?:nein )?danke? (?:das war s|das wars|das war alles|nichts|nicht)|nichts(?: mehr)?|schon gut|vergiss es|egal|tschüss|bis später|gute nacht|geh schlafen|du kannst gehen|sei (?:still|ruhig)|halt den mund)|alles gut(?: danke)?|(?:nein )?danke|nein danke)$/.test(s)) return 'rest';
   return null;
 }
 

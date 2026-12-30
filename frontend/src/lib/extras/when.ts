@@ -42,7 +42,7 @@ const partOf = (w: string): Part => {
 const HOUR: Record<string, number> = { früh: 8, morgen: 8, vormittag: 10, mittag: 12, nachmittag: 15, abend: 19, nacht: 22 };
 
 const CLOCK = String.raw`(?:mitternacht|halb ${N}|drei ?viertel ${N}|viertel (?:nach|vor) ${N}|${N}(?: minuten)? (?:nach|vor) (?:halb )?${N}|\d{1,2}[:.]\d\d(?: uhr)?|${N} uhr(?: ${N}(?![\p{L}]))?|(?!ein(?:e[nmr]?)?(?!\p{L}))${N})`;
-const STRICT = String.raw`(?:mitternacht|halb ${N}|drei ?viertel ${N}|viertel (?:nach|vor) ${N}|\d{1,2}:\d\d(?: uhr)?|\d{1,2}\.\d\d uhr|${N} uhr(?: ${N}(?![\p{L}]))?)`;
+const STRICT = String.raw`(?:mitternacht|halb ${N}|drei ?viertel ${N}|viertel (?:nach|vor) ${N}|\d{1,2}:\d\d(?: uhr)?|\d{1,2}\.\d\d uhr|\d{1,2}\.(?:00|1[3-9]|[2-5]\d)(?![.\d]| ?(?:€|euro|prozent|grad|km|kg|meter|liter))|${N} uhr(?: ${N}(?![\p{L}]))?)`;
 type Clock = { h: number; mi: number; fixed: boolean };
 
 /** The hands of the clock, before morning or evening is decided. */
@@ -140,6 +140,15 @@ export function readWhen(said: string, now = new Date()): Read | null {
     if (first && first > last!) first = dateOf(first.getFullYear() - 1, first.getMonth(), first.getDate());
     fixDay(first);
     if (first) until = day0(last!, 1);
+  }
+  // "Montag bis Freitag"
+  const NAMES = 'sonntag|montag|dienstag|mittwoch|donnerstag|freitag|samstag';
+  m = s.take(String.raw`(?:(?:von|vom|am) )?(${NAMES}) bis (?:zum )?(${NAMES})`);
+  if (m) {
+    const [a, b] = [m[1], m[2]].map((n) => DAYS.findIndex((d) => d.toLowerCase() === n.toLowerCase()));
+    const first = day0(today, (a - now.getDay() + 7) % 7);
+    fixDay(first);
+    until = day0(first, ((b - a + 7) % 7) + 1);
   }
   m = s.take(String.raw`(?:(?:für|am|den|zum|ab) )?(?:(?:den|dem) )?(${DAYNO}) ?(${MONTH})(?: (${YEAR}))?`);
   if (m) fixDay(yearly(num(m[1]), month(m[2]), m[3] ? year(m[3]) : undefined));

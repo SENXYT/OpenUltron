@@ -65,6 +65,7 @@ export default function ReadPage({ arg, onClose, ai, gemma, show }: PageProps) {
   const keyOf = (e: Found) => `${e.title}${e.start.getTime()}`;
   const answer = async (said: string) => {
     if (!open?.answer.next) return;
+    setOpen(null); // a second tap must not add it twice
     const got = await open.answer.next(said, { own: true, signal: new AbortController().signal, ai, gemma, show });
     if (!here.current) return;
     setOpen(got?.next ? { key: open.key, answer: got } : null);
@@ -73,7 +74,7 @@ export default function ReadPage({ arg, onClose, ai, gemma, show }: PageProps) {
   };
 
   return (
-    <Frame title="Handschrift lesen" onClose={onClose}>
+    <Frame title="Handschrift lesen" own={own} onClose={onClose}>
       <style>{CSS}</style>
       <input ref={file} type="file" accept="image/*" hidden onChange={pick} />
       {shot ? <img className="xr-shot" src={shot} alt="Dein Foto" /> : <PenPad lines={lines} onLines={setLines} />}

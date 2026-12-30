@@ -6,6 +6,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { isNo, isYes } from '../notices';
 import { onNativePhone } from '../phone';
 import { memoryHits } from '../skills';
+import { elsewhere } from './tasks';
 import { bare, type Answer, type Extra } from './types';
 import { DAYS, day0, parseDay, readWhen, sayClock, sayWhen } from './when';
 
@@ -137,6 +138,7 @@ const ADD: RegExp[] = [
   new RegExp(String.raw`^${PUT}(?: (?:mir|bitte|mal))* (?:in|auf) (?:den|meinen) kalender(?: ein)?(?![\p{L}])(?:[\s:,]+(?:dass ich )?(.*?))?(?: (?:ein|rein))?$`, 'iu'),
   new RegExp(String.raw`^${PUT}(?: (?:mir|bitte|mal))* (.+?) (?:in|zu) (?:den|meinen|meinem|dem) kalender(?: (?:ein|rein|hinzu))?$`, 'iu'),
 ];
+const FORM = /^(?:das|es|ihn|sie|alles|dies\p{L}*)$|(?<!\p{L})(?:hier|feld\p{L}*|formular|tabelle|zeile|spalte|\p{L}*name[ns]?|passwort|\p{L}*adresse|\p{L}*nummer|e-?mail\p{L}*|postleitzahl|code)(?!\p{L})/iu;
 /** "Kannst du morgen um 10 Zahnarzt eintragen": needs a time or the word, "eintragen" alone is too little. */
 const POLITE = /^(?:kannst|könntest|würdest) du (?:(?:mir|bitte|mal) )*/iu;
 const INFINITIVE = new RegExp(String.raw`^${KEEP}(.+?) (?:eintragen|anlegen)$`, 'iu');
@@ -202,7 +204,11 @@ function understand(said: string): Ask | null {
   if (CHANGE.some((r) => r.test(q))) return { do: 'change' };
   for (const r of ADD) {
     const m = q.match(r);
-    if (m) return { do: 'add', body: m.slice(1).filter(Boolean).join(' ') };
+    if (!m) continue;
+    const body = m.slice(1).filter(Boolean).join(' ');
+    // "Trag meinen Namen ein" is for Pilot, "Schreib in WhatsApp: … in den Kalender" for another app.
+    if ((r === ADD[0] && FORM.test(body) && !/termin|kalender/iu.test(body)) || (r === ADD[ADD.length - 1] && elsewhere(body))) continue;
+    return { do: 'add', body };
   }
   const please = POLITE.test(q) ? q.replace(POLITE, '').match(INFINITIVE) : null;
   if (please && (readWhen(please[1]) || /termin|kalender/iu.test(please[1]))) return { do: 'add', body: please[1] };
@@ -233,6 +239,7 @@ export const calendar: Extra = {
     if (!ask) return null;
     if (ask.do === 'change') return own('Termine lösche und ändere ich nicht. Das machst du in deiner Kalender-App: den Termin antippen.');
     if (ask.do === 'add') {
+      if (/(?<!\p{L})(?:jede[nrs]?|wöchentlich|täglich|monatlich|jährlich|(?:mon|diens|donners|frei|sams|sonn)tags|mittwochs)(?!\p{L})/iu.test(ask.body)) return own('Termine, die sich wiederholen, kann ich nicht anlegen. Das geht in deiner Kalender-App.');
       const when = readWhen(ask.body);
       // "Trag am 31. April …": there is no such day.
       return draft(titleOf(when ? when.rest : ask.body.replace(/(?<!\p{L})(?:am )?\d{1,2}\.\s?(?:\d{1,2}\.|\p{Lu}\p{Ll}+)(?: \d{4})?/u, ' ')), when);

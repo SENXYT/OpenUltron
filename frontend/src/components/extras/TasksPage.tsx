@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { addTasks, readTasks, saveTasks, type Task } from '../../lib/extras/tasks';
 import type { PageProps } from './ExtraPage';
-import { Frame, Sure } from './Frame';
+import { Drop, Frame, Sure } from './Frame';
 
 export default function TasksPage({ onClose }: PageProps) {
   const [list, setList] = useState(readTasks);
@@ -23,13 +23,13 @@ export default function TasksPage({ onClose }: PageProps) {
         <input type="checkbox" checked={!!t.done} onChange={() => keep(readTasks().map((x) => (x.id === t.id ? { ...x, done: x.done ? undefined : Date.now() } : x)))} />
         <span style={t.done ? { textDecoration: 'line-through', opacity: 0.6 } : undefined}>{t.text}</span>
       </label>
-      <button className="xp-ico" onClick={() => keep(readTasks().filter((x) => x.id !== t.id))} aria-label={`„${t.text}“ löschen`}><X size={20} /></button>
+      <Drop name={t.text} onYes={() => keep(readTasks().filter((x) => x.id !== t.id))} />
     </li>
   );
   const open = list.filter((t) => !t.done);
   const done = list.filter((t) => t.done).sort((a, b) => b.done! - a.done!);
   return (
-    <Frame title="Aufgaben" onClose={onClose}>
+    <Frame title="Aufgaben" own onClose={onClose}>
       <form className="xp-line" onSubmit={add}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Neue Aufgabe" aria-label="Neue Aufgabe" maxLength={200} enterKeyHint="done" />
         <button className="xp-btn go" disabled={!text.trim()}><Plus size={20} aria-hidden />Dazu</button>

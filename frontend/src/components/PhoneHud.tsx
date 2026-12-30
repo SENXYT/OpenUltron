@@ -16,7 +16,7 @@ import { lessons, unlearn, type Lesson } from '../lib/teach';
  * Only the layout lives here: UltronPage keeps the brain, voice and state for PC and phone.
  */
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
-type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string };
+type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string; own?: boolean };
 export type Sheet = 'activity' | 'pc';
 
 const IDEAS = ['Plane meinen Tag', 'Was gibt es Neues in den Nachrichten?', 'Erklär mir etwas Spannendes'];
@@ -244,7 +244,7 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
           <div className="ph-body" ref={chatRef} role="log" tabIndex={0} aria-label="Verlauf">
             {log.length ? (
               log.map((l, i) => (
-                <div key={i} className={`ph-msg ph-${l.role}`}>
+                <div key={i} className={`ph-msg ph-${l.role}`} data-private={l.own}>
                   <p>{l.text || '···'}</p>
                   {l.meta && l.role === 'ultron' && <small>{l.meta}</small>}
                 </div>

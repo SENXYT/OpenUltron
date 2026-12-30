@@ -90,7 +90,12 @@ function copied(text: string, own: boolean, image: string): Answer {
 }
 
 /** The diary and the like, open in Ultron itself: such a page carries data-private, and only Gemma may see a piece of it. */
-const privatePage = () => !behind() && typeof document !== 'undefined' && !!document.querySelector('[data-private]');
+const privatePage = () =>
+  !behind() && typeof document !== 'undefined' &&
+  [...document.querySelectorAll('[data-private]')].some((e) => {
+    const r = e.getBoundingClientRect(); // a line of the chat may be scrolled away
+    return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+  });
 
 let run = 0; // a newer circle makes the answer to an older one pointless
 async function react(h: Hooks, { what, image, own: said }: Circled): Promise<void> {

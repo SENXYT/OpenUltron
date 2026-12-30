@@ -89,6 +89,9 @@ const finish = (t: Task[]): Answer => {
   return { said: `Abgehakt: ${and(t.map((x) => x.text))}. ${left ? `Noch ${left} offen.` : 'Damit ist alles erledigt.'}`, own: true };
 };
 
+/** "Schreib hier: …", "Schreib in WhatsApp an Mama: … auf die Liste": text for another app (lib/write.ts). */
+export const elsewhere = (what: string): boolean => /^(?:hier|da)(?!\p{L})|^(?:in|an|bei) \S|:\s/iu.test(what);
+
 type Want = { do: 'add' | 'done' | 'ask' | 'show' | 'wipe'; what: string };
 function parse(said: string): Want | null {
   const s = bare(said);
@@ -99,7 +102,7 @@ function parse(said: string): Want | null {
   for (const p of ADD) {
     const m = s.match(p);
     // "Schreib in Notes …" belongs to lib/write.ts, "Schreib Mama …" to nobody here
-    if (m && !/(?<!\p{L})(?:notes|notizen)(?!\p{L})/iu.test(s)) return { do: 'add', what: m[1].replace(/^(?:(?:bitte|mal|noch|auch)\s+)+/i, '') };
+    if (m && !(p === ADD[0] && elsewhere(m[1])) && !/(?<!\p{L})(?:notes|notizen)(?!\p{L})/iu.test(s)) return { do: 'add', what: m[1].replace(/^(?:(?:bitte|mal|noch|auch)\s+)+/i, '') };
   }
   for (const p of DONE) {
     const m = s.match(p);

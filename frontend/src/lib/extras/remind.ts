@@ -15,7 +15,7 @@ export const removeRule = (id: string): Promise<void> => call<void>('remove', { 
 export const removePlace = (place: string): Promise<void> => call<void>('remove', { place });
 export const mayRemind = (): Promise<May> => call<May>('state').catch(() => ({ notes: true, place: 'ask', pilot: false, live: false }));
 
-type Wish = { app?: string; place?: string; leave?: boolean; always?: boolean };
+type Wish = { app?: string; maybe?: string; place?: string; leave?: boolean; always?: boolean };
 const own = (said: string, next?: Answer['next']): Answer => ({ said, own: true, next });
 const up = (s: string) => s.charAt(0).toLocaleUpperCase('de') + s.slice(1);
 const HOME = 'Zuhause';
@@ -28,20 +28,20 @@ export function placeName(said: string): string {
   return /^(?:zuhause|zu hause|hause|daheim|heim|haus|wohnung|bude)$/iu.test(t) ? HOME : up(t).slice(0, 40);
 }
 
-const WHEN = String.raw`(?:(immer|jedes ?mal),? )?(?:das nächste mal,? )?(?:wenn|sobald|falls) ich (?:(?:das nächste mal|nächstes mal|mal|wieder|dann) )*`;
+const WHEN = String.raw`(?:(immer|jedes ?mal),? )?(?:das nächste mal,? )?(?:wenn|sobald|falls) ich (?:(?:das nächste mal|nächstes mal|mal|wieder|dann|heute(?: (?:früh|mittag|nachmittag|abend|nacht))?) )*`;
 const APP = String.raw`(?:die app |die )?(.+?)(?:[- ]app)? (?:öffne|aufmache|auf mache|starte|benutze|nutze|aufrufe|reingehe)`;
-const IN_APP = String.raw`(?:in|auf|zu) (?!(?:der|die|das|dem|den|einer?|einem|meine[rmn]?|hause)(?!\p{L}))(.+?) (?:bin|gehe|reingehe)`;
+const IN_APP = String.raw`(?:in|auf|zu) (?!(?:der|die|das|dem|den|einer?|einem|meine[rmn]?|hause)(?!\p{L})|\d)((?:(?!nicht )\S+ ){0,2}\S+) (?:bin|gehe|reingehe)`;
 const GO = String.raw`(?:(.+?) )?(?:verlasse|weggehe|weg gehe|losgehe|los gehe|rausgehe|raus gehe|wegfahre|losfahre|rauskomme)`;
 const FROM = String.raw`((?:von|vom|aus) .+?) (?:komme|gehe|fahre)`;
 const COME = String.raw`((?:(?:nach|zu[rm]?|bei[m]?|auf|i[nm]s?|a[nm]s?) .+?|zuhause|daheim|heim)) (?:ankomme|an komme|komme|bin|gehe|fahre)`;
-const HERE = String.raw`(zu ?hause|daheim|(?:bei der|auf der|in der|an der|im|beim) (?:arbeit|schule|uni|büro|training|fitnessstudio|gym|supermarkt|garten|werkstatt|oma|laden))`;
+const HERE = String.raw`(zu ?hause|daheim|(?:bei der|auf der|in der|an der|im|beim) (?:arbeit|schule|uni|büro|training|fitnessstudio|gym|supermarkt|garten|werkstatt|laden)|bei (?:oma|opa|mama|papa))`;
 const END = String.raw`(?!\p{L})`;
 const CASES: [RegExp, (m: RegExpMatchArray) => Wish][] = [
   [new RegExp(`^${WHEN}${APP}${END}`, 'iu'), (m) => ({ always: !!m[1], app: m[2] })],
   [new RegExp(String.raw`^(?:(immer) )?beim (?:öffnen|start|starten) (?:von )?(\S+)${END}`, 'iu'), (m) => ({ always: !!m[1], app: m[2] })],
   [new RegExp(`^${WHEN}${GO}${END}`, 'iu'), (m) => ({ always: !!m[1], place: m[2] ? placeName(m[2]) : HOME, leave: true })],
   [new RegExp(`^${WHEN}${FROM}${END}`, 'iu'), (m) => ({ always: !!m[1], place: placeName(m[2]), leave: true })],
-  [new RegExp(`^${WHEN}${IN_APP}${END}`, 'iu'), (m) => ({ always: !!m[1], app: m[2] })],
+  [new RegExp(`^${WHEN}${IN_APP}${END}`, 'iu'), (m) => ({ always: !!m[1], app: m[2], maybe: placeName(m[2]) })], // "in Berlin", "auf Arbeit"
   [new RegExp(`^${WHEN}${COME}${END}`, 'iu'), (m) => ({ always: !!m[1], place: placeName(m[2]) })],
   [new RegExp(String.raw`^(?:(immer) )?${HERE}${END}`, 'iu'), (m) => ({ always: !!m[1], place: placeName(m[2]) })],
 ];
@@ -58,10 +58,10 @@ export function thought(said: string): string {
 
 /** "erinnere mich" with an app or a place, in either order. */
 export function wish(said: string): (Wish & { text: string }) | null {
-  const q = bare(said).replace(/^(?:kannst|könntest|würdest) du mich (.+?) ?(?:erinnern)?$/iu, (all, rest) => (/erinnern$/iu.test(all) ? `erinnere mich ${rest}` : all));
+  const q = bare(said).replace(/^(?:kannst|könntest|würdest) du mich (.+?),? erinnern(?!\p{L}),? ?(.*)$/iu, 'erinnere mich $1, $2').replace(/, $/, '');
   // "Wenn ich YouTube öffne, erinnere mich an …"
   const front = q.match(/^(.+?),? (?:dann )?erinner[e]? mich,? ?(?:bitte )?(.*)$/iu);
-  const plain = q.match(/^erinner[e]? mich,? (?:bitte )?(.+)$/iu)?.[1];
+  const plain = q.match(/^erinner[e]? mich,? (?:bitte )?(.+)$/iu)?.[1].replace(/^daran,? (?=(?:wenn|sobald) ich )/iu, '');
   const parts: [string, string][] = front ? [[front[1], front[2]]] : [];
   if (plain) {
     parts.push([plain, '']);
@@ -74,8 +74,11 @@ export function wish(said: string): (Wish & { text: string }) | null {
       if (!m) continue;
       const after = when.slice(m[0].length).replace(/^[\s,]+/, '');
       if (before && after) continue; // words on both sides: not understood
+      if (/(?<!\p{L})(?:um|gegen) \S+ uhr/iu.test(before + after)) continue; // a time as well: too much for one
       const text = thought(before || after);
-      if (text || !(before || after)) return { ...to(m), text };
+      const w = to(m);
+      if (/(?<!\p{L})(?:nicht|fertig|minuten?|stunden?)(?!\p{L})/iu.test(w.app ?? w.place ?? '')) continue;
+      if (text || !(before || after)) return { ...w, text };
     }
   return null;
 }
@@ -86,7 +89,7 @@ const SAVE = [
   /^(?:ich bin (?:gerade|jetzt|hier) )(.+?),? (?:merk|speicher)(?:e)? (?:dir )?(?:den|diesen) (?:ort|standort)$/iu,
 ];
 const SHOW = /^(?:(?:zeige?|öffne|lies|nenn|nenne) (?:mir )?)?(?:meine |alle |die )?(?:orts-?|app-?)?erinnerungen(?: (?:an|vor|anzeigen))?$|^(?:welche|was für) erinnerungen (?:habe|hab) ich(?: noch)?$|^woran (?:erinnerst du mich|sollst du mich erinnern)$|^(?:zeige?|öffne) (?:mir )?meine (?:gespeicherten )?orte$/iu;
-const DROP = /^(?:lösche?|entferne?) (?:mir )?(?:die|alle|meine|eine) (?:\S+ )?(?:erinnerung(?:en)?|gespeicherten? orte?)(?: .+)?$/iu;
+const DROP = /^(?!lösche? alle (?:meine )?erinnerungen$)(?:lösche?|entferne?) (?:mir )?(?:die|alle|meine|eine) (?:\S+ )?(?:erinnerung(?:en)?|gespeicherten? orte?)(?: .+)?$/iu;
 
 // -------------------------------------------------------------------------- doing
 
@@ -126,14 +129,20 @@ export const savePlace = async (name: string): Promise<string> => {
   return state === 'done' ? '' : (WHERE[state ?? ''] ?? 'Den Ort konnte ich nicht speichern.');
 };
 
-async function put(w: Wish & { text: string }): Promise<Answer> {
-  let may = await mayRemind();
-  if (!may.notes) may = await call<May>('allow').catch(() => may);
+async function put(w: Wish & { text: string }, asked = false): Promise<Answer> {
+  const may = await mayRemind();
+  if (!may.notes && !asked)
+    return own('Dafür schicke ich dir eine Benachrichtigung, und das ist noch nicht erlaubt. Soll ich Android danach fragen?', async (said) => {
+      if (isYes(said)) await call<May>('allow').catch(() => undefined);
+      else if (!isNo(said)) return null;
+      return put(w, true);
+    });
   const got = await call<{ state: string; name?: string }>('put', { text: w.text, app: w.app ?? '', place: w.place ?? '', leave: !!w.leave, always: !!w.always }).catch(() => ({ state: 'failed', name: '' }));
+  if (got.state === 'noapp' && w.maybe) return withPlace(() => put({ ...w, app: undefined, maybe: undefined, place: w.maybe }, asked));
   if (got.state === 'noapp') return own(`Eine App namens ${w.app} finde ich auf dem Tablet nicht.`);
   if (got.state === 'noplace')
     return own(`Den Ort ${w.place} kenne ich noch nicht. Bist du gerade dort?`, async (said) => {
-      if (isYes(said)) return own((await savePlace(w.place!)) || (await put(w)).said);
+      if (isYes(said)) return own((await savePlace(w.place!)) || (await put(w, true)).said);
       return isNo(said) ? own(`Okay. Wenn du dort bist, sag: Merk dir diesen Ort als ${w.place}. Danach kann ich dich dort erinnern.`) : null;
     });
   if (got.state !== 'done') return own('Die Erinnerung konnte ich nicht speichern.');
@@ -172,6 +181,7 @@ export const remind: Extra = {
     if (w.text) return take(w);
     return own('Woran soll ich dich erinnern?', async (more) => {
       const x = bare(more);
+      if (isNo(more)) return own('Okay.');
       return x ? take({ ...w, text: thought(x) || `Erinnerung: ${x}` }) : null;
     });
   },

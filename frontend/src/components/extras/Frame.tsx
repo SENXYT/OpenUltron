@@ -1,6 +1,6 @@
 /** The frame of the extras' pages: title, back, one column that scrolls, and the few parts they share. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 
 /** own: the pen circle on this page goes to nobody but Gemma. */
 export function Frame({ title, onClose, foot, own, children }: { title: string; onClose: () => void; foot?: ReactNode; own?: boolean; children: ReactNode }) {
@@ -32,6 +32,13 @@ export function Sure({ name, icon, ask, yes, onYes }: { name: string; icon?: Rea
       </div>
     </div>
   );
+}
+
+/** The cross at a row: the second tap deletes. */
+export function Drop({ name, yes = 'Löschen', onYes }: { name: string; yes?: string; onYes: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button className="xp-ico" onClick={() => setAsking(true)} aria-label={`„${name}“ löschen`}><X size={20} /></button>;
+  return <button className="xp-btn xp-bad" autoFocus onBlur={() => setAsking(false)} onClick={onYes} aria-label={`„${name}“ wirklich löschen`}>{yes}</button>;
 }
 
 const CSS = `

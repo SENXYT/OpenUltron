@@ -31,7 +31,7 @@ const TONE_WORDS: [RegExp, Tone][] = [
   [/^(?:wie (?:ein|mein) butler|vornehm(?:er)?|höflicher|förmlicher)$/, 'butler'],
   [/^(?:sachlich(?:er)?|ernst(?:er)?|nüchtern(?:er)?|wie ein roboter)$/, 'plain'],
   [/^(?:motivierend(?:er)?|wie (?:ein|mein) (?:trainer|coach))$/, 'coach'],
-  [/^(?:normal|ruhig(?:er)?|wie (?:früher|vorher|am anfang)|du selbst)$/, 'calm'],
+  [/^(?:normal|ruhiger|wie (?:früher|vorher|am anfang)|du selbst)$/, 'calm'],
 ];
 const COLOURS: [RegExp, Settings['accent']][] = [
   [/^(?:rot|ultron rot)$/, 'ultron'], [/^(?:blau|neonblau)$/, 'neon'], [/^(?:cyan|hellblau|türkis)$/, 'arc'], [/^(?:karmesin|rosa|pink)$/, 'crimson'],
