@@ -95,6 +95,24 @@ Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates me
   (alle zwei Minuten, nur wenn eine Erinnerung darauf wartet). Kein Standort im Hintergrund ohne ihn.
 - Persönliche Seiten tragen `data-private`: Der Stift-Kreis gibt sie nur Gemma.
 
+## Phase 7: Schule, eigener Kalender, zwei Geräte (3.1.0)
+
+Entscheidungen des Nutzers: Abgleich über einen privaten Speicher in seinem GitHub-Konto; WebUntis mit Benutzername und Passwort;
+Online-KIs dürfen Stundenplan, Hausaufgaben und Buchseiten sehen; Lösungen werden direkt gezeigt; statt Ausfall-Wecker eine sofortige Meldung.
+Tagebuch, Schriftproben, private Chats und Passwörter werden nie abgeglichen.
+
+- **Listen, die zwei Geräte haben können:** `lib/extras/keep.ts` (`shelf`: letzte Änderung gewinnt, Gelöschtes hinterlässt eine Marke).
+- **Abgleich:** `lib/sync/` (`box.ts` verschließt mit AES-256-GCM, `store.ts` GitHub, `sync.ts` mischt, `code.ts` QR-Code, `shared.ts` was geteilt wird),
+  Seite `SyncPage.tsx`. Der Schlüssel liegt nur auf den Geräten (Tresor), KI-Schlüssel gehen nur direkt per QR-Code.
+- **Kalender:** `agenda.ts` (Daten, Wiederholen), `calendar.ts` (Sprache), `CalendarPage.tsx`. Der Android-Kalender wird nur noch gelesen.
+- **Benachrichtigungen:** `alerts.ts` rechnet alles für drei Wochen aus und gibt Android die ganze Liste (`Remind.plan`). Genaue Wecker (USE_EXACT_ALARM).
+- **WebUntis:** `UntisRules.kt` (testbar), `Untis.kt`, `UntisPlugin.kt`, `lib/school/{untis,plan,school}.ts`, `lib/extras/school.ts`, `SchoolPage.tsx`.
+  Das Gerät fragt selbst: am Schulmorgen alle 15 Minuten, abends stündlich, sonst im gewählten Abstand. Nie gegen ein echtes WebUntis geprüft.
+- **Hausaufgaben und Tafelfoto:** `lib/school/{homework,files,filing,solve,paper,subjects}.ts`, `HomeworkPage.tsx`, `BoardPage.tsx`.
+- **Lernen:** `study.ts` (Lernplan), `focus.ts` (Lernzeit, meldet sich bei TikTok über den Pilot-Dienst), `lib/school/grades.ts` und `extras/grades.ts` (Noten),
+  `bag.ts` (Tasche, auch im Abend-Check), `week.ts` (Wochenrückblick).
+- **Widget:** `DayWidget.kt`, Stunden aus `Untis.data`, Aufgaben schickt `alerts.ts`.
+
 ## Bauen im Container
 
 - Den Bau von Hand starten: `gh api -X POST repos/SENXYT/OpenUltron/actions/workflows/android.yml/dispatches -f ref=main`. Meldet GitHub „Actions has been disabled“

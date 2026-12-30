@@ -70,8 +70,15 @@ const HELP: [title: string, text: string, say?: string][] = [
   ['Bildschirm lesen', 'Ultron liest die App, die gerade vorne ist, nur wenn du danach fragst. Der Text geht an die KI. Dafür muss Pilot erlaubt sein. Bank-Apps und Passwörter liest er nie.', 'Was siehst du auf meinem Bildschirm?'],
   ['Tagebuch', 'Bleibt nur auf dem Tablet, ohne Online-KI. Lesen, sichern und löschen: Einstellungen, Alltag und Extras.', 'Tagebuch: Heute war ich im Schwimmbad'],
   ['Morgen und Abend', '„Morgenbriefing“ nennt Termine, Aufgaben, Wetter und Nachrichten. Der Abend-Check fragt dich kurz nach deinem Tag.', 'Abend-Check'],
-  ['Kalender', 'Ultron liest deine Termine auf dem Tablet und trägt neue ein, wenn du Ja sagst. Ändern und löschen musst du in der Kalender-App.', 'Trag morgen um 15 Uhr Zahnarzt ein'],
-  ['Aufgaben', 'Eine Liste zum Abhaken. „Hak Milch ab“ geht auch.', 'Setz Milch auf die Liste'],
+  ['Kalender', 'Termine, Stundenplan und Fälliges an einem Ort. Du kannst Termine wiederholen, ändern und löschen, auch per Stimme. Ultron erinnert dich.', 'Trag jeden Montag um 18 Uhr Training ein'],
+  ['Aufgaben', 'Was du ihm erzählst, setzt Ultron selbst auf die Liste, auf Wunsch mit Datum. „Hak Milch ab“ geht auch.', 'Ich muss bis Freitag das Referat fertig machen'],
+  ['Schule', 'Melde dich einmal bei WebUntis an: Einstellungen, Alltag und Extras, Schule. Fällt etwas aus, bekommst du eine Benachrichtigung.', 'Was habe ich morgen in der Schule?'],
+  ['Hausaufgaben', 'Tippe auf eine Hausaufgabe und mach Fotos von den Seiten. Ultron löst sie, auf Wunsch in deiner Handschrift, und legt sie in den Ordner des Fachs.', 'Zeig meine Hausaufgaben'],
+  ['Lernplan', 'Verteilt das Lernen vor einer Klausur auf freie Zeiten in deinem Kalender.', 'Mach mir einen Lernplan für Mathe'],
+  ['Lernzeit', '25 Minuten lernen, 5 Minuten Pause. Öffnest du dabei TikTok, erinnert dich Ultron. Dafür muss Pilot erlaubt sein.', 'Starte die Lernzeit'],
+  ['Noten', 'Schnitt, Punkte und eine geschätzte Abi-Note.', 'Ich habe 11 Punkte in der Mathe-Klausur'],
+  ['Tasche packen', 'Was morgen dran ist, was mit muss und was noch nicht gemacht ist. Steht auch im Abend-Check.', 'Was muss ich für morgen einpacken?'],
+  ['Handy und Tablet', 'Beide auf demselben Stand: Einstellungen, Alltag und Extras, Geräte abgleichen.'],
   ['Stift-Kreis', 'Kreise in irgendeiner App etwas ein, dann lass es erklären, übersetzen oder ausrechnen. Nur dieser Ausschnitt geht an die KI. Dafür muss Pilot erlaubt sein.', 'Stift-Kreis'],
   ['Handschrift lesen', 'Schreib mit dem S Pen oder nimm ein Foto. Daraus wird Text, eine Aufgabe oder ein Termin.', 'Lies meine Handschrift'],
   ['Erinnern in Apps und an Orten', 'Bei Apps muss Pilot erlaubt sein, bei Orten muss Ultron im Hintergrund laufen. Orte bleiben auf dem Tablet.', 'Erinnere mich an die Hausaufgaben, wenn ich YouTube öffne'],
@@ -151,7 +158,7 @@ export function PhoneSettings(p: Props) {
               <Row icon={MessageSquareText} name="Gespräch" now={`${s.replyStyle === 'short' ? 'Kurze' : 'Ausführliche'} Antworten${s.callMe ? `, nennt dich ${s.callMe}` : ''}`} onClick={() => go('talk')} />
               <Row icon={Palette} name="Aussehen" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
               {!web && <Row icon={PenLine} name="Meine Handschrift" now="Texte in deiner eigenen Schrift" onClick={p.onHand} />}
-              {!web && <Row icon={Sparkles} name="Alltag und Extras" now="Tagebuch, Aufgaben, Kalender, Erinnerungen, Ladegerät-Modus" onClick={() => go('extras')} />}
+              {!web && <Row icon={Sparkles} name="Alltag und Extras" now="Kalender, Aufgaben, Schule, Noten, Tagebuch und mehr" onClick={() => go('extras')} />}
             </Card>
             <Card>
               <Row icon={CircleHelp} name="Info und Hilfe" now={web ? 'Was du sagen kannst, Datenschutz' : `Version ${APP_VERSION}`} onClick={() => go('about')} />
