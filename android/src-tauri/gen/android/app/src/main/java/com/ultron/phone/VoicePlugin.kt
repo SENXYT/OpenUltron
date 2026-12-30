@@ -2,9 +2,12 @@ package com.ultron.phone
 
 import android.Manifest
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +22,7 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Base64
 import android.webkit.WebView
+import androidx.appcompat.app.AppCompatActivity
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -33,6 +37,7 @@ import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -80,6 +85,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private var recognizerFrom: Source? = null // which one it is
     private var good: Source? = null // it answered when Android's usual one didn't
     private var goodUntil = 0L // then the usual one gets another chance
+    private val own = OwnEars(activity.applicationContext)
     private var turn: Turn? = null // the listen call still waiting for a sentence
     @Volatile private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
@@ -95,7 +101,10 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private val waiting = ConcurrentLinkedQueue<() -> Unit>() // to do once the voice is there, or isn't
     private var connecting: Any? = null // on mouth
 
-    override fun load(webView: WebView) = mouth.execute { connect() }
+    override fun load(webView: WebView) {
+        mouth.execute { connect() }
+        progress()
+    }
 
     /** Connects to Android's voice, also again after it died. On mouth. */
     private fun connect() {
@@ -145,17 +154,29 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private fun startListening(invoke: Invoke) {
         val args = invoke.parseArgs(ListenArgs::class.java)
         activity.runOnUiThread {
-            if (args.offline && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity))) {
-                invoke.reject("Dein Tablet kann Sprache nicht ohne Internet erkennen. Schalte „Nur auf dem Tablet zuhören“ in den Einstellungen aus.")
-                return@runOnUiThread
-            }
-            if (!args.offline && !SpeechRecognizer.isRecognitionAvailable(activity)) {
-                invoke.reject("Dieses Tablet hat keine Spracherkennung.")
-                return@runOnUiThread
-            }
+            val ears = progress().first // a finished download is put in its place here too, Settings may be long closed
+            if (ears == "checking") return@runOnUiThread invoke.reject("Meine eigenen Ohren sind gleich fertig. Versuch es in ein paar Sekunden noch einmal.")
+            if (ears != "ready" || !SpeechRules.knows(args.lang)) return@runOnUiThread android(invoke, args)
+            runCatching { recognizer?.cancel() }
             turn?.end("") // a newer listen replaces it
-            turn = Turn(invoke, args).also { it.begin() }
+            own.listen(args.lang.startsWith("de")) { r ->
+                r.onSuccess { invoke.resolve(JSObject().apply { put("text", it) }) }.onFailure {
+                    // Never on to Android's recognizer: with its own ears no sound goes to Google.
+                    invoke.reject((it as? OwnEars.Deaf)?.message ?: "Meine eigenen Ohren haben gerade nicht funktioniert. Versuch es noch einmal.")
+                }
+            }
         }
+    }
+
+    /** With Android's recognizer: until its own ears are loaded. Main thread. */
+    private fun android(invoke: Invoke, args: ListenArgs) {
+        own.stop()
+        if (args.offline && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)))
+            return invoke.reject("Dein Tablet kann Sprache nicht ohne Internet erkennen. Lade in den Einstellungen unter „Stimme und Sprache“ Ultrons eigene Ohren.")
+        if (!args.offline && !SpeechRecognizer.isRecognitionAvailable(activity))
+            return invoke.reject("Dieses Tablet hat keine Spracherkennung. Lade in den Einstellungen unter „Stimme und Sprache“ Ultrons eigene Ohren.")
+        turn?.end("") // a newer listen replaces it
+        turn = Turn(invoke, args).also { it.begin() }
     }
 
     private fun drop() {
@@ -195,6 +216,8 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         private val sources = sources(args.offline)
         private var at = 0 // whom of them it asks
         private var since = 0L
+        private val began = SystemClock.elapsedRealtime()
+        private val asked = LinkedHashSet<String>() // who didn't answer, for the message
         private val live get() = turn === this
 
         fun begin() {
@@ -222,7 +245,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             if (!live) return
             turn = null
             clock.removeCallbacksAndMessages(null)
-            invoke.reject(EarRules.words(error))
+            invoke.reject(EarRules.words(error) + if (error in EarRules.LANGUAGE) "" else " (Gefragt: ${asked.joinToString()})")
         }
 
         /** One thing is awaited at a time. */
@@ -234,7 +257,9 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         /** [mute]: it said nothing at all, not even an error. */
         private fun again(error: Int, mute: Boolean = false) {
             if (error in EarRules.LANGUAGE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runCatching { recognizer?.triggerModelDownload(request()) }
-            val more = at + 1 < sources.size
+            val from = sources.getOrNull(at)
+            asked.add((if (from?.tablet == true) "Tablet" else from?.app?.packageName?.substringAfterLast('.') ?: "Standard") + if (mute) " stumm" else " $error")
+            val more = at + 1 < sources.size && SystemClock.elapsedRealtime() - began < EarRules.LONGEST
             val dead = mute && !more && tries > 1 && heard.isEmpty() // nobody left to ask: say so soon
             when (if (dead) EarRules.Next.FAIL else EarRules.next(error, heard, SystemClock.elapsedRealtime() - since, tries, more)) {
                 EarRules.Next.ANSWER -> end(heard)
@@ -381,6 +406,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         activity.runOnUiThread {
             runCatching { recognizer?.cancel() }
             turn?.end("") // the page stops waiting too
+            own.stop()
         }
         mouth.execute { runCatching { tts?.stop() } }
         starts.values.forEach { it.cancel(false) }
@@ -408,15 +434,112 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(out)
     }
 
+    // ------------------------------------------------- its own ears: the download
+    private val kept = activity.getSharedPreferences("ears", Context.MODE_PRIVATE)
+    private val downloads = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    private val files = Executors.newSingleThreadExecutor()
+    @Volatile private var checking = false
+
+    private fun parts() = activity.getExternalFilesDir(null)?.let { File(it, "ears-part") }
+    private fun ids() = kept.getString("ids", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.toLongArray()
+    private fun giveUp(failed: Boolean) {
+        ids().let { if (it.isNotEmpty()) downloads.remove(*it) }
+        parts()?.deleteRecursively()
+        kept.edit().remove("ids").putBoolean("failed", failed).commit()
+    }
+
+    @Command
+    fun earsget(invoke: Invoke) {
+        val dir = parts() ?: return invoke.reject("Dieses Tablet hat dafür keinen Speicher.")
+        if (checking || own.ready()) return invoke.resolve()
+        giveUp(false)
+        dir.mkdirs()
+        if (dir.usableSpace < SpeechFiles.SIZE + 500_000_000) return invoke.reject("Dafür brauche ich gut 1 GB freien Speicher. Mach etwas Platz und versuch es noch einmal.")
+        val ids = SpeechFiles.PARTS.map {
+            downloads.enqueue(DownloadManager.Request(Uri.parse(SpeechFiles.FROM + it.name))
+                .setTitle("Ohren für Ultron")
+                .setDestinationInExternalFilesDir(activity, null, "ears-part/${it.name}")
+                .setAllowedOverMetered(false)) // 670 MB: not on mobile data
+        }
+        kept.edit().putString("ids", ids.joinToString(",")).commit()
+        invoke.resolve()
+    }
+
+    /** Settings ask this once a second while they show it. */
+    @Command
+    fun earsstatus(invoke: Invoke) {
+        val (state, done) = progress()
+        invoke.resolve(JSObject().apply { put("state", state); put("done", done) })
+    }
+
+    /** How far the download is. A finished one is checked and put in its place. Main thread. */
+    private fun progress(): Pair<String, Double> {
+        if (checking) return "checking" to 1.0
+        val ids = ids()
+        if (ids.isEmpty()) return (if (own.ready()) "ready" else if (kept.getBoolean("failed", false)) "failed" else "none") to 0.0
+        var done = 0L
+        val states = ArrayList<Int>()
+        val at = HashMap<String, File>() // Android may have given a file another name
+        runCatching {
+            downloads.query(DownloadManager.Query().setFilterById(*ids)).use { q ->
+                fun text(column: String) = q.getString(q.getColumnIndexOrThrow(column))
+                while (q.moveToNext()) {
+                    done += q.getLong(q.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    states.add(q.getInt(q.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)))
+                    Uri.parse(text(DownloadManager.COLUMN_LOCAL_URI).orEmpty()).path?.let { at[text(DownloadManager.COLUMN_URI).substringAfterLast('/')] = File(it) }
+                }
+            }
+        }.onFailure { return "waiting" to 0.0 }
+        val state = when {
+            states.size < SpeechFiles.PARTS.size || DownloadManager.STATUS_FAILED in states -> { giveUp(true); "failed" }
+            states.all { it == DownloadManager.STATUS_SUCCESSFUL } -> { check(at); "checking" }
+            DownloadManager.STATUS_RUNNING in states -> "loading"
+            else -> "waiting"
+        }
+        return state to done.toDouble() / SpeechFiles.SIZE
+    }
+
+    /** Only the exact published files are ever loaded: once all are right they get their place and name. */
+    private fun check(at: Map<String, File>) {
+        checking = true
+        files.execute {
+            val ok = runCatching { SpeechFiles.settle(at, own.folder!!) }.getOrDefault(false)
+            if (!ok) own.folder?.deleteRecursively()
+            giveUp(!ok)
+            checking = false
+        }
+    }
+
+    @Command
+    fun earsdelete(invoke: Invoke) {
+        activity.runOnUiThread {
+            own.stop()
+            own.rest {
+                giveUp(false)
+                own.folder?.deleteRecursively()
+                invoke.resolve()
+            }
+        }
+    }
+
     private companion object {
         const val SILENT = 5_000L
         const val AGAIN = "again-"
     }
 
-    override fun onDestroy() {
-        recognizer?.destroy()
-        tts?.let { t -> mouth.execute { runCatching { t.shutdown() } } }
-        mouth.shutdown()
-        super.onDestroy()
+    /** The window is gone. If Android builds it anew, this plugin stays: so nothing here ends for good. */
+    override fun onDestroy(activity: AppCompatActivity) {
+        if (activity === this.activity) {
+            turn?.end("")
+            drop()
+            own.stop()
+            own.rest()
+            mouth.execute {
+                ttsReady = false // connects again when there is something to say
+                runCatching { tts?.shutdown() }
+                tts = null
+            }
+        }
+        super.onDestroy(activity)
     }
 }

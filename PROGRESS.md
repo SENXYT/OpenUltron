@@ -13,6 +13,7 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 | 2.4 Hänger, Tempo, Klugheit, Stimme | fertig. Wartet auf den Test am Tablet |
 | 4 Schreiben, 5 Handschrift | fertig, geprüft, Funde behoben (2.5.0). Veröffentlicht als `tablet-v2.5.0-b14`. Wartet auf den Test am Tablet |
 | 2.5.1 Spracherkennung antwortet nicht | Android-Erkennung hing (Video 30.12., vermutlich noch mit 2.3.0). Jetzt fragt `VoicePlugin.sources` nach 4 s eine andere. Nicht am Tablet geprüft |
+| 2.6.0 Eigene Ohren | 2.5.1 half am Tablet nicht (Video 30.12., 13:10): Androids Erkennung blieb 28 s stumm, auch die Ersatz-Erkenner. Jetzt `Speech.kt`/`OwnEars.kt`: Parakeet Ultra (CC BY 4.0, 670 MB, Download in Einstellungen, Stimme und Sprache) mit ONNX Runtime 1.28.0. Vor jedem Satz hört das Modell einen deutschen Satz (`assets/wake/deutsch.pcm`), sonst hält es kurze Befehle für Englisch oder Russisch (48 statt 34 von 48 Zuschnitten richtig). Test mit echtem Modell: `ULTRON_EARS=<Ordner>` (SpeechTest), im GitHub-Bau ohne Modell übersprungen. Geprüft vom pruefer, Funde behoben. Auf dem Tablet noch ungetestet: Tempo, Speicher, kurze Wörter (Ja, Stopp). Groq-Erkennung nur, wenn das nicht hilft (Wunsch des Nutzers) |
 | 6 Extras | einzeln, erst nach dem OK des Nutzers |
 
 ## Signaturschlüssel

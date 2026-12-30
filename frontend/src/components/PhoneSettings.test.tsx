@@ -54,7 +54,7 @@ it('keeps every setting reachable', () => {
     ['other', ['API-Schlüssel', 'Modell', 'API-Adresse']],
     ['pc', ['Allein', 'Mit meinem PC']],
     ['pc', ['Dein PC antwortet mit'], linked],
-    ['voice', ['Sprache, die du sprichst', 'Männlich', 'Weiblich', 'Sprechtempo', 'Tonhöhe', 'Lautstärke der Stimme', 'Probe hören', 'Nur auf dem Tablet zuhören', 'Erst auf „Ultron“ hören']],
+    ['voice', ['Eigene Ohren', 'Herunterladen (670 MB', 'Sprache, die du sprichst', 'Männlich', 'Weiblich', 'Sprechtempo', 'Tonhöhe', 'Lautstärke der Stimme', 'Probe hören', 'Nur auf dem Tablet zuhören', 'Erst auf „Ultron“ hören']],
     ['voice', ['Stimme kommt von', 'Emma'], linked],
     ['talk', ['Nachdenken', 'Antworten', 'Ultron nennt dich']],
     ['talk', ['ADHS-Modus'], linked],

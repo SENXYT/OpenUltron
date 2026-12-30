@@ -29,3 +29,13 @@ SOFTWARE.
 
 The instant commands (`CommandPlugin.kt`, `frontend/src/lib/commands.ts`) are adapted from
 [Vikas Kashyap](https://github.com/vikas-kashyap97)'s Ultron phone app, contributed in #83.
+
+Ultron's own ears (`Speech.kt`, `OwnEars.kt`) use two models:
+
+- Parakeet Ultra by [Moondream](https://huggingface.co/moondream/parakeet-ultra), trained further from
+  [NVIDIA's parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), exported to ONNX and quantised by
+  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  It is not in the app: you load it in Settings, unchanged, from
+  [Hugging Face](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8). Neither company endorses this app.
+- [Silero VAD](https://github.com/snakers4/silero-vad) by the Silero Team (`assets/wake/silence.onnx`), under the MIT License.
+  Copyright (c) 2020-present Silero Team. The licence text is the one above.

@@ -229,6 +229,12 @@ export async function listenOnce(lang: string, offline = false): Promise<string>
   return r?.text ?? '';
 }
 
+/** Ultron's own ears: he writes down what you say on the tablet itself, without Android's recognizer (OwnEars.kt). */
+export type EarsState = { state: 'none' | 'loading' | 'waiting' | 'checking' | 'ready' | 'failed'; done: number };
+export const earsState = (): Promise<EarsState> => invoke<EarsState>('plugin:ultronvoice|earsstatus').catch(() => ({ state: 'none', done: 0 }) as EarsState);
+export const earsGet = (): Promise<void> => invoke('plugin:ultronvoice|earsget');
+export const earsDelete = (): Promise<void> => invoke('plugin:ultronvoice|earsdelete');
+
 /** Android's recognizer or voice sometimes never says that it is done. Then this does, or Ultron would stay deaf for good. */
 function atMost<T>(ms: number, work: Promise<T>): Promise<T | undefined> {
   let late: ReturnType<typeof setTimeout>;

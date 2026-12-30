@@ -6,6 +6,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.6.0',
+    items: [
+      ['Eigene Ohren', 'Androids Spracherkennung hat nicht mehr geantwortet. Jetzt kann ich dich selbst verstehen. Lade sie einmal: Einstellungen, Stimme und Sprache, Eigene Ohren (670 MB, im WLAN).'],
+      ['Alles auf dem Tablet', 'Mit eigenen Ohren verlässt dein Ton das Tablet nicht, und es geht ohne Internet.'],
+      ['Schneller Bescheid', 'Antwortet Android nicht, sage ich es nach spätestens 15 Sekunden.'],
+    ],
+  },
+  {
     version: '2.5.1',
     items: [
       ['Er hört wieder', 'Antwortet Androids Spracherkennung nicht, frage ich nach vier Sekunden eine andere auf deinem Tablet. Geht keine, sage ich dir Bescheid.'],
