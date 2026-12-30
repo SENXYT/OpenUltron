@@ -46,16 +46,36 @@ class MainActivity : TauriActivity() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
   }
 
+  /**
+   * Android's WebView freezes a page nobody has seen for five minutes: its timers, requests and drawing stop, only
+   * what we call directly still runs. So while it has something to do for you ([on]) it counts as visible.
+   */
+  fun work(on: Boolean) {
+    page?.dispatchWindowVisibilityChanged(if (on || shown) View.VISIBLE else View.GONE)
+  }
+
+  /** "Visible" no longer tells the page whether you can see it, so we do. */
+  private fun tell() = page?.evaluateJavascript("window.ultronBehind=${!shown};document.dispatchEvent(new Event('visibilitychange'))", null)
+
+  // Back out of the app while Ultron runs: only put it away. Closed, the page would have to load again before it can answer.
+  override fun finishAfterTransition() {
+    if (LiveService.on == null || !moveTaskToBack(true)) super.finishAfterTransition()
+  }
+
   override fun onStart() {
     super.onStart()
     shown = true
+    tell()
     LiveService.on?.refresh()
   }
 
   override fun onStop() {
     super.onStop()
     shown = false
+    tell()
     LiveService.on?.refresh()
+    // Android hides the page a moment from now, also in the middle of an answer.
+    for (ms in longArrayOf(400, 2_000)) page?.postDelayed({ LiveService.on?.nudge() }, ms)
   }
 
   override fun onResume() {

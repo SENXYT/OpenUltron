@@ -9,13 +9,13 @@ import { APP_VERSION, NOTES } from '../lib/releaseNotes';
 
 type Props = Parameters<typeof PhoneSettings>[0];
 const settings: Props['settings'] = {
-  accent: 'ultron', ears: 'browser', lang: 'en-IN', engine: 'ultron', browserVoice: '', kokoroVoice: 'bf_emma', rate: 1, model: 'ultron-free',
+  accent: 'ultron', ears: 'browser', lang: 'en-IN', engine: 'ultron', browserVoice: '', kokoroVoice: 'bf_emma', pitch: 1, volume: 1, earsOffline: false, mind: 'auto', rate: 1, model: 'ultron-free',
   replyStyle: 'short', callMe: 'sir', creator: '', autoListen: false, wakeWord: true, screenOn: false, pilotMin: 5, sensitivity: 3, pauseMs: 1600, bargeIn: true, look: 'orb', orb: 'neural',
 };
 const color = (label: string) => ({ label, c: '#f00' });
 const html = (page: SettingsPage, more: Partial<Props> = {}) =>
   renderToStaticMarkup(
-    <PhoneSettings page={page} onPage={vi.fn()} settings={settings} update={vi.fn()} onReset={vi.fn()} onLook={vi.fn()}
+    <PhoneSettings page={page} onPage={vi.fn()} settings={settings} update={vi.fn()} onTry={vi.fn()} onReset={vi.fn()} onLook={vi.fn()}
       accents={{ ultron: color('Ultron-Rot'), neon: color('Neon'), arc: color('Arc'), crimson: color('Crimson'), gold: color('Gold'), emerald: color('Emerald'), violet: color('Violett') }}
       pcVoices={[['bm_george', 'George'], ['bf_emma', 'Emma']]} phoneVoices={[]} live={null} onLive={vi.fn()} refreshLive={vi.fn()} link={loadLink()} linked={false} onLink={vi.fn()} onSave={vi.fn()}
       onScan={vi.fn()} onForget={vi.fn()} adhd={null} onAdhd={vi.fn()}
@@ -54,9 +54,9 @@ it('keeps every setting reachable', () => {
     ['other', ['API-Schlüssel', 'Modell', 'API-Adresse']],
     ['pc', ['Allein', 'Mit meinem PC']],
     ['pc', ['Dein PC antwortet mit'], linked],
-    ['voice', ['Sprache, die du sprichst', 'Männlich', 'Weiblich', 'Sprechtempo', 'Erst auf „Ultron“ hören']],
+    ['voice', ['Sprache, die du sprichst', 'Männlich', 'Weiblich', 'Sprechtempo', 'Tonhöhe', 'Lautstärke der Stimme', 'Probe hören', 'Nur auf dem Tablet zuhören', 'Erst auf „Ultron“ hören']],
     ['voice', ['Stimme kommt von', 'Emma'], linked],
-    ['talk', ['Antworten', 'Ultron nennt dich']],
+    ['talk', ['Nachdenken', 'Antworten', 'Ultron nennt dich']],
     ['talk', ['ADHS-Modus'], linked],
     ['look', ['Neuronale Kugel', 'Netz-Kugel', 'Figur', 'aria-label="Violett"']],
     ['pilot', ['Pilot tippt in anderen Apps', 'Noch keine KI']],

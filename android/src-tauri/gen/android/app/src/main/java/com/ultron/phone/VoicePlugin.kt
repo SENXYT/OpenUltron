@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -31,10 +33,15 @@ import com.google.zxing.qrcode.QRCodeReader
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 @InvokeArg
 class ListenArgs {
     var lang: String = "de-DE"
+    var offline: Boolean = false // recognised on the tablet, no sound leaves it
 }
 
 @InvokeArg
@@ -43,6 +50,8 @@ class SpeakArgs {
     var lang: String = "de-DE"
     var male: Boolean = true
     var rate: Float = 1f
+    var pitch: Float = 1f // lower or higher than it is
+    var volume: Float = 1f // of what the tablet is set to
     var offline: Boolean = false // private: no voice that sends the text away
 }
 
@@ -65,10 +74,12 @@ class QrArgs {
 )
 class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private var recognizer: SpeechRecognizer? = null
-    private var pending: Invoke? = null // the listen call still waiting for a sentence
-    private var disconnects = 0 // error 11s in a row, without a sentence in between
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var recognizerOffline = false // it works on the tablet alone
+    private var turn: Turn? = null // the listen call still waiting for a sentence
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
+    private val mouth = Executors.newSingleThreadScheduledExecutor() // Android's voice can take seconds to answer: never on the main thread
+    private val starts = ConcurrentHashMap<String, ScheduledFuture<*>>() // said, but not heard yet
     private val chosen = ConcurrentHashMap<String, Voice>() // looked up once: a phone has hundreds of voices
     private val broken = ConcurrentHashMap.newKeySet<String>() // voices that failed since the app opened
     private val sentences = ConcurrentHashMap<String, Pair<SpeakArgs, Voice?>>() // what is being said, in which chosen voice
@@ -76,17 +87,39 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     @Volatile private var onlineAgain = 0L // no internet: leave the online voices alone until then
     private val speaking = ConcurrentHashMap<String, Invoke>()
 
-    override fun load(webView: WebView) {
-        tts = TextToSpeech(activity) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String) {}
-                override fun onDone(id: String) = finish(id)
-                @Deprecated("Deprecated in Java")
-                override fun onError(id: String) = failed(id)
-                override fun onStop(id: String, interrupted: Boolean) = finish(id)
-            })
+    private val waiting = ConcurrentLinkedQueue<() -> Unit>() // to do once the voice is there, or isn't
+    private var connecting: Any? = null // on mouth
+
+    override fun load(webView: WebView) = mouth.execute { connect() }
+
+    /** Connects to Android's voice, also again after it died. On mouth. */
+    private fun connect() {
+        if (connecting != null) return
+        val me = Any()
+        connecting = me
+        ttsReady = false
+        runCatching { tts?.shutdown() }
+        fun there(ok: Boolean) {
+            if (connecting !== me) return
+            connecting = null
+            ttsReady = ok
+            while (true) (waiting.poll() ?: break)()
         }
+        val t = TextToSpeech(activity.applicationContext) { status -> runCatching { mouth.execute { there(status == TextToSpeech.SUCCESS) } } }
+        tts = t
+        t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String) { starts.remove(id)?.cancel(false) }
+            override fun onDone(id: String) = finish(id)
+            @Deprecated("Deprecated in Java")
+            override fun onError(id: String) { runCatching { mouth.execute { failed(id) } } }
+            override fun onStop(id: String, interrupted: Boolean) = finish(id)
+        })
+        mouth.schedule({ there(false) }, 8, TimeUnit.SECONDS)
+    }
+
+    /** With the voice connected, or after trying to. */
+    private fun ready(then: () -> Unit) = mouth.execute {
+        if (ttsReady) then() else { waiting.add(then); connect() }
     }
 
     @Command
@@ -107,93 +140,124 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private fun startListening(invoke: Invoke) {
         val args = invoke.parseArgs(ListenArgs::class.java)
         activity.runOnUiThread {
-            if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
+            if (args.offline && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity))) {
+                invoke.reject("Dein Tablet kann Sprache nicht ohne Internet erkennen. Schalte „Nur auf dem Tablet zuhören“ in den Einstellungen aus.")
+                return@runOnUiThread
+            }
+            if (!args.offline && !SpeechRecognizer.isRecognitionAvailable(activity)) {
                 invoke.reject("Dieses Tablet hat keine Spracherkennung.")
                 return@runOnUiThread
             }
-            if (pending != null) {
-                recognizer?.cancel()
-                answer(pending, "") // a newer listen replaces it
-            }
-            pending = invoke
-            begin(invoke, args.lang)
+            turn?.end("") // a newer listen replaces it
+            if (recognizerOffline != args.offline) drop()
+            recognizerOffline = args.offline
+            turn = Turn(invoke, args).also { it.begin() }
         }
     }
 
-    /** Resolve a waiting listen once with what was heard ("" means listen again). */
-    private fun answer(invoke: Invoke?, text: String) {
-        if (invoke == null || pending !== invoke) return
-        pending = null
-        disconnects = 0
-        val out = JSObject()
-        out.put("text", text)
-        invoke.resolve(out)
+    private fun drop() {
+        runCatching { recognizer?.destroy() }
+        recognizer = null
     }
 
-    private fun fail(invoke: Invoke, error: Int) {
-        if (pending !== invoke) return
-        pending = null
-        invoke.reject(if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED) "Die Spracherkennung antwortet nicht. Tippe auf die Kugel und versuch es noch einmal." else "Fehler $error bei der Spracherkennung.")
-    }
+    /**
+     * One sentence. Android's recognizer sometimes never says that it is ready or done, or drops the connection:
+     * then this goes on by itself (EarRules), so you never wait for a microphone that is long off. Main thread only.
+     */
+    private inner class Turn(private val invoke: Invoke, private val args: ListenArgs) {
+        private val clock = Handler(Looper.getMainLooper())
+        private var heard = ""
+        private var tries = 0
+        private var since = 0L
+        private val live get() = turn === this
 
-    // One recognizer, reused. Destroying and re-binding it for every sentence makes some
-    // phones' recognition service drop the connection: error 11, ERROR_SERVER_DISCONNECTED.
-    private fun begin(invoke: Invoke, lang: String) {
-        if (pending !== invoke) return // stopped or replaced while waiting to retry
-        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(activity).also { recognizer = it }
-        r.setRecognitionListener(object : RecognitionListener {
-            override fun onResults(results: Bundle) {
-                answer(invoke, results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: "")
-            }
-            override fun onError(error: Int) {
-                // A dropped recognizer may send more errors after its first: those are not about the new one.
-                if (pending !== invoke || recognizer !== r) return
-                when (error) {
-                    // silence, nothing matched, or cut off by stop: just listen again
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                    SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> answer(invoke, "")
-                    // The recognition service went away (seen on an Honor and a Pixel 11, also while
-                    // nobody speaks): start over with a fresh one, a few times, slower each time: a new
-                    // connection made while the old one still closes is dropped with it.
-                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> {
-                        recognizer?.destroy()
-                        recognizer = null
-                        if (++disconnects <= 3) {
-                            Handler(Looper.getMainLooper()).postDelayed({ begin(invoke, lang) }, 1_000L * disconnects)
-                        } else {
-                            disconnects = 0
-                            fail(invoke, error)
-                        }
-                    }
-                    else -> fail(invoke, error)
+        fun begin() {
+            if (!live) return // stopped or replaced while waiting to retry
+            tries++
+            since = SystemClock.elapsedRealtime()
+            // One recognizer, reused: re-binding it for every sentence makes some tablets' recognition drop the connection.
+            val r = recognizer ?: try {
+                if (args.offline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SpeechRecognizer.createOnDeviceSpeechRecognizer(activity) else SpeechRecognizer.createSpeechRecognizer(activity)
+            } catch (_: Exception) { return fail(SpeechRecognizer.ERROR_SERVER_DISCONNECTED) }.also { recognizer = it }
+            r.setRecognitionListener(Ears(r))
+            wait(EarRules.READY) { again(SpeechRecognizer.ERROR_SERVER_DISCONNECTED) }
+            try { r.startListening(request()) } catch (_: Exception) { again(SpeechRecognizer.ERROR_CLIENT) }
+        }
+
+        fun end(text: String) {
+            if (!live) return
+            turn = null
+            clock.removeCallbacksAndMessages(null)
+            invoke.resolve(JSObject().apply { put("text", text) })
+        }
+
+        private fun fail(error: Int) {
+            if (!live) return
+            turn = null
+            clock.removeCallbacksAndMessages(null)
+            invoke.reject(EarRules.words(error))
+        }
+
+        /** One thing is awaited at a time. */
+        private fun wait(ms: Long, then: () -> Unit) {
+            clock.removeCallbacksAndMessages(null)
+            clock.postDelayed({ if (live) then() }, ms)
+        }
+
+        private fun again(error: Int) {
+            if (error in EarRules.LANGUAGE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runCatching { recognizer?.triggerModelDownload(request()) }
+            when (EarRules.next(error, heard, SystemClock.elapsedRealtime() - since, tries)) {
+                EarRules.Next.ANSWER -> end(heard)
+                EarRules.Next.FAIL -> { if (error !in EarRules.LANGUAGE) drop(); fail(error) }
+                EarRules.Next.AGAIN -> {
+                    if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) drop()
+                    wait(EarRules.pause(error, tries)) { begin() }
                 }
             }
-            override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
+        }
+
+        /** You are done: a result now, or what it understood on the way. That recognizer hangs, the next sentence gets a new one. */
+        private fun settle() = wait(EarRules.RESULT) { drop(); end(heard) }
+
+        private fun first(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim() ?: ""
+
+        private inner class Ears(private val r: SpeechRecognizer) : RecognitionListener {
+            // A dropped recognizer may still send something: that is not about the new one.
+            private val mine get() = live && recognizer === r
+            override fun onReadyForSpeech(params: Bundle?) { if (mine) wait(EarRules.NOBODY) { r.stopListening(); settle() } }
+            override fun onBeginningOfSpeech() { if (mine && heard.isEmpty()) wait(EarRules.NOISE) { r.stopListening(); settle() } }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val now = first(partialResults)
+                if (!mine || now.isEmpty() || now == heard) return
+                heard = now
+                wait(EarRules.SETTLED) { r.stopListening(); settle() }
+            }
+            override fun onEndOfSpeech() { if (mine) settle() }
+            override fun onResults(results: Bundle) { if (mine) end(first(results).ifEmpty { heard }) }
+            override fun onError(error: Int) { if (mine) again(error) }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
-        r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        }
+
+        private fun request() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, args.lang)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             // Android 13 and newer: words of ours it otherwise hears wrong
-            putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Ultron", "Kugel", "Humanoid", "Pilot"))
-        })
+            putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Ultron", "Kugel", "Humanoid", "Pilot", "Notes"))
+        }
     }
 
     /** The voice you chose in Settings. Where the phone has none, its usual one, lowered or raised. */
-    private fun choose(t: TextToSpeech, want: Locale, male: Boolean, offline: Boolean): Boolean {
+    private fun choose(t: TextToSpeech, want: Locale, male: Boolean, offline: Boolean, pitch: Float): Boolean {
         // Without that language Android silently keeps the last one: English read by a Hindi voice.
         val locale = listOf(want, Locale.GERMANY).firstOrNull { t.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE } ?: Locale.US.also { t.language = it }
         val key = "$locale $male"
         val voice = chosen[key] ?: find(t, locale, male, offline)?.also { if (!it.isNetworkConnectionRequired) chosen[key] = it }
         using = voice?.takeIf { t.setVoice(it) == TextToSpeech.SUCCESS }
         val sex = if (using != null) male else runCatching { t.voice?.name }.getOrNull()?.let { VoiceRules.isMale(it) }
-        t.setPitch(if (sex == male) 1f else if (male) 0.75f else 1.2f)
+        t.setPitch((if (sex == male) 1f else if (male) 0.75f else 1.2f) * pitch.coerceIn(0.5f, 1.5f))
         // The usual voice may be an online one too.
         return !offline || using != null || runCatching { t.voice }.getOrNull()?.isNetworkConnectionRequired == false
     }
@@ -211,16 +275,41 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
 
     /** One sentence. A voice that turns out not to work is left out from then on, and the sentence said again. */
     private fun say(id: String, args: SpeakArgs) {
-        val t = tts ?: return
+        val t = tts ?: return finish(id)
+        if (!speaking.containsKey(id)) return // stopped before its turn
         synchronized(speaking) {
-            if (!choose(t, Locale.forLanguageTag(args.lang), args.male, args.offline)) return finish(id) // it stays on the screen
+            if (!choose(t, Locale.forLanguageTag(args.lang), args.male, args.offline, args.pitch)) return finish(id) // it stays on the screen
             t.setSpeechRate(args.rate.coerceIn(0.5f, 2f))
             sentences[id] = args to using
-            if (t.speak(args.text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) failed(id)
+            val how = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, args.volume.coerceIn(0.05f, 1f)) }
+            watch(id)
+            if (t.speak(args.text, TextToSpeech.QUEUE_ADD, how, id) != TextToSpeech.SUCCESS) mute(id)
         }
     }
 
+    /** Not while another sentence is still being said: then this one only waits its turn. */
+    private fun watch(id: String) {
+        starts[id] = mouth.schedule({
+            if (!starts.containsKey(id)) return@schedule
+            if (sentences.keys.any { it != id && !starts.containsKey(it) }) watch(id) else mute(id)
+        }, SILENT, TimeUnit.MILLISECONDS)
+    }
+
+    /** Android's voice says nothing at all: once more with a new connection, then the words only stay on the screen. */
+    private fun mute(id: String) {
+        starts.remove(id)?.cancel(false)
+        val (args, voice) = sentences.remove(id) ?: (null to null)
+        val call = speaking.remove(id) ?: return
+        if (voice?.isNetworkConnectionRequired == true) onlineAgain = System.currentTimeMillis() + 60_000
+        if (args == null || id.startsWith(AGAIN)) return call.resolve()
+        val next = AGAIN + id // the old connection may still report the old one
+        speaking[next] = call
+        ttsReady = false
+        ready { if (ttsReady) say(next, args) else finish(next) }
+    }
+
     private fun failed(id: String) {
+        starts.remove(id)?.cancel(false)
         val (args, voice) = sentences.remove(id) ?: return finish(id)
         if (voice == null || !speaking.containsKey(id)) return finish(id) // the usual voice failed too, or you stopped it
         if (voice.isNetworkConnectionRequired) onlineAgain = System.currentTimeMillis() + 60_000
@@ -232,6 +321,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private fun finish(id: String) {
+        starts.remove(id)?.cancel(false)
         sentences.remove(id)
         speaking.remove(id)?.resolve()
     }
@@ -242,23 +332,21 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun speak(invoke: Invoke) {
         val args = invoke.parseArgs(SpeakArgs::class.java)
-        val t = tts
-        if (t == null || !ttsReady) {
-            invoke.reject("Die Sprachausgabe ist noch nicht bereit.")
-            return
-        }
         val id = UUID.randomUUID().toString()
         speaking[id] = invoke
-        say(id, args)
+        ready { if (ttsReady) say(id, args) else speaking.remove(id)?.reject("Die Sprachausgabe ist noch nicht bereit.") }
     }
 
     @Command
     fun stop(invoke: Invoke) {
         activity.runOnUiThread {
-            recognizer?.cancel()
-            answer(pending, "") // the page stops waiting too
+            runCatching { recognizer?.cancel() }
+            turn?.end("") // the page stops waiting too
         }
-        tts?.stop()
+        mouth.execute { runCatching { tts?.stop() } }
+        starts.values.forEach { it.cancel(false) }
+        starts.clear()
+        sentences.clear()
         speaking.values.forEach { it.resolve() }
         speaking.clear()
         invoke.resolve()
@@ -281,9 +369,15 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(out)
     }
 
+    private companion object {
+        const val SILENT = 5_000L
+        const val AGAIN = "again-"
+    }
+
     override fun onDestroy() {
         recognizer?.destroy()
-        tts?.shutdown()
+        tts?.let { t -> mouth.execute { runCatching { t.shutdown() } } }
+        mouth.shutdown()
         super.onDestroy()
     }
 }

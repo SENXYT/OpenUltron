@@ -14,6 +14,7 @@ export type Live = {
   overlay: boolean; // "Über anderen Apps einblenden" allowed
   word: boolean; // its name can be recognised on this tablet
   locked: boolean; // the tablet is locked right now
+  shown?: boolean; // Ultron itself is on the screen
 };
 type Choice = { orb: boolean; word: boolean };
 

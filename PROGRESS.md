@@ -9,8 +9,10 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 |---|---|
 | 1 Grundlage | fertig, geprüft, veröffentlicht (2.1.0) |
 | 2 Deutsch, Tablet, KI | fertig, geprüft, Funde behoben (2.2.0) |
-| 3 Hintergrund | fertig, geprüft, Funde behoben (2.3.0). Wartet auf den Test am Tablet |
-| 4 bis 6 | erst nach dem OK des Nutzers |
+| 3 Hintergrund | fertig, vom Nutzer am Tablet bestätigt (2.3.0). Der Akku-Test ist verschoben |
+| 2.4 Hänger, Tempo, Klugheit, Stimme | gebaut |
+| 4 Schreiben, 5 Handschrift | in Arbeit, vom Nutzer freigegeben |
+| 6 Extras | einzeln, erst nach dem OK des Nutzers |
 
 ## Signaturschlüssel
 
@@ -49,6 +51,18 @@ Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates me
 - **Weckwort-Modell** `assets/wake/ultron.onnx`: selbst trainiert, `scripts/wakeword/` zeigt wie. Messwerte stehen dort im README.
 - **Wegwischen** der App beendet den Dienst nicht (`lib.rs`, Modul `outlive`).
 - Kein Neustart nach dem Hochfahren: Android erlaubt einem Mikrofondienst den Start nur aus der sichtbaren App.
+
+## 2.4: Hänger, Tempo, Klugheit, Stimme
+
+- **Ursache des Hängers:** Androids WebView friert eine Seite ein, die fünf Minuten niemand gesehen hat. Timer, Netz und Anzeige stehen dann,
+  nur direkte Aufrufe aus Kotlin laufen noch. `MainActivity.work` macht die Seite deshalb „sichtbar“, solange sie arbeitet.
+  Ob man sie wirklich sieht, sagt `lib/behind.ts`, nicht mehr `document.hidden`. Mit Chromium nachgestellt, nicht am Gerät.
+- **Zuhören:** `VoicePlugin.kt` (`Turn`) und `EarRules.kt`: Wächter für jeden Schritt, Teil-Ergebnisse gehen nie verloren.
+- **Sprechen:** eigener Thread; meldet sich Androids Stimme fünf Sekunden nicht, wird sie neu verbunden.
+- **Wettlauf der KIs:** `race` in `lib/brain.ts`. Die Reihenfolge des Nutzers bleibt.
+- **Klügere Modelle:** `smart` in `lib/models.ts`, entschieden von `needsThought` in `lib/mind.ts`.
+- **Werkzeuge der KI:** `lib/mind.ts`. Nur eine feste Liste harmloser Befehle; nach gelesenem fremden Text keine mehr.
+- **Messwerte:** `lib/pace.ts` (nur Zeiten), sichtbar unter Info und Hilfe.
 
 ## Bauen im Container
 
