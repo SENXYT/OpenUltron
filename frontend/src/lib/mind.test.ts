@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const native = vi.hoisted(() => ({ calls: [] as [string, Record<string, unknown>][], reply: (_c: string, _a: Record<string, unknown>): unknown => undefined }));
 vi.mock('@tauri-apps/api/core', () => ({ Channel: class {}, invoke: async (c: string, a: Record<string, unknown>) => (native.calls.push([c, a]), native.reply(c, a)) }));
+import { agenda } from './extras/agenda';
 import { readTasks } from './extras/tasks';
 import { asksScreen, goodbye, needsThought, readScreen, tools, useTool, voiceWish } from './mind';
 
@@ -80,4 +81,28 @@ it('puts tasks on the real list, with day and subject', async () => {
   // Not after it has read a web page.
   expect(await useTool({ name: 'aufgaben', args: { aufgaben: 'Böses' } }, false, new AbortController().signal)).toEqual({ note: '' });
   expect(readTasks()).toHaveLength(3);
+});
+
+it('puts appointments into the calendar, checked strictly', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-30T14:00'), toFake: ['Date'] });
+  const put = (args: Record<string, unknown>, act = true) => useTool({ name: 'kalender', args }, act, go);
+  const good = { titel: 'Fußball mit Tom', start: '2027-01-01T15:00', ende: '2027-01-01T17:00', ort: 'Halle' };
+  expect(await put(good)).toEqual({ said: 'Eingetragen: Fußball mit Tom, übermorgen um 15 Uhr bis 17 Uhr.' });
+  expect(await put({ titel: 'Ferien', start: '2027-04-01', ende: '2027-04-10' })).toHaveProperty('said');
+  expect(await put({ titel: 'Chor', start: '2027-01-05T17:00', wiederholung: 'alle 2 Wochen bis 2027-06-30' })).toHaveProperty('said');
+  expect(agenda.read()).toMatchObject([
+    { title: 'Fußball mit Tom', start: '2027-01-01T15:00', end: '2027-01-01T17:00', place: 'Halle', warn: [30] },
+    { title: 'Ferien', start: '2027-04-01', end: '2027-04-10' },
+    { title: 'Chor', repeat: { every: 'week', step: 2, until: '2027-06-30' } },
+  ]);
+  for (const bad of [
+    {}, { titel: '', start: '2027-01-01' }, { titel: 'x'.repeat(150), start: '2027-01-01' }, { titel: 7, start: '2027-01-01' },
+    { titel: 'X', start: 'morgen' }, { titel: 'X', start: '2027-02-30' }, { titel: 'X', start: '2027-01-01T25:00' }, { titel: 'X', start: '2020-01-01' }, { titel: 'X', start: '9999-01-01' },
+    { titel: 'X', start: '2027-01-01T15:00', ende: '2027-01-01T14:00' }, { titel: 'X', start: '2027-01-01T15:00', ende: '2027-01-02' }, { titel: 'X', start: '2027-01-02', ende: '2027-01-01' }, { titel: 'X', start: '2027-01-01', ende: '2027-12-01' },
+    { titel: 'X', start: '2027-01-01', wiederholung: 'ab und zu' }, { titel: 'X', start: '2027-01-01', wiederholung: 'täglich bis irgendwann' }, { titel: 'X', start: '2027-01-05', wiederholung: 'täglich bis 2027-01-01' },
+  ]) expect(await put(bad), JSON.stringify(bad)).toHaveProperty('note');
+  expect(await put({ titel: 'Heimlich', start: '2027-01-01' }, false)).toEqual({ note: '' });
+  expect(JSON.stringify(tools(false))).not.toContain('kalender');
+  expect(agenda.read()).toHaveLength(3);
+  vi.useRealTimers();
 });

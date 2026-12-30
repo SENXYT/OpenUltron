@@ -22,7 +22,8 @@ let waiting: (Answer & { next: NonNullable<Answer['next']>; since: number }) | n
 const STOP = /^(?:stopp?|abbrechen|abbruch|brich ab|vergiss es|lass (?:es|gut sein)|doch nicht)$/iu;
 const NOTHING = /^(?:egal|nichts)$/iu;
 
-export const extraWaits = (now = Date.now()): boolean => !!waiting && now - waiting.since < (waiting.stopped ? WRITING : PATIENCE);
+const fresh = (now = Date.now()): boolean => !!waiting && now - waiting.since < (waiting.stopped ? WRITING : PATIENCE);
+export const extraWaits = (now = Date.now()): boolean => fresh(now) && !waiting!.soft;
 /** What he says about it, if he has something to say. */
 export function dropExtra(): string | undefined {
   const left = extraWaits() ? waiting?.stopped : undefined;
@@ -49,10 +50,10 @@ const keep = (a: Answer | null) => {
 
 /** What Ultron says, or null when the sentence is for somebody else. */
 export async function extraCommand(said: string, ctx: Ctx, all = EXTRAS): Promise<Answer | null> {
-  const open = extraWaits() ? waiting : null;
+  const open = fresh() ? waiting : null;
   waiting = null;
   if (open) {
-    if (STOP.test(bare(said)) || (!open.stopped && NOTHING.test(bare(said)))) return { said: open.stopped ?? 'Okay, ich lasse es.', own: open.own };
+    if (!open.soft && (STOP.test(bare(said)) || (!open.stopped && NOTHING.test(bare(said))))) return { said: open.stopped ?? 'Okay, ich lasse es.', own: open.own };
     const command = bare(said).split(' ').length > 2 ? parseCommand(said) : null;
     // "Stell einen Timer auf 10 Minuten" is no answer. In the diary he does it and asks on.
     if (command && !(open.stopped && worksLocked(command))) return hear(said, ctx, all);

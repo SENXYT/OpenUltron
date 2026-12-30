@@ -2,6 +2,7 @@
  * How hard to think about a question, and what the online AIs may do on the tablet by themselves (tools).
  * No AI is asked here to decide that: it would cost the time it is meant to save.
  */
+import { fromAi } from './extras/calendar';
 import { added } from './extras/tasks';
 import { invoke } from '@tauri-apps/api/core';
 import type { Call } from './brain';
@@ -37,13 +38,25 @@ const TASKS = tool(
   'Setzt Aufgaben auf die Aufgabenliste des Nutzers. Benutze es immer, wenn er dir von etwas erzählt, das er noch erledigen, einkaufen oder für die Schule machen muss, auch ohne dass er die Liste erwähnt. Sag nie, du hättest dir eine Aufgabe gemerkt, ohne dieses Werkzeug zu benutzen. Nimm nur Aufgaben, die er selbst genannt hat.',
   { aufgaben: 'Jede Aufgabe in einer eigenen Zeile, so: Text | Datum | Schulfach. Datum als JJJJ-MM-TT oder JJJJ-MM-TTTHH:MM, bis wann sie fertig sein muss. Was fehlt, bleibt leer. Beispiel: S. 42 Nr. 3 | 2026-01-15 | Mathe' },
 );
+const CALENDAR = tool(
+  'kalender',
+  'Trägt einen Termin in den Kalender des Nutzers ein. Benutze es immer, wenn er von einem Termin, einer Verabredung oder einem Geburtstag mit Tag erzählt, auch ohne dass er den Kalender erwähnt. Nur eintragen, was er selbst genannt hat. Ändern und löschen kann es nicht. Sachen, die er erledigen muss, gehören zu aufgaben.',
+  {
+    titel: 'Kurzer Name, zum Beispiel Fußball mit Tom',
+    start: 'JJJJ-MM-TTTHH:MM, ganztägig JJJJ-MM-TT',
+    ende: 'Wie start, oder leer',
+    ort: 'Ort, oder leer',
+    wiederholung: 'Leer, oder täglich, wöchentlich, alle 2 Wochen, monatlich oder jährlich; auf Wunsch dahinter: bis JJJJ-MM-TT',
+  },
+  ['titel', 'start'],
+);
 const ACT = tool(
   'tablet',
   'Tut sofort etwas auf dem Tablet, wenn der Nutzer das gerade will. Rechne Zeiten selbst aus. Der Satz muss genau so gebaut sein wie eins dieser Beispiele: „Stell einen Timer auf 10 Minuten“, „Stell einen Wecker auf 7:30 Uhr“, „Erinnere mich um 18 Uhr an Wäsche“, „Erinnere mich in 20 Minuten an den Ofen“, „Öffne YouTube“, „Spiel Musik von Queen“, „Pause“, „Nächstes Lied“, „Lautstärke auf 40 Prozent“, „Lauter“, „Taschenlampe an“, „Wie voll ist der Akku“, „Merk dir, dass ich auf Ebene 3 parke“.',
   { satz: 'Der Befehl als ein Satz' },
 );
 /** act: may it do things? Not after it has read a web page: what is written there must not steer the tablet. */
-export const tools = (act: boolean): object[] => (act ? [...LOOK, TASKS, ACT] : LOOK);
+export const tools = (act: boolean): object[] => (act ? [...LOOK, TASKS, CALENDAR, ACT] : LOOK);
 
 /** Nothing here sends, calls, buys or deletes. */
 const ALLOWED = new Set<Command['action']>(['alarm', 'timer', 'remindat', 'remindin', 'open', 'play', 'playthis', 'pause', 'next', 'previous', 'louder', 'quieter', 'volume', 'torch', 'battery', 'toofar']);
@@ -59,6 +72,10 @@ export async function useTool(c: Call, act: boolean, signal: AbortSignal, may: (
     const list = (typeof c.args.aufgaben === 'string' ? c.args.aufgaben : '').split('\n').map((l) => l.split('|').map((x) => x.trim())).filter(([text]) => text).slice(0, 20)
       .map(([text, due, subject]) => ({ text: text.replace(/^(?:[-*•–]|\d+[.)])\s+/, ''), due, subject }));
     return list.length ? { said: added(list).said } : { note: ' Du hast keine Aufgabe genannt. Frag nach, welche er meint.' };
+  }
+  if (c.name === 'kalender' && act) {
+    const got = await fromAi({ titel: arg('titel'), start: arg('start'), ende: arg('ende'), ort: arg('ort'), wiederholung: arg('wiederholung') });
+    return 'said' in got ? got : { note: ` Der Termin wurde nicht eingetragen. ${got.why} Sag das dem Nutzer oder frag nach.` };
   }
   if (c.name === 'tablet' && act) {
     const satz = arg('satz').replace(/[„“"]/g, '');
