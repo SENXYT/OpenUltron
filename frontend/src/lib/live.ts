@@ -26,7 +26,7 @@ export const liveState = (): Promise<Live | null> => live<Live>('state').catch((
 export const liveStart = (choice: Choice): Promise<Live> => live<Live>('start', choice);
 export const liveStop = (): Promise<void> => live('stop');
 /** Only what is given changes. orb and word are kept even while it is off. */
-export const liveSet = (change: Partial<Choice> & { look?: LiveLook }): Promise<void> => live('set', change);
+export const liveSet = (change: Partial<Choice> & { look?: LiveLook; step?: string }): Promise<void> => live('set', change);
 /** Keeps the screen on while the service runs and Ultron or its orb is on it, not while the tablet is locked. */
 export const liveAwake = (on: boolean): Promise<void> => live('awake', { on });
 /** Waits, often for hours. By then the service has let go of the microphone, until liveReady. */

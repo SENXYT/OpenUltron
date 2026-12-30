@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { liveAwake, liveBusy, liveReady, liveSet, liveStart, liveState, liveWoken, type Live, type LiveLook, type Woken } from './live';
 import { behind } from './behind';
 import { onNativePhone } from './phone';
+import { onSteps, steps } from './steps';
 
 const LOOKS: Record<string, LiveLook> = { idle: 'idle', listening: 'listen', thinking: 'think', speaking: 'speak' };
 
@@ -55,6 +56,16 @@ export function useLive(phase: string, screenOn: boolean, onWoken: (by: 'word' |
     const still = setInterval(busy, 30_000); // a long answer: the service would listen again by itself
     return () => clearInterval(still);
   }, [on, phase]);
+
+  // The notification says what he is doing, if you are in another app.
+  useEffect(() => {
+    if (!on) return;
+    let last = '';
+    return onSteps(() => {
+      const now = steps().find((s) => s.is === 'now')?.text ?? '';
+      if (now !== last) void liveSet({ step: (last = now) }).catch(() => undefined);
+    });
+  }, [on]);
 
   useEffect(() => {
     if (onNativePhone()) void liveAwake(on && screenOn).catch(() => undefined);

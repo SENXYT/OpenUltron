@@ -3,6 +3,7 @@
  * The facts are looked up first and handed to the AI with your question, so any AI can use them, Gemma too.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { step } from './steps';
 
 // ------------------------------------------------------------------- remember
 const MEMORY = 'ultron.phone.memory';
@@ -271,6 +272,7 @@ export async function facts(said: string, signal: AbortSignal): Promise<string> 
 export async function lookUp(want: Want, signal: AbortSignal): Promise<string> {
   const soon = AbortSignal.any([signal, AbortSignal.timeout(want.kind === 'web' ? 10_000 : 7_000)]); // the web has two places to look
   const day = new Date().toDateString();
+  step({ weather: 'Ich hole das Wetter', news: 'Ich hole die Nachrichten', web: 'Ich sehe im Internet nach' }[want.kind]);
   try {
     if (want.kind === 'weather') return ` Live data, ${day}. ${await weather(want.query, soon)} Give round numbers.`;
     const found = want.kind === 'news' ? readNews(await lookup('news', want.query)) : await web(want.query, soon);

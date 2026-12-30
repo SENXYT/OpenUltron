@@ -118,8 +118,9 @@ class LiveService : Service() {
     }
 
     // ------------------------------------------------------- what the page says
-    fun set(look: String?) {
+    fun set(look: String?, step: String?) {
         if (look != null) this.look = look
+        if (step != null) this.step = step.take(80)
         if (away) hold()
         refresh()
     }
@@ -138,6 +139,7 @@ class LiveService : Service() {
         letSleep()
         main.removeCallbacks(patience)
         look = "idle"
+        step = ""
         MainActivity.current?.work(false)
         refresh()
     }
@@ -212,7 +214,8 @@ class LiveService : Service() {
         }
     }
 
-    private fun line() = LiveRules.note(Live.word(this), taken, broken)
+    private var step = ""
+    private fun line() = if (look == "think" && step.isNotEmpty()) step else LiveRules.note(Live.word(this), taken, broken)
 
     private fun manager() = getSystemService(NotificationManager::class.java)
 

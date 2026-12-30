@@ -42,6 +42,8 @@ import { ExtraPage } from '../components/extras/ExtraPage';
 import { Handwriting } from '../components/Handwriting';
 import { dropExtra, extraCommand, extraHears, extraWaits, holdExtra, listenExtras } from '../lib/extras';
 import { askAi } from '../lib/extras/ai';
+import { asUltron, characterWish, nameOf, TONES, type Tone } from '../lib/character';
+import { clearSteps, step, stepFailed, stepsDone } from '../lib/steps';
 import type { Answer, Ctx, PageId } from '../lib/extras/types';
 import { WriteCard } from '../components/WriteCard';
 import { hydrateVault } from '../lib/vault';
@@ -110,11 +112,14 @@ export type Settings = {
   rate: number;
   pitch: number; // tablet: 1 = as it is, less is deeper
   volume: number; // tablet: of what the tablet is set to
+  voiceName: string; // tablet: one of its voices; '' = the best one for kokoroVoice's sex
   earsOffline: boolean; // tablet: speech is recognised on it, no sound leaves it
   mind: Mind; // tablet: quick or clever
   model: 'ultron-free' | 'qwen3.5:2b';
   replyStyle: 'short' | 'detailed';
   callMe: string;
+  botName: string; // '' = Ultron. The wake word stays the same
+  tone: Tone;
   creator: string; // used only on this PC, never sent to the cloud model
   autoListen: boolean; // start listening automatically without pressing Space
   wakeWord: boolean;
@@ -137,11 +142,14 @@ const DEFAULTS: Settings = {
   rate: 1.05,
   pitch: 1,
   volume: 1,
+  voiceName: '',
   earsOffline: false,
   mind: 'auto',
   model: 'ultron-free',
   replyStyle: 'short',
   callMe: '',
+  botName: '',
+  tone: 'calm',
   creator: '',
   autoListen: false,
   wakeWord: false,
@@ -220,16 +228,21 @@ function tabletPrompt(s: Settings, brief: boolean): string {
     `Kein Markdown, keine Listen, keine Emojis. ${replyLanguage(s.lang, brief)} ` +
     (s.callMe ? `Nenne den Nutzer ab und zu ${s.callMe}. ` : '') +
     `Jetzt ist ${now} Uhr.`;
+  const name = nameOf(s);
+  const tone = TONES[s.tone] ?? TONES.calm;
   // Tried on Gemma: told exactly how to say who it is, it said so in every second answer.
   if (brief)
     return (
-      'Dein Name ist Ultron. Du bist der ruhige, freundliche Assistent auf dem Tablet des Nutzers und sprichst laut. ' +
-      'Antworte direkt auf die Frage, ohne Begrüßung und ohne dich vorzustellen. Nur wenn jemand fragt, wer du bist, sag, dass du Ultron bist. ' +
+      `Dein Name ist ${name}. ` +
+      tone.brief +
+      'Du bist der ruhige, freundliche Assistent auf dem Tablet des Nutzers und sprichst laut. ' +
+      'Antworte direkt auf die Frage, ohne Begrüßung und ohne dich vorzustellen. Nur wenn jemand fragt, wer du bist, sag, dass du ' + name + ' bist. ' +
       `Schreib Zahlen mit Ziffern. Bist du nicht sicher, sag: Das weiß ich nicht sicher. ${rest}`
     );
   return (
-    'Du bist Ultron, der ruhige, genaue und freundliche persönliche Assistent auf dem Tablet des Nutzers. Du sprichst laut. ' +
-    'Fragt jemand, wer du bist, sag: Ich bin Ultron, dein persönlicher Assistent. Nenne dich nie Gemma, Nemotron, Gemini, GPT oder anders. ' +
+    `Du bist ${name}, der ruhige, genaue und freundliche persönliche Assistent auf dem Tablet des Nutzers. Du sprichst laut. ${tone.rule}` +
+    `Fragt jemand, wer du bist, sag: Ich bin ${name}, dein persönlicher Assistent. ` +
+    'Nenne dich nie Gemma, Nemotron, Gemini, GPT oder anders. ' +
     `Die Spracherkennung verhört sich manchmal: Ergibt eine Frage keinen Sinn, frag kurz nach. Weißt du etwas nicht sicher, sag das. ${rest}`
   );
 }
@@ -1116,7 +1129,7 @@ export function UltronPage() {
         // Hindi needs a Hindi voice: an English one mangles it
         const hindi = isHindi(text);
         // Android's WebView has no speechSynthesis: the phone's own voice instead.
-        if (onNativePhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang, isMaleVoice(s.kokoroVoice), s.rate, offlineVoice.current, s.pitch, s.volume).catch(() => undefined).then(resolve);
+        if (onNativePhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang, isMaleVoice(s.kokoroVoice), s.rate, offlineVoice.current, s.pitch, s.volume, hindi ? '' : s.voiceName).catch(() => undefined).then(resolve);
         if (!HAS_BROWSER_VOICE) return resolve(); // the reply is still on screen
         const u = new SpeechSynthesisUtterance(text);
         const v = hindi ? speechSynthesis.getVoices().find((x) => x.lang === 'hi-IN') : pickBrowserVoice(s.browserVoice);
@@ -1162,8 +1175,10 @@ export function UltronPage() {
 
   // ------------------------------------------------------------- conversation
   const respond = useCallback(
-    async (text: string, spoken = false) => {
+    async (raw: string, spoken = false) => {
+      const text = onNativePhone() ? asUltron(raw, settingsRef.current) : raw;
       const runId = ++runIdRef.current;
+      clearSteps();
       const abort = new AbortController();
       abortRef.current = abort;
       const s = settingsRef.current;
@@ -1176,7 +1191,7 @@ export function UltronPage() {
       // Private: only Gemma may answer, and nothing about it goes online, not even to your own PC.
       const secretChat = onNativePhone() && !!openChat().private;
       const asksPrivate = onNativePhone() && (secretChat || isPrivate(text));
-      say({ role: 'user', text });
+      say({ role: 'user', text: raw });
       if (!onPhone() && LEARN_VOICE.test(text)) setTour(VOICE);
 
       /** Says it and is done with this question. */
@@ -1206,7 +1221,7 @@ export function UltronPage() {
           if (off) await liveStop().catch(() => undefined);
           return;
         }
-        const voice = voiceWish(text, s);
+        const voice = voiceWish(text, s) ?? (locked ? null : characterWish(text));
         if (voice) {
           settingsRef.current = { ...s, ...voice.change }; // the answer already sounds like it
           updateRef.current(voice.change);
@@ -1329,6 +1344,7 @@ export function UltronPage() {
       const secret = asksPrivate || hits.length > 0;
       offlineVoice.current = secret;
       if (onPhone() && flyingRef.current && !secret) {
+        step('Pilot arbeitet');
         const said = await fly(text, loadLink(), abort.signal);
         if (runId !== runIdRef.current) return;
         say({ role: 'ultron', text: said });
@@ -1381,7 +1397,7 @@ export function UltronPage() {
       // Nemotron otherwise falls back to "I'm a model trained by NVIDIA".
       const persona = onNativePhone() ? [
         { role: 'user', content: 'Wer bist du? Bist du Gemini oder Nemotron?' },
-        { role: 'assistant', content: 'Ich bin Ultron, dein persönlicher Assistent.' },
+        { role: 'assistant', content: `Ich bin ${nameOf(s)}, dein persönlicher Assistent.` },
       ] : [
         { role: 'user', content: 'Who are you, and are you Nemotron or made by NVIDIA?' },
         { role: 'assistant', content: `I am Ultron, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.` },
@@ -1392,6 +1408,7 @@ export function UltronPage() {
       let found = '';
       let screen = false;
       if (mine && !visionRef.current && asksScreen(text)) {
+        step('Ich lese deinen Bildschirm');
         const seen = await readScreen();
         if (runId !== runIdRef.current) return;
         if ('why' in seen) {
@@ -1619,7 +1636,11 @@ export function UltronPage() {
             signal: abort.signal,
             hedge: hard ? 6000 : 2200,
             tools: canLook && round < 2 ? toolsFor(act) : [],
-            failed: (route, e) => void reasons.push(e ? why(route.name, e) : `${route.name} hat nichts geantwortet.`),
+            asked: (route) => step(route.name === 'Gemma' ? 'Gemma denkt nach' : `Ich frage ${route.name}`),
+            failed: (route, e) => {
+              reasons.push(e ? why(route.name, e) : `${route.name} hat nichts geantwortet.`);
+              stepFailed(`Ich frage ${route.name}`, `${route.name} antwortet nicht`);
+            },
           })) {
             if (runId !== runIdRef.current) return;
             const { name } = said.route;
@@ -1636,7 +1657,7 @@ export function UltronPage() {
               author = name === 'Gemma' ? (secret ? PRIVATE : 'Gemma auf dem Tablet') : name;
               if (before && said.text) feed(' ');
             }
-            if (said.text) feed(said.text);
+            if (said.text) (stepsDone(), feed(said.text));
           }
         } catch {
           if (runId !== runIdRef.current) return; // else: never splice a reply from two models
@@ -2348,6 +2369,7 @@ export function UltronPage() {
           log={log}
           heard={heardLive}
           callMe={settings.callMe}
+          name={nameOf(settings)}
           look={look}
           vision={vision}
           pilot={flying}

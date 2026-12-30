@@ -26,6 +26,12 @@ class VoiceRulesTest {
         assertNull(VoiceRules.pick(fresh.take(1), "eng", "IND", true))
     }
 
+    @Test fun everySpeakerOnce() {
+        val german = listOf(v("de-de-x-deb-network", "deu", "DEU", true), v("de-de-x-deb-local", "deu", "DEU"), v("de-de-x-dea-network", "deu", "DEU", true), v("de-at-x-foo-local", "deu", "AUT"),
+            v("de-de-x-nfh-local", "deu", "DEU").copy(installed = false))
+        assertEquals(listOf("de-de-x-deb-local", "de-de-x-dea-network", "de-at-x-foo-local"), VoiceRules.choices(german + phone, "deu", "DEU").map { it.name })
+    }
+
     @Test fun neverAnotherLanguage() = assertNull(VoiceRules.pick(phone, "por", "BRA", true))
 
     @Test fun namesOfOtherMakers() {

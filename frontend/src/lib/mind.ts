@@ -7,6 +7,7 @@ import type { Call } from './brain';
 import { parseCommand, runCommand, type Command } from './commands';
 import { errorText } from './brain';
 import { lookUp, memoryCommand } from './skills';
+import { step } from './steps';
 
 /** auto: quick models for small talk, the clever ones when a question needs it. */
 export type Mind = 'auto' | 'fast' | 'smart';
@@ -56,6 +57,7 @@ export async function useTool(c: Call, act: boolean, signal: AbortSignal, may: (
     if (command && ALLOWED.has(command.action)) {
       const no = may(command);
       if (no) return { said: no };
+      step('Ich erledige das auf dem Tablet');
       const done = await runCommand(command);
       if (done) return { said: done };
     }

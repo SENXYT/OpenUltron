@@ -10,7 +10,7 @@ import { APP_VERSION, NOTES } from '../lib/releaseNotes';
 type Props = Parameters<typeof PhoneSettings>[0];
 const settings: Props['settings'] = {
   accent: 'ultron', ears: 'browser', lang: 'en-IN', engine: 'ultron', browserVoice: '', kokoroVoice: 'bf_emma', pitch: 1, volume: 1, earsOffline: false, mind: 'auto', rate: 1, model: 'ultron-free',
-  replyStyle: 'short', callMe: 'sir', creator: '', autoListen: false, wakeWord: true, screenOn: false, pilotMin: 5, sensitivity: 3, pauseMs: 1600, bargeIn: true, look: 'orb', orb: 'neural',
+  replyStyle: 'short', botName: '', tone: 'calm', voiceName: '', callMe: 'sir', creator: '', autoListen: false, wakeWord: true, screenOn: false, pilotMin: 5, sensitivity: 3, pauseMs: 1600, bargeIn: true, look: 'orb', orb: 'neural',
 };
 const color = (label: string) => ({ label, c: '#f00' });
 const html = (page: SettingsPage, more: Partial<Props> = {}) =>
@@ -38,8 +38,13 @@ it('shows what runs in the background and what is missing', () => {
 it('lists every topic with its value now, About and help last', () => {
   const menu = html('menu');
   const names = [...menu.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
-  expect(names).toEqual(['KI und Schlüssel', 'Pilot', 'Hintergrund', 'Dein PC', 'Stimme und Sprache', 'Gespräch', 'Aussehen', 'Meine Handschrift', 'Alltag und Extras', 'Info und Hilfe']);
+  expect(names).toEqual(['KI und Schlüssel', 'Pilot', 'Hintergrund', 'Dein PC', 'Charakter', 'Stimme und Sprache', 'Gespräch', 'Aussehen', 'Meine Handschrift', 'Alltag und Extras', 'Info und Hilfe']);
   for (const now of ['Kostenlosen Schlüssel hinzufügen', 'Weiblich, Englisch (Indien)', 'Kurze Antworten, nennt dich sir', 'Neuronale Kugel, Ultron-Rot', `Version ${APP_VERSION}`]) expect(menu).toContain(now);
+});
+
+it('has a page for who he is', () => {
+  const who = html('who');
+  for (const part of ['Name', 'Butler', 'Witzig', 'Weiblich', 'Farbe', 'Sei witziger']) expect(who).toContain(part);
 });
 
 it('never offers updates or problem reports of the original project', () => {

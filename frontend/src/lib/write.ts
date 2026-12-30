@@ -4,6 +4,7 @@
  * want composed, or a list without commas that can't be told apart, asks one.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { step } from './steps';
 
 export type Writing = {
   app: string; // 'notes', 'hier' or the app's name as you said it
@@ -293,6 +294,7 @@ function told(state: string, w: Writing): string {
 export async function wording(w: Writing, compose: (ask: string) => Promise<string>): Promise<string> {
   if (!w.ask) return w.text ?? '';
   const cuts = !!w.title && !!w.text; // only the commas are missing
+  step('Ich überlege mir den Text');
   const reply = await compose((cuts ? cutting : composing)(w.ask)).catch(() => '');
   if (!cuts) return plain(reply) || (w.text ?? '');
   const parts = cutByAi(reply, w.ask);
@@ -314,6 +316,7 @@ export async function write(w: Writing, compose: (ask: string) => Promise<string
   signal.addEventListener('abort', halt);
   let state: string;
   let seen: string | undefined;
+  step(w.app === 'notes' ? 'Ich schreibe in Notes' : 'Ich schreibe den Text');
   try {
     ({ state, seen } = await (w.app === 'notes'
       ? invoke<{ state: string; seen?: string }>('plugin:ultronwrite|notes', { title: w.title ?? '', text })
