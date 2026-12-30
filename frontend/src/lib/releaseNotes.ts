@@ -6,6 +6,17 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.4.0',
+    items: [
+      ['Kein Hängen mehr im Hintergrund', 'Android hatte Ultron nach fünf Minuten eingefroren. Jetzt wacht er auf, sobald du ihn rufst.'],
+      ['Schneller', 'Schweigt eine KI, frage ich gleich die nächste. Wer zuerst antwortet, zählt.'],
+      ['Klüger', 'Bei schweren Fragen denke ich länger nach. Ich sehe selbst im Internet nach und stelle Timer, auch wenn du es umständlich sagst.'],
+      ['Stimme', 'Leiser, tiefer oder langsamer: „Sprich tiefer“, oder in den Einstellungen.'],
+      ['Bildschirm lesen', '„Was siehst du auf meinem Bildschirm?“ Dafür muss Pilot erlaubt sein.'],
+      ['Schluss machen', '„Ich brauche dich nicht mehr“ oder „Schalte dich aus“.'],
+    ],
+  },
+  {
     version: '2.3.0',
     items: [
       ['Ultron läuft im Hintergrund', 'Schalte ihn unter Einstellungen, Hintergrund ein. Er läuft, bis du ihn ausmachst.'],

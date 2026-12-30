@@ -135,17 +135,22 @@ class LiveService : Service() {
         letSleep()
         main.removeCallbacks(patience)
         look = "idle"
+        MainActivity.current?.work(false)
         refresh()
     }
 
     /** Leaves the microphone alone until ready. A page that crashed never says so: then for 90 seconds. */
     private fun hold() {
         away = true
+        MainActivity.current?.work(true)
         cpu.acquire(LiveRules.PATIENCE)
         pageAt = SystemClock.elapsedRealtime()
         main.removeCallbacks(patience)
         main.postDelayed(patience, LiveRules.PATIENCE)
     }
+
+    /** The page has just been hidden: while it works for you it stays awake. */
+    fun nudge() { if (away) MainActivity.current?.work(true) }
 
     private val patience = Runnable { ready() }
 
@@ -156,6 +161,8 @@ class LiveService : Service() {
     // --------------------------------------------------- what the page is told
     private fun event(by: String) {
         hold()
+        look = "listen" // you see at once that it heard you
+        refresh()
         val told = pageAt
         ear.rest { // the page's own recognizer would hear nothing while we record
             if (on !== this || Live.post(by)) return@rest

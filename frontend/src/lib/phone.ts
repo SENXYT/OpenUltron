@@ -224,8 +224,8 @@ export async function fetchHistory(limit = 30): Promise<HistoryEntry[]> {
 // uses the phone's own recognizer and text-to-speech.
 
 /** Listen for one sentence. Resolves '' on silence or no match. */
-export async function listenOnce(lang: string): Promise<string> {
-  const r = await atMost(45_000, invoke<{ text?: string }>('plugin:ultronvoice|listen', { lang }));
+export async function listenOnce(lang: string, offline = false): Promise<string> {
+  const r = await atMost(60_000, invoke<{ text?: string }>('plugin:ultronvoice|listen', { lang, offline }));
   return r?.text ?? '';
 }
 
@@ -237,8 +237,8 @@ function atMost<T>(ms: number, work: Promise<T>): Promise<T | undefined> {
 }
 
 /** *offline*: only a voice that is on the tablet; Google's online voices would get the text. */
-export async function speakNative(text: string, lang: string, male: boolean, rate: number, offline = false): Promise<void> {
-  await atMost(15_000 + (text.length * 160) / Math.max(rate, 0.5), invoke('plugin:ultronvoice|speak', { text, lang, male, rate, offline }));
+export async function speakNative(text: string, lang: string, male: boolean, rate: number, offline = false, pitch = 1, volume = 1): Promise<void> {
+  await atMost(15_000 + (text.length * 160) / Math.max(rate, 0.5), invoke('plugin:ultronvoice|speak', { text, lang, male, rate, offline, pitch, volume }));
 }
 
 export function stopNative(): void {

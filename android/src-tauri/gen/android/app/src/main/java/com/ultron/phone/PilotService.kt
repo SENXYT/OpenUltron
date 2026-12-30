@@ -109,6 +109,16 @@ class PilotService : AccessibilityService() {
 
     private fun hangUp() = calls.toList().forEach { c -> Thread { c.disconnect() }.start() }
 
+    /** The words on the screen, because you asked what is there. Same limits as Pilot: no bank, no passwords, not while locked. */
+    fun showing(): Pair<Boolean, String> {
+        if (!claim()) return false to BUSY
+        return try {
+            val seen = read()
+            if (seen.pkg.isEmpty() || seen.pkg == packageName) false to "Vorne bin nur ich. Öffne zuerst die App, die ich lesen soll, und frag mich dann dort."
+            else true to seen.text
+        } catch (e: Stopped) { false to e.message!! } catch (_: Exception) { false to "Ich konnte den Bildschirm gerade nicht lesen." } finally { running = false }
+    }
+
     /** Does the request, off the main thread. Returns what to tell the user. */
     fun fly(request: String, routes: List<PilotRoute>): String {
         if (!claim()) return BUSY

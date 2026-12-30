@@ -74,6 +74,13 @@ class PilotPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** text: what the app in front shows, or why: a sentence for you. */
+    @Command
+    fun look(invoke: Invoke) {
+        val service = PilotService.on ?: return invoke.reject("off")
+        work.execute { service.showing().let { (ok, said) -> invoke.resolve(JSObject().apply { put(if (ok) "text" else "why", said) }) } }
+    }
+
     /** Watches you do a task once and keeps it under [LessonArgs.name]. No AI sees any of it. */
     @Command
     fun learn(invoke: Invoke) {

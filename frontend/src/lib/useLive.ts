@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { liveAwake, liveBusy, liveReady, liveSet, liveStart, liveState, liveWoken, type Live, type LiveLook, type Woken } from './live';
+import { behind } from './behind';
 import { onNativePhone } from './phone';
 
 const LOOKS: Record<string, LiveLook> = { idle: 'idle', listening: 'listen', thinking: 'think', speaking: 'speak' };
@@ -21,9 +22,9 @@ export function useLive(phase: string, screenOn: boolean, onWoken: (by: 'word' |
     if (!onNativePhone()) return;
     // Android ended it, or the tablet was restarted: you didn't switch it off, so it runs again.
     void refresh().then((s) => {
-      if (s?.wanted && !s.on && !document.hidden) void liveStart({ orb: s.orb, word: s.wordOn }).then(setLive, () => undefined);
+      if (s?.wanted && !s.on && !behind()) void liveStart({ orb: s.orb, word: s.wordOn }).then(setLive, () => undefined);
     });
-    const seen = () => void (!document.hidden && refresh());
+    const seen = () => void (!behind() && refresh());
     document.addEventListener('visibilitychange', seen);
     return () => document.removeEventListener('visibilitychange', seen);
   }, [refresh]);
