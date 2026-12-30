@@ -1729,7 +1729,7 @@ export function UltronPage() {
 
   const answered = useCallback((name: string) => (setBy(name), setLocal(name === 'Gemma')), []);
   const showExtra = useCallback((id: PageId, arg = '') => (setShowSettings(false), setExtra({ id, arg })), []);
-  const pageAi = useCallback<Ctx['ai']>((question, o) => askAi(question, { ...o, answered }), [answered]);
+  const pageAi = useCallback<Ctx['ai']>((question, o) => askAi(question, { ...o, own: o?.own || !!openChat().private, answered }), [answered]);
   const gemmaHere = useCallback(async () => (await gemmaState()).state === 'ready', []);
   const extraCtx = useCallback(
     (own: boolean, signal: AbortSignal): Ctx => ({ own, signal, ai: (question, o) => askAi(question, { ...o, own: own || o?.own, signal, answered }), gemma: gemmaHere, show: showExtra }),
