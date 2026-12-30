@@ -6,8 +6,8 @@ export type Samples = Record<string, Variant[]>;
 
 /** The guide lines of the field, from its top edge. */
 export const LINES = { top: 0.22, mid: 0.4, base: 0.68, low: 0.9 };
-export const WANTED = 3; // times you write each character
-export const MOST = 5;
+export const WANTED = 5; // times you write each character
+export const MOST = 8;
 
 export const GROUPS: [name: string, chars: string[]][] = [
   ['Kleinbuchstaben', [...'abcdefghijklmnopqrstuvwxyz']],

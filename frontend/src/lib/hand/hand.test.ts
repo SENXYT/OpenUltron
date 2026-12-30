@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ink, outline, thin } from './ink';
 import { baselines, closer, DASH, dice, makeFont, other, PAGE, pitch, plain, RULE, shapesOf, signs, syllable, write, type Look, type Placed } from './layout';
-import { ALL, checked, LINES, MOST, nameOf, point, tooSmall, type Samples, type Stroke, type Variant } from './model';
+import { ALL, checked, LINES, MOST, nameOf, point, tooSmall, WANTED, type Samples, type Stroke, type Variant } from './model';
 import { commands, rules } from './page';
 import { pdf } from './pdf';
 
@@ -9,7 +9,7 @@ const line = (...pts: [number, number][]): Stroke => pts.map(([x, y], i) => [x, 
 /** A stick for every character: a different width for each variant, standing on the baseline. */
 const stick = (n: number, high = 0.28): Variant => [line([0.4, LINES.base - high], [0.4, LINES.base - high / 2], [0.4, LINES.base], [0.5, LINES.base], [0.55 + n * 0.01, LINES.base])];
 const all = (chars = ALL, times = 3): Samples => Object.fromEntries(chars.map((c) => [c, Array.from({ length: times }, (_, n) => stick(n))]));
-const LOOK: Look = { paper: 'lined', size: 10, pen: 0.5, lively: 0.5, cursive: false, seed: 1 };
+const LOOK: Look = { paper: 'lined', size: 10, pen: 0.5, lively: 0.5, cursive: false, seed: 1, words: 1, letters: 1, slant: 0, lines: 1 };
 const go = (text: string, look: Partial<Look> = {}, samples = all()) => write(text, makeFont(samples), { ...LOOK, ...look });
 /** The text as it stands on the page, line by line. */
 const read = (out: ReturnType<typeof go>, size = LOOK.size) =>
@@ -22,7 +22,7 @@ describe('samples', () => {
     const { samples, broken } = checked([
       { char: 'a', variants: [good, [[[0.1, NaN, 0.5, 0]]]] },
       { char: 'b', variants: 'x' },
-      { char: 'c', variants: [good, good, good, good, good, good] },
+      { char: 'c', variants: Array(MOST + 1).fill(good) },
       { char: 'd', variants: [[]] },
       { char: 'e', variants: [[[[0.1, 7, 0.5, 0]]]] },
       { char: '__proto__', variants: [good] },
@@ -30,6 +30,11 @@ describe('samples', () => {
     ]);
     expect(samples).toEqual({ a: [good], c: Array(MOST).fill(good) });
     expect(broken).toEqual(['a', 'b', 'd', 'e']);
+  });
+  it('wants five, and keeps the three you wrote before', () => {
+    expect([WANTED, MOST]).toEqual([5, 8]);
+    const three = [stick(0), stick(1), stick(2)];
+    expect(checked([{ char: 'a', variants: three }])).toEqual({ samples: { a: three }, broken: [] });
   });
   it('keeps points inside the field', () => {
     expect(point(-1, 2, 0, -5)).toEqual([0, 1, 0.5, 0]);
@@ -186,6 +191,96 @@ describe('writing', () => {
     };
     expect(spread(0)).toBe(0);
     expect(spread(1)).toBeGreaterThan(spread(0.3));
+  });
+});
+
+describe('spacing, slant and lines', () => {
+  const gaps = (look: Partial<Look>) => {
+    const g = go('nn nn', { lively: 0, ...look }).pages[0].glyphs;
+    return { letter: g[1].x - right(g[0]), word: g[2].x - right(g[1]) };
+  };
+
+  it('keeps words clearly apart, and more or less as you like', () => {
+    const { letter, word } = gaps({});
+    expect(word).toBeGreaterThan(letter * 2.2);
+    expect(gaps({ words: 0.6 }).word).toBeLessThan(word * 0.7);
+    expect(gaps({ words: 1.4 }).word).toBeGreaterThan(word * 1.3);
+    expect(gaps({ words: 0.6, letters: 1.6 }).word).toBeGreaterThan(gaps({ words: 0.6, letters: 1.6 }).letter * 1.5);
+  });
+  it('moves letters closer or further, but never into each other', () => {
+    expect(gaps({ letters: 0.4 }).letter).toBeLessThan(gaps({}).letter);
+    expect(gaps({ letters: 1.6 }).letter).toBeGreaterThan(gaps({}).letter);
+    for (const size of [7, 18])
+      for (const pen of [0.2, 1.2])
+        for (const seed of [1, 2, 3]) {
+          const line = go('nnnunununn', { seed, size, pen, letters: 0.4, lively: 1 }).pages[0].glyphs;
+          const xs = (g: Placed) => shapesOf({ ...g, slant: 0 }, pen).flatMap((p) => p.filter((_, j) => !(j % 2)));
+          for (let i = 1; i < line.length; i++) expect(Math.min(...xs(line[i]))).toBeGreaterThan(Math.max(...xs(line[i - 1])));
+        }
+  });
+  it('leans the letters', () => {
+    const lean = (slant: number) => {
+      const [g] = go('l', { lively: 0, slant }).pages[0].glyphs;
+      const pts = shapesOf(g, 0.5).flatMap((p) => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]));
+      return pts.reduce((a, b) => (b[1] < a[1] ? b : a))[0] - g.x; // where the top is
+    };
+    expect(lean(0.3)).toBeGreaterThan(lean(0) + 0.6);
+    expect(lean(-0.3)).toBeLessThan(lean(0) - 0.6);
+  });
+  it.each(['blank', 'lined', 'squared'] as const)('sets the lines of %s paper further apart', (paper) => {
+    for (const size of [7, 10, 18]) {
+      expect(pitch(paper, size, 1.4)).toBeGreaterThan(pitch(paper, size));
+      if (paper === 'blank') expect(pitch(paper, size, 0.85)).toBeLessThan(pitch(paper, size));
+      else {
+        expect(pitch(paper, size, 0.85)).toBe(pitch(paper, size));
+        expect(pitch(paper, size, 1.4) % RULE[paper].step).toBeCloseTo(0);
+        const printed = rules(paper).map(([, y]) => y);
+        for (const y of baselines(paper, size, 1.4)) expect(printed.some((p) => Math.abs(p - y) < 1e-6)).toBe(true);
+      }
+      expect(baselines(paper, size, 1.4)[0]).toBe(baselines(paper, size)[0]);
+    }
+  });
+});
+
+describe('variation', () => {
+  const five = () => all(ALL, 5);
+  const used = (text: string, c: string, look: Partial<Look> = {}) => go(text, look, five()).pages.flatMap((p) => p.glyphs).filter((g) => g.char === c);
+
+  it('lets all variants take turns', () => {
+    for (const seed of [1, 2, 3]) {
+      const variants = used('e '.repeat(50), 'e', { seed }).map((g) => g.variant);
+      for (let v = 0; v < 5; v++) expect(Math.abs(variants.filter((x) => x === v).length - 10)).toBeLessThanOrEqual(2);
+    }
+  });
+  it('takes a different one for each time in a word', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const page = go('Ananas Banane '.repeat(10), { seed, paper: 'blank' }, five()).pages[0];
+      let word: Placed[] = [];
+      for (const [i, g] of page.glyphs.entries()) {
+        word.push(g);
+        const next = page.glyphs[i + 1];
+        if (next && next.x - right(g) > 0 && next.x - right(g) < 2.5) continue;
+        for (const c of 'an') {
+          const variants = word.filter((w) => w.char === c).map((w) => w.variant);
+          expect(new Set(variants).size).toBe(Math.min(5, variants.length));
+        }
+        word = [];
+      }
+    }
+  });
+  it('mostly avoids the one right above', () => {
+    const page = go('e\n'.repeat(20), { lively: 0 }, five()).pages[0];
+    for (let i = 1; i < page.glyphs.length; i++) expect(page.glyphs[i].variant).not.toBe(page.glyphs[i - 1].variant);
+    expect(other(3, 0, () => 0, [1, 0, 5], new Set([1]), new Set())).toBe(2);
+    expect(other(3, undefined, () => 0, [0, 0, 0], undefined, new Set([0, 1]))).toBe(2);
+    expect(other(2, undefined, () => 0, [0, 0], new Set([0, 1]), new Set([0]))).toBe(1);
+  });
+  it('bends every letter a little, but only when lively', () => {
+    const widths = (lively: number) => new Set(used('e e e e e e e e e e', 'e', { lively }).filter((g) => g.variant === 0).map((g) => g.shape.w));
+    expect(widths(0).size).toBe(1);
+    expect(widths(0.5).size).toBeGreaterThan(1);
+    const w = [...widths(1)];
+    expect(Math.max(...w) / Math.min(...w)).toBeLessThan(1.2); // the same hand
   });
 });
 

@@ -1061,7 +1061,7 @@ class PilotService : AccessibilityService() {
         }
         fun items() = readOnce().items.filter { it.pkg == WriteRules.NOTES }
         fun adds(all: List<Item>) = all.firstOrNull { it.node.isClickable && !it.node.isEditable && WriteRules.newNote(it.label, codeName(it.node)) }
-        var open = inFront(WriteRules.NOTES) && (page()?.blank() == true)
+        var open = inFront(WriteRules.NOTES) && page()?.empty() == true
         if (!open) {
             if (!launch(packageManager.getLaunchIntentForPackage(WriteRules.NOTES) ?: return "noapp")) return null
             val end = SystemClock.uptimeMillis() + 9_000

@@ -3,7 +3,18 @@ import { ink, outline, type InkPoint, type Path } from './ink';
 import { ALL, LINES, type Samples, type Variant } from './model';
 
 export type Paper = 'blank' | 'lined' | 'squared';
-export type Look = { paper: Paper; size: number; pen: number; lively: number; cursive: boolean; seed: number }; // size: height of the writing field; lively: 0 to 1
+export type Look = {
+  paper: Paper;
+  size: number; // height of the writing field
+  pen: number;
+  lively: number; // 0 to 1
+  cursive: boolean;
+  seed: number;
+  words: number; // space between words, 1 is normal
+  letters: number; // space between letters, 1 is normal
+  slant: number; // tangent, added to yours: positive leans to the right
+  lines: number; // distance of the lines, 1 is normal
+};
 
 export const PAGE = { w: 210, h: 297 };
 const LEFT = 20;
@@ -95,7 +106,7 @@ export function makeFont(samples: Samples): Font {
   };
   const widths = [...'abcdeghknopqsuvxyz'].flatMap((c) => own(c)?.shapes.map((s) => s.w) ?? []);
   const usual = widths.length ? widths.reduce((a, b) => a + b, 0) / widths.length : 0.22;
-  return { get, space: Math.min(0.42, Math.max(0.2, usual * 0.95 + 0.07)) };
+  return { get, space: Math.min(0.54, Math.max(0.27, usual * 1.2 + 0.1)) };
 }
 
 // ---------------------------------------------------------------- chance
@@ -124,8 +135,7 @@ export type Placed = {
   y: number; // its baseline
   size: number;
   slant: number; // tangent
-  turn: number; // radians
-  bend: [much: number, a: number, b: number];
+  press: number; // how strong the ink is, 1 is usual
   after?: Placed; // cursive: joined to this one
 };
 export type Gap = { char: string; x: number; y: number; w: number };
@@ -158,16 +168,18 @@ export function signs(word: string): string[] {
   return S ? Array.from(new S('de', { granularity: 'grapheme' }).segment(word), (s) => s.segment) : Array.from(word);
 }
 
-/** How far the lines of writing are apart: on ruled paper always whole lines. */
-export function pitch(paper: Paper, size: number): number {
-  if (paper === 'blank') return size * 0.92;
+/** How far the lines of writing are apart: on ruled paper always whole lines, and never closer than the writing needs. */
+export function pitch(paper: Paper, size: number, lines = 1): number {
+  if (paper === 'blank') return size * 0.92 * lines;
   const { step } = RULE[paper];
-  return step * Math.ceil((size * (paper === 'lined' ? 0.68 : 0.8)) / step - 1e-9);
+  const least = Math.ceil((size * (paper === 'lined' ? 0.68 : 0.8)) / step - 1e-9);
+  return step * (least + (lines > 1 ? Math.max(1, Math.round(least * (lines - 1))) : 0));
 }
 /** The baselines of a page, top to bottom. */
-export function baselines(paper: Paper, size: number): number[] {
-  const step = pitch(paper, size);
-  let y = paper === 'blank' ? 18 + size * 0.6 : paper === 'lined' ? RULE.lined.first + step : RULE.squared.first + 15 + step;
+export function baselines(paper: Paper, size: number, lines = 1): number[] {
+  const step = pitch(paper, size, lines);
+  const usual = pitch(paper, size); // the first line stays where it is
+  let y = paper === 'blank' ? 18 + size * 0.6 : paper === 'lined' ? RULE.lined.first + usual : RULE.squared.first + 15 + usual;
   const out: number[] = [];
   for (; y <= PAGE.h - 12; y += step) out.push(y);
   return out;
@@ -187,20 +199,25 @@ export function write(text: string, font: Font, look: Look): Written {
   const roll = dice(look.seed);
   const noise = () => roll() + roll() - 1;
   const [bigger, leaning, looser] = [drift(roll, 70), drift(roll, 95), drift(roll, 40)];
-  const bases = baselines(paper, size);
+  const bases = baselines(paper, size, look.lines);
   const pages: Page[] = [{ glyphs: [], gaps: [], lines: [] }];
   const missing = new Set<string>();
   const replaced = new Map<string, string>();
   const unknown = new Set<string>();
-  const last = new Map<string, number>();
+  type Used = { last?: number; used: number[] }; // which variants of a character are on the paper already
+  const history = new Map<string, Used>();
+  let here: Placed[] = []; // the line being written
+  let above: Placed[] = []; // and the one before it
   let n = 0; // characters so far: where the hand is in its drift
   let row = -1;
   let wave = drift(roll, 120);
   let slope = 0;
 
   const newLine = () => {
+    [above, here] = [here, []];
     if (++row >= bases.length) {
       row = 0;
+      above = [];
       pages.push({ glyphs: [], gaps: [], lines: [] });
     }
     wave = drift(roll, 120);
@@ -212,39 +229,68 @@ export function write(text: string, font: Font, look: Look): Written {
   const isGap = (g: Placed | Gap): g is Gap => !('shape' in g);
   const ends = (g: Placed | Gap) => g.x + (isGap(g) ? g.w : g.shape.w * g.size);
 
-  /** A word on its own, from x = 0. */
-  const set = (chars: string[]): Word => {
+  /** The space between two letters. However close you want them, the ink never touches. */
+  const room = (loose: number) => Math.max(pen * 1.3 + size * 0.015, pen + size * (0.075 * loose + 0.12 * (look.letters - 1)));
+
+  /** This one time: a little wider or taller, turned or wavy. Too little to notice, but no two letters are alike. */
+  const warp = (s: Shape): Shape => {
+    if (!much) return s;
+    const [sx, sy] = [1 + much * 0.035 * noise(), 1 + much * 0.035 * noise()];
+    const [turn, lean, wave, a, b] = [much * 0.015 * noise(), much * 0.018 * noise(), much * 0.008, roll() * 6.28, roll() * 6.28];
+    return change(s, (p) => {
+      const x = p.x * sx + wave * (Math.sin(9 * p.y + a) - Math.sin(a));
+      const y = p.y * sy + wave * Math.sin(8 * p.x + b);
+      return { x: x - y * lean, y: y + (x - s.w / 2) * turn, k: p.k };
+    });
+  };
+
+  /** A word on its own, from x = 0. `at`: where it will probably stand, to look at what is above. */
+  const set = (chars: string[], at: number): Word => {
     const glyphs: Word['glyphs'] = [];
     let before: Placed | Gap | undefined;
+    const now = new Map<string, Used & { word: Set<number> }>(); // counts only once the word is on the paper
+    // the whole word sits, leans and is sized a little differently
+    const word = {
+      y: size * much * (paper === 'blank' ? 0.014 : 0.003) * noise(),
+      size: 1 + much * 0.018 * noise(),
+      slant: much * 0.016 * noise(),
+    };
     for (const char of chars) {
       n++;
       const entry = font.get(char);
       const loose = 1 + much * (0.13 * looser(n) + 0.09 * noise());
-      const room = pen + size * 0.075 * loose;
+      const from = before ? ends(before) + room(loose) : 0;
       if (!entry) {
         (ALL.includes(char) ? missing : unknown).add(char);
-        const gap: Gap = { char, x: before ? ends(before) + room : 0, y: 0, w: size * (char === char.toLowerCase() ? 0.28 : 0.38) };
+        const gap: Gap = { char, x: from, y: 0, w: size * (char === char.toLowerCase() ? 0.28 : 0.38) };
         glyphs.push(gap);
         before = gap;
         continue;
       }
       if (entry.as) replaced.set(char === DASH ? '-' : char, entry.as);
-      const variant = other(entry.shapes.length, last.get(char), roll);
-      last.set(char, variant);
-      const shape = entry.shapes[variant];
+      let mine = now.get(char);
+      if (!mine) {
+        const h = history.get(char);
+        now.set(char, (mine = { last: h?.last, used: [...(h?.used ?? [])], word: new Set() }));
+      }
+      const over = new Set(above.filter((g) => g.char === char && Math.abs(g.x - at - from) < size * 0.3).map((g) => g.variant));
+      const variant = other(entry.shapes.length, mine.last, roll, mine.used, mine.word, over);
+      mine.last = variant;
+      mine.used[variant] = (mine.used[variant] ?? 0) + 1;
+      mine.word.add(variant);
+      const shape = warp(entry.shapes[variant]);
       const glyph: Placed = {
         char,
         shape,
         variant,
         x: 0,
-        y: size * much * 0.007 * noise(),
-        size: size * (1 + much * (0.028 * bigger(n) + 0.012 * noise())),
-        slant: much * (0.038 * leaning(n) + 0.012 * noise()),
-        turn: much * 0.01 * noise(),
-        bend: [much * 0.008, roll() * 6.28, roll() * 6.28],
+        y: word.y + size * much * 0.007 * noise(),
+        size: size * word.size * (1 + much * (0.022 * bigger(n) + 0.008 * noise())),
+        slant: look.slant + word.slant + much * 0.032 * leaning(n),
+        press: 1 + much * (0.05 * wave(n * 9) + 0.02 * noise()),
       };
       if (before) {
-        glyph.x = ends(before) + room - (isGap(before) ? 0 : Math.min(closer(before.shape, shape), /[.,:;]/.test(before.char + char) ? 0.04 : 1) * size);
+        glyph.x = from - (isGap(before) ? 0 : Math.min(closer(before.shape, shape), /[.,:;]/.test(before.char + char) ? 0.04 : 1) * size);
         if (look.cursive && !isGap(before) && isSmall(before.char) && isSmall(char) && joins(before.shape, shape)) {
           glyph.after = before;
           glyph.x += size * 0.05; // room for the line between them
@@ -262,21 +308,29 @@ export function write(text: string, font: Font, look: Look): Written {
       g.x += x;
       g.y += bases[row] + size * much * (paper === 'blank' ? 0.03 : 0.01) * wave(g.x) + slope * (g.x - LEFT);
       if (isGap(g)) page.gaps.push(g);
-      else page.glyphs.push(g);
+      else {
+        page.glyphs.push(g);
+        here.push(g);
+        const h = history.get(g.char) ?? { used: [] };
+        h.last = g.variant;
+        h.used[g.variant] = (h.used[g.variant] ?? 0) + 1;
+        history.set(g.char, h);
+      }
     }
   };
 
   for (const paragraph of plain(text).replace(/\s+$/, '').split('\n')) {
     newLine();
     const [, before, mark, rest] = /^( *)(?:([-•*·–]|\d{1,3}[.)]) +(?=\S))?(.*)$/.exec(paragraph)!;
-    const space = () => size * font.space * (1 + much * (0.07 * looser(n) + 0.09 * noise()));
+    // always clearly more than between two letters
+    const space = () => Math.max(room(1) * 1.6, size * font.space * look.words * (1 + much * (0.07 * looser(n) + 0.09 * noise())));
     const edge = () => LEFT + much * 0.5 * noise() + Math.min(8, before.length) * size * 0.14;
     let from = LEFT;
     let x = edge();
     let start = true; // nothing on this line yet
     let indent = Math.min(8, before.length) * size * 0.14;
     if (mark) {
-      const bullet = set(signs(/\d/.test(mark) ? mark : '-'));
+      const bullet = set(signs(/\d/.test(mark) ? mark : '-'), x);
       put(bullet.glyphs, x);
       indent += Math.max(size * (/\d/.test(mark) ? 0.8 : 0.55), bullet.w + size * font.space); // the lines below start under the text, not under the dash
       from = LEFT + indent;
@@ -295,19 +349,25 @@ export function write(text: string, font: Font, look: Look): Written {
       }
       // "Donau-Dampfer" may end a line after its hyphen
       for (const [i, part] of (piece.match(/.+?\p{L}-(?=\p{L})|.+/gu) ?? []).entries()) {
-        const word = set(signs(part));
-        if (i) x += pen + size * 0.075;
-        if (!start && x + word.w > RIGHT) next();
+        const chars = signs(part);
+        if (i) x += room(1);
+        const count = n;
+        let word = set(chars, x);
+        if (!start && x + word.w > RIGHT) {
+          next();
+          n = count;
+          word = set(chars, x); // again: something else is above it now
+        }
         let { glyphs } = word;
         // longer than a whole line: break it with a hyphen
         while (glyphs.length > 3 && x + ends(glyphs[glyphs.length - 1]) > RIGHT) {
-          const dash = set(['-']);
-          let cut = glyphs.findIndex((g) => x + ends(g) + pen + size * 0.075 + dash.w > RIGHT);
+          const dash = set(['-'], x);
+          let cut = glyphs.findIndex((g) => x + ends(g) + room(1) + dash.w > RIGHT);
           cut = Math.min(glyphs.length - 2, Math.max(2, cut));
           cut = syllable(glyphs.map((g) => g.char).join(''), cut);
           const head = glyphs.slice(0, cut);
           if (LETTER.test(glyphs[cut - 1].char) && LETTER.test(glyphs[cut].char)) {
-            for (const g of dash.glyphs) g.x += ends(head[cut - 1]) + pen + size * 0.075;
+            for (const g of dash.glyphs) g.x += ends(head[cut - 1]) + room(1);
             head.push(...dash.glyphs);
           }
           put(head, x);
@@ -327,11 +387,17 @@ export function write(text: string, font: Font, look: Look): Written {
   return { pages, missing: [...missing], replaced: [...replaced], unknown: [...unknown] };
 }
 
-/** Never the same variant twice in a row, if there is another one. */
-export function other(count: number, last: number | undefined, roll: () => number): number {
-  if (last === undefined || count < 2) return Math.floor(roll() * count);
-  const i = Math.floor(roll() * (count - 1));
-  return i >= last ? i + 1 : i;
+/**
+ * Which variant comes next. Never the same twice in a row; if possible none that is in this word already or right above;
+ * of the rest the one used least, so all of them take turns.
+ */
+export function other(count: number, last: number | undefined, roll: () => number, used: number[] = [], word?: Set<number>, above?: Set<number>): number {
+  const all = Array.from({ length: count }, (_, i) => i);
+  const least = Math.min(...all.map((i) => used[i] ?? 0));
+  const cost = all.map((i) => (i === last ? 1000 : 0) + (word?.has(i) ? 100 : 0) + (above?.has(i) ? 10 : 0) + (used[i] ?? 0) - least);
+  const cheapest = Math.min(...cost);
+  const best = all.filter((i) => cost[i] === cheapest);
+  return best[Math.floor(roll() * best.length)];
 }
 
 /** How much two characters may move together, the o under the T, before they would touch. */
@@ -356,11 +422,8 @@ export function joins(a: Shape, b: Shape): boolean {
 
 // ---------------------------------------------------------------- onto the page
 function onPage(g: Placed, p: InkPoint): InkPoint {
-  const [much, a, b] = g.bend;
-  const x = (p.x + much * (Math.sin(9 * p.y + a) - Math.sin(a))) * g.size;
-  const y = (p.y + much * Math.sin(8 * p.x + b)) * g.size;
-  const lean = x - y * g.slant;
-  return { x: g.x + lean * Math.cos(g.turn) - y * Math.sin(g.turn), y: g.y + lean * Math.sin(g.turn) + y * Math.cos(g.turn), k: p.k };
+  const y = p.y * g.size;
+  return { x: g.x + p.x * g.size - y * g.slant, y: g.y + y, k: p.k * g.press };
 }
 
 /** The ink of one character, as shapes to fill. */

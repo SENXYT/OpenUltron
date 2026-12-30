@@ -42,7 +42,7 @@ export function WritingField({ value, name, active, penOnly, onStroke, onUndo, o
     const c = canvas.current!;
     const fit = () => {
       const px = Math.round(c.clientWidth * Math.min(3, devicePixelRatio || 1));
-      if (px && c.width !== px) c.width = c.height = px;
+      if (px && (c.width !== px || c.height !== px)) c.width = c.height = px; // a new canvas is 300 by 150
       if (live.current) live.current.box = c.getBoundingClientRect(); // you turned the tablet while writing
       draw();
     };
