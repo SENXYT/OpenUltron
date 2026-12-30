@@ -113,6 +113,10 @@ Tagebuch, Schriftproben, private Chats und Passwörter werden nie abgeglichen.
   `bag.ts` (Tasche, auch im Abend-Check), `week.ts` (Wochenrückblick).
 - **Widget:** `DayWidget.kt`, Stunden aus `Untis.data`, Aufgaben schickt `alerts.ts`.
 
+**Stand:** 3.1.0 veröffentlicht (`tablet-v3.1.0-b33`), wartet auf den Test des Nutzers an Tablet und Handy. Endprüfung gemacht, 8 Funde behoben.
+Offen: nichts davon am echten Gerät, mit echtem WebUntis oder echtem GitHub-Speicher geprüft. Fotos und Lösungen der Hausaufgaben werden nicht abgeglichen, nur die Aufgaben.
+Die Prüfung „Rust advisories (frontend/src-tauri)“ auf main ist rot: ein Paket der PC-App, die hier niemand benutzt („lint“ scheitert nur deshalb mit).
+
 ## Bauen im Container
 
 - Den Bau von Hand starten: `gh api -X POST repos/SENXYT/OpenUltron/actions/workflows/android.yml/dispatches -f ref=main`. Meldet GitHub „Actions has been disabled“
