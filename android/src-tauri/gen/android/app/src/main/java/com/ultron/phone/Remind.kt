@@ -65,6 +65,10 @@ object RemindRules {
     fun due(times: List<Long>, now: Long): Pair<List<Int>, Long?> =
         times.indices.filter { times[it] <= now + 1000 && times[it] > now - MISSED } to times.filter { it > now + 1000 }.minOrNull()
 
+    /** Minutes left of the time you are in; [times]: from, to, from, to … null: in none. */
+    fun left(times: List<Long>, now: Long): Long? =
+        times.chunked(2).firstOrNull { it.size == 2 && now >= it[0] && now < it[1] }?.let { (it[1] - now + 59_999) / 60_000 }
+
     /** The next time the clock shows that. */
     fun next(now: Long, hour: Int, minute: Int, zone: TimeZone = TimeZone.getDefault()): Long = Calendar.getInstance(zone).run {
         timeInMillis = now
@@ -129,12 +133,37 @@ object Remind {
 
     fun changed() { watched = null }
 
+    // -------------------------------------------------- Lernzeit (frontend/src/lib/extras/focus.ts)
+    private class Learning(val times: List<Long>, val apps: Set<String>) // when you work: from, to, from, to …
+    private var learning: Learning? = null
+
+    fun focus(c: Context, times: List<Long>, apps: List<String>) {
+        kept(c).edit { putString("focus", JSONObject().put("times", JSONArray(times)).put("apps", JSONArray(apps)).toString()) }
+        learning = Learning(times, apps.toSet())
+    }
+    private fun learned(c: Context): Learning = learning ?: runCatching {
+        val o = JSONObject(kept(c).getString("focus", "{}")!!)
+        val times = o.getJSONArray("times")
+        val apps = o.getJSONArray("apps")
+        Learning((0 until times.length()).map { times.getLong(it) }, (0 until apps.length()).map { apps.getString(it) }.toSet())
+    }.getOrDefault(Learning(emptyList(), emptySet())).also { learning = it }
+
+    /** An app you wanted to leave alone, while you are at work. */
+    private fun learning(c: Context, app: String) {
+        val l = learned(c)
+        if (app !in l.apps) return
+        val left = RemindRules.left(l.times, System.currentTimeMillis()) ?: return
+        notify(c, "learning".hashCode(), "Du hast gerade Lernzeit", if (left == 1L) "Noch eine Minute, dann ist Pause." else "Noch $left Minuten, dann ist Pause.",
+            Live.app(c).putExtra(ASK, "page:focus").putExtra(KEY, key(c)))
+    }
+
     /** Another app came to the front. */
     fun opened(c: Context, app: String) {
         if (app == front || app == "com.android.systemui" || Live.locked(c)) return
         // The keyboard has a window of its own: you are still in the same app.
         if (Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$app/") == true) return
         front = app
+        learning(c, app)
         val mine = watched ?: rules(c).map { it.app }.filter { it.isNotEmpty() }.toSet().also { watched = it }
         if (app !in mine) return
         val now = System.currentTimeMillis()

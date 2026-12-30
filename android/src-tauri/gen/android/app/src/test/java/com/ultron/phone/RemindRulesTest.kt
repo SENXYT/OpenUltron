@@ -55,4 +55,14 @@ class RemindRulesTest {
         assertEquals(emptyList<Int>() to 30 * h, RemindRules.due(listOf(30 * h), 20 * h))
         assertEquals(emptyList<Int>() to null, RemindRules.due(emptyList(), 20 * h))
     }
+
+    @Test fun minutesLeftOfTheLernzeit() {
+        val m = 60_000L
+        val times = listOf(0L, 25 * m, 30 * m, 55 * m)
+        assertEquals(25L, RemindRules.left(times, 0))
+        assertEquals(1L, RemindRules.left(times, 25 * m - 1))
+        assertEquals(null, RemindRules.left(times, 25 * m)) // the break is yours
+        assertEquals(5L, RemindRules.left(times, 50 * m))
+        assertEquals(null, RemindRules.left(emptyList(), 5))
+    }
 }

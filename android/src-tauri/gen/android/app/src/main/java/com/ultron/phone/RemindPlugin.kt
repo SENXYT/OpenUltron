@@ -35,6 +35,8 @@ class RemindArgs {
     var minute: Int = 0
     var title: String = ""
     var alerts: List<AlertArgs> = emptyList()
+    var times: List<Long> = emptyList()
+    var apps: List<String> = emptyList()
 }
 
 @InvokeArg
@@ -177,6 +179,14 @@ class RemindPlugin(private val activity: Activity) : Plugin(activity) {
         if (a.id.isEmpty() || a.hour !in 0..23 || a.minute !in 0..59) return answer(invoke, "failed")
         Remind.schedule(activity, Remind.Daily(a.id, a.hour, a.minute, a.title, a.text))
         answer(invoke, "done")
+    }
+
+    /** When you want to learn, and the apps that would keep you from it. Empty: it is over. */
+    @Command
+    fun focus(invoke: Invoke) {
+        val a = invoke.parseArgs(RemindArgs::class.java)
+        main.post { Remind.focus(activity, a.times.take(50), a.apps.take(50)) }
+        invoke.resolve(now())
     }
 
     /** All notifications to come: the list from before goes. */

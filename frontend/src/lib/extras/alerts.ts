@@ -4,12 +4,13 @@ import { isNo, isYes } from '../notices';
 import { onNativePhone } from '../phone';
 import { school } from '../school/school';
 import { agenda, occurrences, parse } from './agenda';
+import { focusAlerts } from './focus';
 import { KEPT } from './keep';
 import { readTasks, type Task } from './tasks';
 import type { Extra } from './types';
 import { day0, sayClock } from './when';
 
-export type Alert = { id: string; at: number; title: string; text: string; page: 'calendar' | 'tasks' | 'homework' };
+export type Alert = { id: string; at: number; title: string; text: string; page: 'calendar' | 'tasks' | 'homework' | 'focus' };
 const AHEAD = 21; // days
 const EVE = 17; // o'clock, the day before
 const LAST = 20; // and once more, when homework is still open
@@ -76,7 +77,7 @@ let sent = '';
 /** Hands Android the whole list, if it is a new one. */
 export async function plan(): Promise<May | null> {
   if (!onNativePhone()) return null;
-  const all = alertsOn() ? alerts() : [];
+  const all = [...focusAlerts(), ...(alertsOn() ? alerts() : [])];
   const text = JSON.stringify(all);
   if (text === sent) return null;
   const may = await invoke<May>('plugin:ultronremind|plan', { alerts: all }).catch(() => null);
@@ -98,7 +99,7 @@ export const alarms: Extra = {
     let soon = 0;
     const go = async () => {
       const may = await plan();
-      if (!may || may.notes || !alertsOn() || localStorage.getItem(ASKED) || !alerts().length) return;
+      if (!may || may.notes || !alertsOn() || localStorage.getItem(ASKED) || !(alerts().length || focusAlerts().length)) return;
       localStorage.setItem(ASKED, '1');
       h.answer({
         said: 'Damit ich dich an Termine und Aufgaben erinnern kann, muss ich Benachrichtigungen schicken dürfen. Soll ich Android danach fragen?',

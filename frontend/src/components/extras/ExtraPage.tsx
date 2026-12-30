@@ -13,6 +13,7 @@ const PAGES = {
   read: lazy(() => import('./ReadPage')),
   reminders: lazy(() => import('./RemindersPage')),
   grades: lazy(() => import('./GradesPage')),
+  focus: lazy(() => import('./FocusPage')),
   sync: lazy(() => import('./SyncPage')),
   dock: lazy(() => import('./DockPage')),
   calendar: lazy(() => import('./CalendarPage')),
