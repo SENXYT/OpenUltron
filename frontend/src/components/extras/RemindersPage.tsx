@@ -1,3 +1,4 @@
+import { DEVICE } from '../../lib/device';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { MapPin } from 'lucide-react';
 import { mayRemind, readRules, removePlace, removeRule, savePlace, sayRule, type Kept, type May } from '../../lib/extras/remind';
@@ -61,7 +62,7 @@ export default function RemindersPage({ onClose, ask }: PageProps) {
         <button className="xp-btn go" disabled={!name.trim() || busy}>Ort merken</button>
       </form>
       {note && <p className="xp-small" role="status">{note}</p>}
-      <p className="xp-small">Orte bleiben nur auf dem Tablet. Wecker und Erinnerungen zu einer Uhrzeit stehen in deiner Uhr-App.</p>
+      <p className="xp-small">Orte bleiben nur auf dem {DEVICE}. Wecker und Erinnerungen zu einer Uhrzeit stehen in deiner Uhr-App.</p>
     </Frame>
   );
 }

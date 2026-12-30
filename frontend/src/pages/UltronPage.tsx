@@ -1,3 +1,4 @@
+import { DEVICE } from '../lib/device';
 import { liveBusy, liveFront, liveState, liveStop } from '../lib/live';
 import { useLive } from '../lib/useLive';
 import { needsFront, NOT_BEHIND, UNLOCK, unsure, worksLocked } from '../lib/locked';
@@ -7,7 +8,7 @@ import type React from 'react';
 import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
 import { authHeaders, fetchUltronDiagnostics, synthesizeSpeech, transcribeAudio } from '../lib/api';
-import { cameraCommand, checkLink, dropQueue, fetchHistory, hub, hudListening, isSynced, listenOnce, loadLink, localModel, logTurn, LOOK_SAID, askedLook, lookCommand, onNativePhone, onPhone, onWebPhone, saveLink, setupLink, shownLook, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
+import { LINKED, cameraCommand, checkLink, dropQueue, fetchHistory, hub, hudListening, isSynced, listenOnce, loadLink, localModel, logTurn, LOOK_SAID, askedLook, lookCommand, onNativePhone, onPhone, onWebPhone, saveLink, setupLink, shownLook, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { conversation, deleteChat, MAIN, MAX_LINES, newChat, openChat, readChats, renameChat, saveTurn, setLines, setPrivate, switchChat, type ChatLine, type Chats } from '../lib/chats';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { awake, giveUp, playOut } from '../lib/awake';
@@ -46,6 +47,8 @@ import { asUltron, characterWish, nameOf, TONES, type Tone } from '../lib/charac
 import { clearSteps, step, stepFailed, stepsDone } from '../lib/steps';
 import type { Answer, Ctx, PageId } from '../lib/extras/types';
 import { WriteCard } from '../components/WriteCard';
+import { schoolNote } from '../lib/school/plan';
+import { startSync } from '../lib/sync/shared';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
 import { dropReply, noticeAsk, noticeCommand, replyWaits } from '../lib/notices';
@@ -171,12 +174,14 @@ const RING_S = MAX_UTTERANCE_MS / 1000 + 2;
 const HISTORY_LIMIT = 12;
 const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
 const NEW_CHAT = /^\W*(ultron\W+)?((starte|beginne|öffne|mach)( bitte)? )?((ein|einen|eine) )?neue[ns]? (chat|gespräch|unterhaltung)( (starten|beginnen|bitte))?\W*$|^\W*(ultron\W+)?vergiss (das|dieses|unser|den|diesen) (gespräch|chat)\W*$|^\W*(ultron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(ultron\W+)?forget (this|our) (conversation|chat)\W*$/i;
-const NO_GEMMA = 'Das ist privat, deshalb darf nur Gemma den Text schreiben. Gemma ist noch nicht auf dem Tablet. Lade es unter Einstellungen, KI und Schlüssel.';
+const NO_GEMMA = `Das ist privat, deshalb darf nur Gemma den Text schreiben. Gemma ist noch nicht auf dem ${DEVICE}. Lade es unter Einstellungen, KI und Schlüssel.`;
 const PRIVATE = 'Privat · Gemma'; // shown under a line no online AI sees
 const asLog = (lines: (ChatLine & { from?: string })[]): Line[] => lines.map((e) => ({ role: e.role, text: e.text, own: e.private || undefined, meta: e.private ? PRIVATE : e.from === 'phone' ? 'phone' : undefined }));
 /** What the model gets of an earlier chat: nothing from before the last "new conversation". */
 const asHistory = (lines: ChatLine[]): Turn[] =>
   lines.filter((e) => e.ts > Number(localStorage.getItem(FRESH_KEY) || 0)).slice(-10).map((e) => ({ role: e.role === 'ultron' ? 'assistant' : 'user', content: e.text, private: e.private }));
+const lastWords = (turns: Turn[], own: boolean) =>
+  turns.filter((t) => t.content && (own || !t.private)).slice(-10).map((t) => `${t.role === 'user' ? 'Nutzer' : 'Assistent'}: ${t.content.slice(0, 800)}`).join('\n');
 const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
 // Saying just one of these while Ultron talks stops it, with no reply.
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b/i;
@@ -235,12 +240,12 @@ function tabletPrompt(s: Settings, brief: boolean): string {
     return (
       `Dein Name ist ${name}. ` +
       tone.brief +
-      'Du bist der ruhige, freundliche Assistent auf dem Tablet des Nutzers und sprichst laut. ' +
+      `Du bist der ruhige, freundliche Assistent auf dem ${DEVICE} des Nutzers und sprichst laut. ` +
       'Antworte direkt auf die Frage, ohne Begrüßung und ohne dich vorzustellen. Nur wenn jemand fragt, wer du bist, sag, dass du ' + name + ' bist. ' +
       `Schreib Zahlen mit Ziffern. Bist du nicht sicher, sag: Das weiß ich nicht sicher. ${rest}`
     );
   return (
-    `Du bist ${name}, der ruhige, genaue und freundliche persönliche Assistent auf dem Tablet des Nutzers. Du sprichst laut. ${tone.rule}` +
+    `Du bist ${name}, der ruhige, genaue und freundliche persönliche Assistent auf dem ${DEVICE} des Nutzers. Du sprichst laut. ${tone.rule}` +
     `Fragt jemand, wer du bist, sag: Ich bin ${name}, dein persönlicher Assistent. ` +
     'Nenne dich nie Gemma, Nemotron, Gemini, GPT oder anders. ' +
     `Die Spracherkennung verhört sich manchmal: Ergibt eine Frage keinen Sinn, frag kurz nach. Weißt du etwas nicht sicher, sag das. ${rest}`
@@ -356,6 +361,10 @@ function pickBrowserVoice(name: string): SpeechSynthesisVoice | undefined {
     voices.find((v) => /^en/i.test(v.lang))
   );
 }
+
+const schoolText = (note: string) => note && `\n\n${note}\n`;
+/** For Gemma every line costs time: the timetable only when it is about school. */
+const ABOUT_SCHOOL = /(?<!\p{L})(?:schul\p{L}*|hausaufgabe\p{L}*|klausur\p{L}*|unterricht\p{L}*|stundenplan|stunden?|fach|fächer|lern\p{L}*|test|arbeit|lehrer\p{L}*|raum)(?!\p{L})/iu;
 
 export function UltronPage() {
   const navigate = useNavigate();
@@ -486,7 +495,7 @@ export function UltronPage() {
       setChats(change());
       return true;
     } catch {
-      setLog((l) => [...l, { role: 'system', text: 'Auf dem Tablet ist kein Platz mehr für Chats, deshalb ist das nicht gespeichert. Lösche zuerst einen alten Chat.' }]);
+      setLog((l) => [...l, { role: 'system', text: `Auf dem ${DEVICE} ist kein Platz mehr für Chats, deshalb ist das nicht gespeichert. Lösche zuerst einen alten Chat.` }]);
       return false;
     }
   }, []);
@@ -513,6 +522,16 @@ export function UltronPage() {
     if (!historyRef.current.length || (historyRef.current === known && run === runIdRef.current)) historyRef.current = asHistory(past);
     return ok;
   }, [pullChat]);
+  useEffect(() => {
+    if (!onNativePhone()) return;
+    const linked = () => setPhoneLink(loadLink());
+    window.addEventListener(LINKED, linked);
+    let dead = false;
+    let stop = () => {};
+    // The key to the shared store lies in the vault.
+    void hydrateVault().then(() => !dead && (stop = startSync()));
+    return () => ((dead = true), stop(), window.removeEventListener(LINKED, linked));
+  }, []);
   useEffect(() => {
     let dead = false;
     void hydrateVault().then(() => {
@@ -1360,8 +1379,8 @@ export function UltronPage() {
       const gemmaReady = onNativePhone() && (!isSynced() || secret) && (await gemmaState()).state === 'ready';
       if (runId !== runIdRef.current) return;
       if (secret && !gemmaReady && !NEW_CHAT.test(text)) {
-        const why = hits.length && !asksPrivate ? `Das hast du mir gesagt: ${hits.join('. ')}.` : 'Das ist privat, deshalb darf nur Gemma antworten. Gemma ist noch nicht auf dem Tablet. Lade es unter Einstellungen, KI und Schlüssel. Ich habe nichts gesendet.';
-        say({ role: 'ultron', text: why, meta: 'Auf dem Tablet' });
+        const why = hits.length && !asksPrivate ? `Das hast du mir gesagt: ${hits.join('. ')}.` : `Das ist privat, deshalb darf nur Gemma antworten. Gemma ist noch nicht auf dem ${DEVICE}. Lade es unter Einstellungen, KI und Schlüssel. Ich habe nichts gesendet.`;
+        say({ role: 'ultron', text: why, meta: `Auf dem ${DEVICE}` });
         go('speaking');
         await playBrowser(why, runId);
         if (runId !== runIdRef.current) return;
@@ -1424,7 +1443,7 @@ export function UltronPage() {
       const hard = alonePhone && !secret && needsThought(text, s.mind);
       // The online AIs may look things up by themselves, and do small things too as long as they have read nothing from outside.
       const canLook = alonePhone && !secret && !visionRef.current && !screen;
-      const looked = (canLook ? TOOLS_NOTE : hands) + (alonePhone && loadLink().shareMemory && !locked ? memoryNote() : '') + found;
+      const looked = (canLook ? TOOLS_NOTE : hands) + (alonePhone && loadLink().shareMemory && !locked ? memoryNote() : '') + (canLook && !locked ? schoolText(schoolNote()) : '') + found;
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
       const talk = locked ? historyRef.current.slice(-1) : historyRef.current; // locked: nothing of what you said before
@@ -1495,7 +1514,7 @@ export function UltronPage() {
       if (runId !== runIdRef.current) return;
       if (!online && !alone.length) {
         historyRef.current.pop();
-        say({ role: 'system', text: 'Ich brauche zuerst eine KI: Füge einen kostenlosen Schlüssel hinzu oder lade Gemma auf das Tablet.' });
+        say({ role: 'system', text: `Ich brauche zuerst eine KI: Füge einen kostenlosen Schlüssel hinzu oder lade Gemma auf das ${DEVICE}.` });
         setSetup('start');
         abortRef.current = null;
         return resume();
@@ -1633,7 +1652,7 @@ export function UltronPage() {
             // Gemma gets the short rules and no worked example: every word costs it time.
             ask: (route) =>
               route.name === 'Gemma'
-                ? [{ role: 'system', content: systemPrompt(s, true) + hands + (locked ? '' : memoryNote()) + found + notes + language }, ...forGemma(talk).slice(-HISTORY_LIMIT)]
+                ? [{ role: 'system', content: systemPrompt(s, true) + hands + (locked ? '' : memoryNote() + (ABOUT_SCHOOL.test(text) ? schoolText(schoolNote()) : '')) + found + notes + language }, ...forGemma(talk).slice(-HISTORY_LIMIT)]
                 : [{ ...messages[0], content: messages[0].content + notes }, ...messages.slice(1)],
             image,
             signal: abort.signal,
@@ -1657,7 +1676,7 @@ export function UltronPage() {
               const own = secret || (name === 'Gemma' && !loadLink().shareMemory && !!memoryNote());
               historyRef.current[historyRef.current.length - 1].private = own || undefined;
               offlineVoice.current = own;
-              author = name === 'Gemma' ? (secret ? PRIVATE : 'Gemma auf dem Tablet') : name;
+              author = name === 'Gemma' ? (secret ? PRIVATE : `Gemma auf dem ${DEVICE}`) : name;
               if (before && said.text) feed(' ');
             }
             if (said.text) (stepsDone(), feed(said.text));
@@ -1700,7 +1719,7 @@ export function UltronPage() {
         }
       }
       // Saved before it is spoken: a reply you stop listening to stays in the chat.
-      const kept = secret || yours || (author === 'Gemma auf dem Tablet' && !loadLink().shareMemory && !!memoryNote());
+      const kept = secret || yours || (author === `Gemma auf dem ${DEVICE}` && !loadLink().shareMemory && !!memoryNote());
       if (full && kept) {
         const asked = historyRef.current[historyRef.current.length - 1];
         if (asked) asked.private = true;
@@ -1735,7 +1754,7 @@ export function UltronPage() {
   const pageAi = useCallback<Ctx['ai']>((question, o) => askAi(question, { ...o, own: o?.own || !!openChat().private, answered }), [answered]);
   const gemmaHere = useCallback(async () => (await gemmaState()).state === 'ready', []);
   const extraCtx = useCallback(
-    (own: boolean, signal: AbortSignal): Ctx => ({ own, signal, ai: (question, o) => askAi(question, { ...o, own: own || o?.own, signal, answered }), gemma: gemmaHere, show: showExtra }),
+    (own: boolean, signal: AbortSignal): Ctx => ({ own, signal, ai: (question, o) => askAi(question, { ...o, own: own || o?.own, signal, answered }), talk: () => lastWords(historyRef.current, own), gemma: gemmaHere, show: showExtra }),
     [answered, gemmaHere, showExtra],
   );
 
@@ -1787,7 +1806,7 @@ export function UltronPage() {
         await announceRef.current(a.said);
       }).catch(() => undefined);
     };
-    const stop = listenExtras({ announce: (text) => answer({ said: text }), show: (id, arg) => (id === 'dock' && coveredRef.current ? undefined : showExtra(id, arg)), ask: (said) => askRef.current(said), answer, ctx: () => extraCtx(!!openChat().private, new AbortController().signal) });
+    const stop = listenExtras({ announce: (text) => answer({ said: text }), show: (id, arg) => (id === 'dock' && coveredRef.current ? undefined : showExtra(id, arg)), ask: (said) => askRef.current(said), answer, busy: () => extraWaits() || !quiet(), ctx: () => extraCtx(!!openChat().private, new AbortController().signal) });
     return () => ((over = true), stop());
   }, [extraCtx, showExtra]);
 

@@ -6,6 +6,19 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '3.1.0',
+    items: [
+      ['Aufgaben landen auf der Liste', 'Erzählst du mir, was du noch machen musst, trage ich es selbst ein, auch mit Datum. „Setz die Aufgaben auf die Liste“ geht auch.'],
+      ['Eigener Kalender', 'Termine wiederholen, ändern und löschen, mit Erinnerung. Stundenplan, Klausuren und Fälliges stehen mit drin.'],
+      ['WebUntis', 'Schule suchen, anmelden, fertig. Fällt eine Stunde aus, melde ich mich sofort mit einer Benachrichtigung.'],
+      ['Hausaufgaben', 'Antippen, Seiten fotografieren, lösen lassen. Die Lösung kommt in deiner Handschrift in den Ordner des Fachs. Tafelfotos auch.'],
+      ['Handy und Tablet', 'Beide Geräte bleiben auf demselben Stand, verschlossen über deinen privaten Speicher bei GitHub.'],
+      ['Lernen', 'Lernplan vor Klausuren, Lernzeit mit Pausen, Noten mit Schnitt und geschätzter Abi-Note.'],
+      ['Abend und Woche', 'Der Abend-Check sagt, was du einpacken musst und was noch offen ist. Sonntags gibt es einen Wochenrückblick.'],
+      ['Widget', 'Nächste Stunde und offene Aufgaben auf dem Startbildschirm: lang drücken, Widgets, Mein Ultron.'],
+    ],
+  },
+  {
     version: '3.0.0',
     items: [
       ['Alltag', 'Tagebuch per Sprache, ein kurzer Abend-Check und ein Morgenbriefing mit Terminen und Aufgaben. Das Tagebuch bleibt auf dem Tablet.'],

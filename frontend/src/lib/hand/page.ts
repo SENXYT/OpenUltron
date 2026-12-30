@@ -1,7 +1,7 @@
 /** Draws a finished page: on a canvas (preview, PNG) or as PDF commands. */
 import type { Path } from './ink';
 import { PAGE, RULE, shapesOf, type Page, type Paper } from './layout';
-import { pdf } from './pdf';
+import { pdf, type Photo } from './pdf';
 
 export type Sheet = { paper: Paper; color: string; pen: number };
 
@@ -65,8 +65,10 @@ export function commands(page: Page, look: Sheet): string {
 
 const breath = () => new Promise((r) => setTimeout(r)); // lets the screen show how far it is
 
-export const makePdf = (pages: Page[], look: Sheet, onPage: (i: number) => void) =>
-  pdf(pages.length, async (i) => {
+/** photos: a page for each, after the writing. */
+export const makePdf = (pages: Page[], look: Sheet, onPage: (i: number) => void, photos: Photo[] = []) =>
+  pdf(pages.length + photos.length, async (i) => {
+    if (i >= pages.length) return photos[i - pages.length];
     onPage(i);
     await breath();
     return commands(pages[i], look);

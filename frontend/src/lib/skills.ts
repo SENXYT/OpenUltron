@@ -3,19 +3,33 @@
  * The facts are looked up first and handed to the AI with your question, so any AI can use them, Gemma too.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { shelf } from './extras/keep';
 import { step } from './steps';
 
 // ------------------------------------------------------------------- remember
 const MEMORY = 'ultron.phone.memory';
-const load = (): string[] => {
+type Fact = { id: string; text: string; edited?: number };
+export const factShelf = shelf<Fact>('ultron.phone.facts', (f) => typeof f.text === 'string');
+const idOf = (text: string) => text.toLowerCase();
+/** Up to 3.0 they were bare sentences. They join the others before anything is read, changed or shared. */
+function adopt(): void {
   try {
-    const kept = JSON.parse(localStorage.getItem(MEMORY) || '[]');
-    return Array.isArray(kept) ? kept.filter((x) => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
+    const old = localStorage.getItem(MEMORY);
+    if (old === null) return;
+    let kept: unknown = [];
+    try { kept = JSON.parse(old); } catch { /* unreadable: nothing to bring along */ }
+    const texts = Array.isArray(kept) ? kept.filter((x): x is string => typeof x === 'string') : [];
+    factShelf.merge(texts.map((text, i) => ({ id: idOf(text), text, edited: i + 1 })));
+    localStorage.removeItem(MEMORY);
+  } catch { /* no room, or no storage: the old list stays for the next time */ }
+}
+adopt();
+const load = (): string[] => (adopt(), factShelf.read().sort((a, b) => (a.edited ?? 0) - (b.edited ?? 0)).map((f) => f.text));
+const MOST = 100; // all of it goes along with your questions
+/** The oldest first. The same sentence is the same entry on every device. */
+const save = (items: string[]) => {
+  if (!factShelf.save(items.map((text) => ({ id: idOf(text), text })))) throw new Error('full');
 };
-const save = (items: string[]) => localStorage.setItem(MEMORY, JSON.stringify(items.slice(-50)));
 const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 // What Ultron remembers goes to your AI with each question, so these never get in.
 const SECRET =
@@ -25,7 +39,9 @@ const NO_SECRETS = 'Passwörter, Codes und Kartennummern merke ich mir nicht.';
 const CALL = /^(?:(?:hey|ok|okay|hallo)[\s,]+)?(?:ultron[\s,.!]+)?(?:(?:please|bitte|(?:kannst|könntest|würdest) du|mal)[\s,]+)*/i;
 const keep = (items: string[], fact: string) => {
   if (SECRET.test(fact)) return NO_SECRETS;
-  save([...items.filter((x) => x.toLowerCase() !== fact.toLowerCase()), fact]);
+  const others = items.filter((x) => idOf(x) !== idOf(fact));
+  if (others.length >= MOST) return `Ich habe mir schon ${others.length} Sachen gemerkt, mehr geht nicht. Sag zuerst „Vergiss …“ zu etwas Altem.`;
+  save([...others, fact]);
   return `Gemerkt: ${fact}.`;
 };
 /** The one entry with all the words of *about*, forgotten; null when none has them. */

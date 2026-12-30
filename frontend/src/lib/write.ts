@@ -3,6 +3,7 @@
  * into the box of another app (WritePlugin.kt). It is never sent: that stays with you. Your own words need no AI; only a text you
  * want composed, or a list without commas that can't be told apart, asks one.
  */
+import { DEVICE } from './device';
 import { invoke } from '@tauri-apps/api/core';
 import { step } from './steps';
 
@@ -281,8 +282,8 @@ function told(state: string, w: Writing): string {
     case 'self': return `Öffne zuerst die App, in die ich schreiben soll, und sag es dann noch einmal. ${COPY}`;
     case 'blocked': return 'In Apps für Geld, Passwörter und Berechtigungen schreibe ich nicht.';
     case 'password': return 'Passwörter, Codes und Kartennummern schreibe ich nicht. Das machst du bitte selbst.';
-    case 'noapp': return `${notes ? 'Samsung Notes' : `Eine App namens ${where}`} finde ich auf diesem Tablet nicht. ${COPY}`;
-    case 'locked': return 'Das Tablet ist gesperrt. Entsperre es zuerst, dann schreibe ich.';
+    case 'noapp': return `${notes ? 'Samsung Notes' : `Eine App namens ${where}`} finde ich auf diesem ${DEVICE} nicht. ${COPY}`;
+    case 'locked': return `Das ${DEVICE} ist gesperrt. Entsperre es zuerst, dann schreibe ich.`;
     case 'stopped': return 'Okay, ich habe aufgehört.';
     case 'busy': return `Pilot arbeitet gerade noch. Halte ihn zuerst an. ${COPY}`;
     case 'behind': return `Das geht aus dem Hintergrund erst, wenn du „Über anderen Apps einblenden“ erlaubst: Einstellungen, Hintergrund. ${COPY}`;

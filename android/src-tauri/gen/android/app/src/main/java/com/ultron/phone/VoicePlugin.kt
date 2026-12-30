@@ -33,11 +33,15 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
+import com.google.zxing.EncodeHintType
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -74,6 +78,11 @@ class VoicesArgs {
 class QrArgs {
     var gray: String = "" // base64, one brightness byte per pixel
     var width: Int = 0
+}
+
+@InvokeArg
+class CodeArgs {
+    var text: String = ""
 }
 
 /**
@@ -454,6 +463,15 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             "" // no code in this picture
         })
         invoke.resolve(out)
+    }
+
+    /** A code for your other device to scan: rows of 0 and 1. */
+    @Command
+    fun code(invoke: Invoke) {
+        val text = invoke.parseArgs(CodeArgs::class.java).text
+        if (text.isEmpty() || text.length > 1500) return invoke.reject("Das passt nicht in einen Code.")
+        val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.CHARACTER_SET to "UTF-8", EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L))
+        invoke.resolve(JSObject().put("rows", (0 until m.height).joinToString("\n") { y -> (0 until m.width).joinToString("") { x -> if (m.get(x, y)) "1" else "0" } }))
     }
 
     // ------------------------------------------------- its own ears: the download

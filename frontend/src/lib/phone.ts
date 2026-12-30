@@ -31,6 +31,7 @@ export type PhoneLink = {
   openrouter: string;
   google: string;
   groq: string;
+  sync: string; // the shared store of your devices (lib/sync/sync.ts), as JSON
   claude: string;
   openai: string;
   paid: Paid | ''; // the one paid AI you switched on, if any
@@ -52,6 +53,7 @@ const DEFAULTS: PhoneLink = {
   openrouter: '',
   google: '',
   groq: '',
+  sync: '',
   claude: '',
   openai: '',
   paid: '',
@@ -84,7 +86,7 @@ function keyFromSetupLink(link: PhoneLink): PhoneLink {
   const key = new URLSearchParams(window.location.hash.slice(1)).get('pair')?.trim();
   if (!key) return link;
   const paired = { ...link, key };
-  saveLink(paired);
+  keepLink(paired);
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
   return paired;
 }
@@ -102,7 +104,11 @@ export function loadLink(): PhoneLink {
   return onWebPhone() ? keyFromSetupLink(link) : link;
 }
 
-export function saveLink(l: PhoneLink): void {
+/** sync changes only through saveSync: a settings page may still hold the link from before. */
+export const saveLink = (l: PhoneLink): void => keepLink({ ...l, sync: loadLink().sync });
+export const saveSync = (sync: string): void => keepLink({ ...loadLink(), sync });
+export const LINKED = 'ultron:link'; // a window event: the link changed outside the settings
+function keepLink(l: PhoneLink): void {
   const cleanAddress = l.address.trim().replace(/\/+$/, '');
   const full = { ...l, address: cleanAddress };
   if (useVault()) {
@@ -356,9 +362,12 @@ export const LOOK_SAID = { orb: 'Zurück zur Kugel.', humanoid: 'Ich wechsle in 
 
 type Msg = { role: string; content: string };
 /** Standalone phone: put the camera picture into the last question (OpenAI image format). */
-export function withImage(messages: Msg[], image: string | null): object[] {
-  if (!image || !messages.length) return messages;
+/** One picture is what the camera sees. A list is what the question itself says it is: pages of a book, a board. */
+export type Pictures = string | string[] | null;
+export function withImage(messages: Msg[], image: Pictures): object[] {
+  if (!image?.length || !messages.length) return messages;
   const last = messages[messages.length - 1];
+  if (Array.isArray(image)) return [...messages.slice(0, -1), { role: last.role, content: [{ type: 'text', text: last.content }, ...image.map((url) => ({ type: 'image_url', image_url: { url } }))] }];
   const text =
     `${last.content}\n\n(This picture is what my phone camera sees right now. Answer from it. Name things exactly, ` +
     'read any text, and say so if you cannot tell. If two pictures are side by side, they are my back and front cameras.)';

@@ -2,6 +2,9 @@
 import { useState } from 'react';
 import { briefPrefs, CITY_KEY, setBriefPrefs, type BriefPrefs } from '../../lib/brief';
 import { dailyTimes, setDaily, type Daily, type Times } from '../../lib/extras/schedule';
+import { plan } from '../../lib/extras/alerts';
+import { offers, setOffers } from '../../lib/extras/study';
+import { setWeek, weekOn } from '../../lib/extras/week';
 import { Card, Switch } from '../PhoneSettings';
 
 const PARTS: [keyof BriefPrefs, string, string][] = [
@@ -21,9 +24,13 @@ type Props = {
   onPrefs: (p: BriefPrefs) => void;
   onCity: (city: string) => void;
   onTime: (id: Daily, at: string | null) => void;
+  week?: boolean;
+  exams?: boolean;
+  onExams?: (on: boolean) => void;
+  onWeek?: (on: boolean) => void;
 };
 
-export function BriefCard({ prefs, city, times, note, onPrefs, onCity, onTime }: Props) {
+export function BriefCard({ prefs, city, times, note, onPrefs, onCity, onTime, week, onWeek, exams, onExams }: Props) {
   const daily = (id: Daily, name: string, about: string) => (
     <>
       <Switch name={name} now={about} on={!!times[id]} onFlip={(on) => onTime(id, on ? FIRST[id] : null)} />
@@ -50,6 +57,8 @@ export function BriefCard({ prefs, city, times, note, onPrefs, onCity, onTime }:
       <Card>
         {daily('morning', 'Jeden Morgen erinnern', 'Eine Benachrichtigung zum Briefing')}
         {daily('evening', 'Jeden Abend erinnern', 'Eine Benachrichtigung zum Abend-Check')}
+        {onWeek && <Switch name="Wochenrückblick" now="Sonntags um 18 Uhr eine Benachrichtigung" on={!!week} onFlip={onWeek} />}
+        {onExams && <Switch name="Lernplan vorschlagen" now="Fragt einmal, wenn eine Klausur näher kommt" on={!!exams} onFlip={onExams} />}
       </Card>
       {note && <p className="jv-hint" role="alert">{note}</p>}
     </fieldset>
@@ -61,6 +70,8 @@ export function BriefSettings() {
   const [city, setCity] = useState(() => localStorage.getItem(CITY_KEY) ?? '');
   const [times, setTimes] = useState(dailyTimes);
   const [note, setNote] = useState('');
+  const [week, setWeekOn] = useState(weekOn);
+  const [exams, setExams] = useState(offers);
   return (
     <BriefCard
       prefs={prefs}
@@ -77,6 +88,10 @@ export function BriefSettings() {
         setNote('');
         void setDaily(id, at).then((ok) => (setTimes(dailyTimes()), ok || setNote(NO_NOTIFY)));
       }}
+      week={week}
+      exams={exams}
+      onExams={(on) => (setOffers(on), setExams(on))}
+      onWeek={(on) => (setWeek(on), setWeekOn(on), void plan())}
     />
   );
 }

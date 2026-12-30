@@ -2,6 +2,7 @@
  * Your diary by voice. Saving and reading need no AI; only the summary of a week asks Gemma on the tablet. Nothing of it
  * goes online or into a log, and every answer is yours alone.
  */
+import { DEVICE } from '../device';
 import { isNo, isYes } from '../notices';
 import { deleteEntry, loadEntries, putEntry, type Entry } from './diaryStore';
 import { bare, type Answer, type Ctx, type Extra } from './types';
@@ -126,7 +127,7 @@ async function read(want: { q: string; last: boolean }): Promise<Answer> {
 }
 
 async function summary(q: string, ctx: Ctx): Promise<Answer> {
-  if (!(await ctx.gemma())) return own('Zusammenfassen kann nur Gemma auf dem Tablet, und die ist noch nicht geladen. Speichern und Vorlesen geht auch ohne sie.');
+  if (!(await ctx.gemma())) return own(`Zusammenfassen kann nur Gemma auf dem ${DEVICE}, und die ist noch nicht geladen. Speichern und Vorlesen geht auch ohne sie.`);
   const day = pastDay(q) ?? { from: day0(new Date(), -6), to: day0(new Date(), 1) };
   const list = (await loadEntries()).filter((e) => e.at >= day.from.getTime() && e.at < day.to.getTime());
   if (!list.length) return own('In dieser Zeit steht nichts in deinem Tagebuch.');

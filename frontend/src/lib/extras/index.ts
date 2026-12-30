@@ -1,19 +1,27 @@
 import { parseCommand, runCommand } from '../commands';
 import { worksLocked } from '../locked';
 import { isNo, isYes } from '../notices';
+import { alarms } from './alerts';
+import { bag } from './bag';
 import { calendar } from './calendar';
 import { circle } from './circle';
 import { diary } from './diary';
 import { evening } from './evening';
+import { focusTime } from './focus';
+import { grades } from './grades';
+import { homework } from './homework';
 import { morning } from './morning';
 import { read } from './read';
 import { remind } from './remind';
+import { schoolExtra } from './school';
+import { study } from './study';
 import { tasks } from './tasks';
 import { bare, type Answer, type Ctx, type Extra, type Hooks } from './types';
 import { dock } from './dock';
+import { week } from './week';
 
 /** The first one that answers wins. */
-const EXTRAS: Extra[] = [remind, evening, morning, diary, calendar, circle, read, tasks, dock];
+const EXTRAS: Extra[] = [remind, evening, morning, diary, study, bag, week, homework, grades, schoolExtra, calendar, circle, read, focusTime, tasks, dock, alarms];
 
 const PATIENCE = 3 * 60_000; // an answer that comes later belongs to something else
 const LATE = 10 * 60_000;
@@ -22,7 +30,8 @@ let waiting: (Answer & { next: NonNullable<Answer['next']>; since: number }) | n
 const STOP = /^(?:stopp?|abbrechen|abbruch|brich ab|vergiss es|lass (?:es|gut sein)|doch nicht)$/iu;
 const NOTHING = /^(?:egal|nichts)$/iu;
 
-export const extraWaits = (now = Date.now()): boolean => !!waiting && now - waiting.since < (waiting.stopped ? WRITING : PATIENCE);
+const fresh = (now = Date.now()): boolean => !!waiting && now - waiting.since < (waiting.stopped ? WRITING : PATIENCE);
+export const extraWaits = (now = Date.now()): boolean => fresh(now) && !waiting!.soft;
 /** What he says about it, if he has something to say. */
 export function dropExtra(): string | undefined {
   const left = extraWaits() ? waiting?.stopped : undefined;
@@ -49,10 +58,10 @@ const keep = (a: Answer | null) => {
 
 /** What Ultron says, or null when the sentence is for somebody else. */
 export async function extraCommand(said: string, ctx: Ctx, all = EXTRAS): Promise<Answer | null> {
-  const open = extraWaits() ? waiting : null;
+  const open = fresh() ? waiting : null;
   waiting = null;
   if (open) {
-    if (STOP.test(bare(said)) || (!open.stopped && NOTHING.test(bare(said)))) return { said: open.stopped ?? 'Okay, ich lasse es.', own: open.own };
+    if (!open.soft && (STOP.test(bare(said)) || (!open.stopped && NOTHING.test(bare(said))))) return { said: open.stopped ?? 'Okay, ich lasse es.', own: open.own };
     const command = bare(said).split(' ').length > 2 ? parseCommand(said) : null;
     // "Stell einen Timer auf 10 Minuten" is no answer. In the diary he does it and asks on.
     if (command && !(open.stopped && worksLocked(command))) return hear(said, ctx, all);

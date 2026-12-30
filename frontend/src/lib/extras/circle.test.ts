@@ -14,7 +14,7 @@ import { ASKS, circle, startCircle, type Circled } from './circle';
 import type { Answer, Ctx, Hooks } from './types';
 
 const IMAGE = 'data:image/jpeg;base64,AAAA';
-let asked: { ask: string; o?: { own?: boolean; image?: string } }[] = [];
+let asked: { ask: string; o?: { own?: boolean; image?: string | string[] } }[] = [];
 let reply: string | ((ask: string) => string | Promise<string>) = 'Das ist ein Satz.';
 let gemma = false;
 let own = false;

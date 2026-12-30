@@ -1,3 +1,4 @@
+import { DEVICE } from '../lib/device';
 import { useCallback, useEffect, useState } from 'react';
 import { errorText } from '../lib/brain';
 import { earsDelete, earsGet, earsState, type EarsState } from '../lib/phone';
@@ -19,9 +20,9 @@ export function EarsStep() {
     <section className="pu ps-pu" aria-label="Eigene Ohren">
       <b>Eigene Ohren</b>
       {s === 'ready' ? (
-        <p>Fertig. Ultron versteht dich jetzt selbst, auf dem Tablet und ohne Internet. Dein Ton geht nicht an Google.</p>
+        <p>Fertig. Ultron versteht dich jetzt selbst, auf dem {DEVICE} und ohne Internet. Dein Ton geht nicht an Google.</p>
       ) : (
-        <p>Damit versteht Ultron dich selbst, auch wenn Androids Spracherkennung nicht antwortet. Kostenlos, ohne Internet, kein Ton verlässt das Tablet.</p>
+        <p>Damit versteht Ultron dich selbst, auch wenn Androids Spracherkennung nicht antwortet. Kostenlos, ohne Internet, kein Ton verlässt das {DEVICE}.</p>
       )}
       {(s === 'none' || s === 'failed') && (
         <>

@@ -6,9 +6,13 @@ import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Base64
+import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -31,6 +35,20 @@ class ShareFile {
 class ShareArgs {
     var files: Array<ShareFile> = emptyArray()
     var to: String = "" // "notes": straight to Samsung Notes
+}
+
+@InvokeArg
+class FileArgs {
+    var name: String = ""
+    var mime: String = ""
+    var data: String = "" // base64
+    var subject: String = "" // its folder in Dokumente/Schule
+    var tree: String = "" // the folder you chose instead
+}
+
+@InvokeArg
+class FolderArgs {
+    var old: String = "" // the one it takes the place of: the right to it is given back
 }
 
 /**
@@ -67,6 +85,110 @@ class SharePlugin(private val activity: Activity) : Plugin(activity) {
             }
             JSObject().apply { put("where", if (picture) "Bilder/Mein Ultron" else "Downloads/Mein Ultron") }
         }
+    }
+
+    /**
+     * School papers (frontend/src/lib/school/filing.ts), into the folder of the subject. {where, name}: what to tell you,
+     * {lost}: the folder you chose is gone, so it lies in the usual one. Never over a file that is there.
+     */
+    @Command
+    fun file(invoke: Invoke) = off(invoke, "Das konnte ich nicht ablegen. Ist der Speicher voll?") {
+        val a = invoke.parseArgs(FileArgs::class.java)
+        val bytes = read(listOf(ShareFile().apply { name = a.name; mime = a.mime; data = a.data })).single()
+        val name = ShareRules.name(a.name.replace("..", "."), a.mime)
+        val chosen = if (a.tree.isEmpty()) null else try { intoTree(Uri.parse(a.tree), name, a.mime, bytes) } catch (_: Exception) { null }
+        if (chosen == null && Build.VERSION.SDK_INT < 29) throw Refused("Dieses Android ist zu alt zum Speichern. Wähle einen eigenen Ordner oder gib es an Notes weiter.")
+        val (where, kept) = chosen ?: ("Dokumente/Schule/${ShareRules.folder(a.subject)}" to intoDocuments(ShareRules.folder(a.subject), name, a.mime, bytes))
+        JSObject().apply {
+            put("where", where)
+            put("name", kept)
+            put("lost", a.tree.isNotEmpty() && chosen == null)
+        }
+    }
+
+    /** What it is called in the end. */
+    private fun intoDocuments(subject: String, name: String, mime: String, bytes: ByteArray): String {
+        val resolver = activity.contentResolver
+        val folder = "${Environment.DIRECTORY_DOCUMENTS}/Schule/$subject/"
+        val all = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val title = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME)
+        // Only our own files are listed; next to somebody else's Android itself chooses a free name.
+        val taken = resolver.query(all, title, "${MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf(folder), null)?.use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "") } } ?: emptyList()
+        val about = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, ShareRules.free(name, taken))
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val file = resolver.insert(all, about)!!
+        try {
+            resolver.openOutputStream(file)!!.use { it.write(bytes) }
+            resolver.update(file, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } catch (e: Exception) {
+            resolver.delete(file, null, null) // no half file
+            throw e
+        }
+        return resolver.query(file, title, null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: ShareRules.free(name, taken)
+    }
+
+    /** Its folder and its name. Throws when the folder is gone or no longer ours. */
+    private fun intoTree(tree: Uri, name: String, mime: String, bytes: ByteArray): Pair<String, String> {
+        val resolver = activity.contentResolver
+        if (resolver.persistedUriPermissions.none { it.uri == tree && it.isWritePermission }) throw IllegalStateException()
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        val title = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        val folder = DocumentsContract.buildDocumentUriUsingTree(tree, root)
+        val called = titleOf(folder) ?: throw IllegalStateException()
+        val taken = resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, root), title, null, null, null)!!.use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "") } }
+        val file = DocumentsContract.createDocument(resolver, folder, mime, ShareRules.free(name, taken))!!
+        try {
+            resolver.openOutputStream(file)!!.use { it.write(bytes) }
+        } catch (e: Exception) {
+            try { DocumentsContract.deleteDocument(resolver, file) } catch (_: Exception) { }
+            throw e
+        }
+        return called to (titleOf(file) ?: name)
+    }
+
+    private fun titleOf(document: Uri): String? =
+        activity.contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+
+    /** Android's page to choose a folder. {uri, name}, or nothing when you left it. */
+    @Command
+    fun folder(invoke: Invoke) = try {
+        startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(KEEP or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), "folderChosen")
+    } catch (_: Exception) {
+        invoke.reject("Auf diesem Gerät kann man keinen Ordner auswählen.")
+    }
+
+    @ActivityCallback
+    fun folderChosen(invoke: Invoke, result: ActivityResult) {
+        val tree = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || tree == null) return invoke.resolve(JSObject())
+        off(invoke, "Diesen Ordner darf ich nicht benutzen. Nimm einen anderen.") {
+            activity.contentResolver.takePersistableUriPermission(tree, KEEP)
+            val old = invoke.parseArgs(FolderArgs::class.java).old
+            if (old.isNotEmpty() && Uri.parse(old) != tree) release(old)
+            JSObject().apply {
+                put("uri", tree.toString())
+                put("name", titleOf(DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))) ?: "")
+            }
+        }
+    }
+
+    @Command
+    fun letgo(invoke: Invoke) = off(invoke, "") {
+        release(invoke.parseArgs(FolderArgs::class.java).old)
+        JSObject()
+    }
+
+    private fun release(tree: String) = try { activity.contentResolver.releasePersistableUriPermission(Uri.parse(tree), KEEP) } catch (_: Exception) { }
+
+    /** The full photos the camera app left in our own folder (RustWebChromeClient.kt), once the page has its small copies. */
+    @Command
+    fun shots(invoke: Invoke) = off(invoke, "") {
+        activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES)?.listFiles { f -> f.name.startsWith("JPEG_") && f.name.endsWith(".jpg") }?.forEach { it.delete() }
+        JSObject()
     }
 
     /** {to}: "notes", or "menu" when Android's share menu opened. */
@@ -128,6 +250,7 @@ class SharePlugin(private val activity: Activity) : Plugin(activity) {
 
     private companion object {
         const val NOTES = "com.samsung.android.app.notes"
+        const val KEEP = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }
 }
 
@@ -170,6 +293,19 @@ object ShareRules {
             .trim { it == '.' || it.isWhitespace() }
             .take(80).trimEnd()
         return clean.ifEmpty { "Handschrift" } + end
+    }
+
+    /** The folder of a subject: one name, never a way out of Dokumente/Schule. */
+    fun folder(raw: String): String = raw
+        .replace(Regex("""[\p{Cc}\p{Cf}<>:"|?*%]"""), "").replace(Regex("""\s*[/\\]+\s*"""), "-").replace(Regex("""\.{2,}"""), ".")
+        .trim { it == '.' || it == '-' || it.isWhitespace() }.take(50).trimEnd { it == '.' || it.isWhitespace() }
+        .ifEmpty { "Sonstiges" }
+
+    /** The name, or "name (2)" when the folder has it already. */
+    fun free(name: String, taken: Collection<String>): String {
+        val used = taken.mapTo(HashSet()) { it.lowercase() }
+        val end = name.substringAfterLast('.')
+        return generateSequence(2) { it + 1 }.map { "${name.substringBeforeLast('.')} ($it).$end" }.let { sequenceOf(name) + it }.first { it.lowercase() !in used }
     }
 
     /** The same name twice would overwrite the first page. */

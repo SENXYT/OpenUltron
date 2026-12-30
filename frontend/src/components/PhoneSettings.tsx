@@ -1,3 +1,4 @@
+import { DEVICE } from '../lib/device';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, Ear, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, PenLine, Sparkles, Drama, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage, why } from '../lib/brain';
@@ -29,7 +30,7 @@ export const pageBefore = (page: SettingsPage): SettingsPage | null => (page ===
 const TITLES: Record<SettingsPage, string> = {
   menu: 'Einstellungen',
   ai: 'KI und Schlüssel',
-  gemma: 'Gemma auf dem Tablet',
+  gemma: `Gemma auf dem ${DEVICE}`,
   other: 'Andere KI',
   pilot: 'Pilot',
   live: 'Hintergrund',
@@ -66,23 +67,30 @@ const HELP: [title: string, text: string, say?: string][] = [
   ['Sofortbefehle', 'Wecker, Timer, Musik, Lautstärke und Apps öffnen gehen sofort und ohne KI.', 'Stell einen Timer auf 10 Minuten'],
   ['Im Hintergrund', 'Schalte unter Einstellungen, Hintergrund „Ultron läuft“ ein. Dann reicht sein Name, auch in anderen Apps. Sag ihn, warte kurz und stell dann deine Frage.', 'Ultron'],
   ['Schreiben lassen', 'In Samsung Notes oder in eine andere App: „Schreib hier: …“ nimmt das Feld, in dem du bist. Gesendet wird nie etwas. Klappt es nicht, kannst du den Text kopieren.', 'Schreib in Notes eine Einkaufsliste mit Milch, Eiern und Brot'],
-  ['Meine Handschrift', 'Schreib jedes Zeichen ein paar Mal mit dem S Pen. Danach schreibt Ultron Texte in deiner Schrift. Die Schriftproben bleiben auf dem Tablet.', 'Schreib in meiner Handschrift: Liebe Oma, danke für das Geschenk!'],
+  ['Meine Handschrift', `Schreib jedes Zeichen ein paar Mal mit dem S Pen. Danach schreibt Ultron Texte in deiner Schrift. Die Schriftproben bleiben auf dem ${DEVICE}.`, 'Schreib in meiner Handschrift: Liebe Oma, danke für das Geschenk!'],
   ['Bildschirm lesen', 'Ultron liest die App, die gerade vorne ist, nur wenn du danach fragst. Der Text geht an die KI. Dafür muss Pilot erlaubt sein. Bank-Apps und Passwörter liest er nie.', 'Was siehst du auf meinem Bildschirm?'],
-  ['Tagebuch', 'Bleibt nur auf dem Tablet, ohne Online-KI. Lesen, sichern und löschen: Einstellungen, Alltag und Extras.', 'Tagebuch: Heute war ich im Schwimmbad'],
+  ['Tagebuch', `Bleibt nur auf dem ${DEVICE}, ohne Online-KI. Lesen, sichern und löschen: Einstellungen, Alltag und Extras.`, 'Tagebuch: Heute war ich im Schwimmbad'],
   ['Morgen und Abend', '„Morgenbriefing“ nennt Termine, Aufgaben, Wetter und Nachrichten. Der Abend-Check fragt dich kurz nach deinem Tag.', 'Abend-Check'],
-  ['Kalender', 'Ultron liest deine Termine auf dem Tablet und trägt neue ein, wenn du Ja sagst. Ändern und löschen musst du in der Kalender-App.', 'Trag morgen um 15 Uhr Zahnarzt ein'],
-  ['Aufgaben', 'Eine Liste zum Abhaken. „Hak Milch ab“ geht auch.', 'Setz Milch auf die Liste'],
+  ['Kalender', 'Termine, Stundenplan und Fälliges an einem Ort. Du kannst Termine wiederholen, ändern und löschen, auch per Stimme. Ultron erinnert dich.', 'Trag jeden Montag um 18 Uhr Training ein'],
+  ['Aufgaben', 'Was du ihm erzählst, setzt Ultron selbst auf die Liste, auf Wunsch mit Datum. „Hak Milch ab“ geht auch.', 'Ich muss bis Freitag das Referat fertig machen'],
+  ['Schule', 'Melde dich einmal bei WebUntis an: Einstellungen, Alltag und Extras, Schule. Fällt etwas aus, bekommst du eine Benachrichtigung.', 'Was habe ich morgen in der Schule?'],
+  ['Hausaufgaben', 'Tippe auf eine Hausaufgabe und mach Fotos von den Seiten. Ultron löst sie, auf Wunsch in deiner Handschrift, und legt sie in den Ordner des Fachs.', 'Zeig meine Hausaufgaben'],
+  ['Lernplan', 'Verteilt das Lernen vor einer Klausur auf freie Zeiten in deinem Kalender.', 'Mach mir einen Lernplan für Mathe'],
+  ['Lernzeit', '25 Minuten lernen, 5 Minuten Pause. Öffnest du dabei TikTok, erinnert dich Ultron. Dafür muss Pilot erlaubt sein.', 'Starte die Lernzeit'],
+  ['Noten', 'Schnitt, Punkte und eine geschätzte Abi-Note.', 'Ich habe 11 Punkte in der Mathe-Klausur'],
+  ['Tasche packen', 'Was morgen dran ist, was mit muss und was noch nicht gemacht ist. Steht auch im Abend-Check.', 'Was muss ich für morgen einpacken?'],
+  ['Handy und Tablet', 'Beide auf demselben Stand: Einstellungen, Alltag und Extras, Geräte abgleichen.'],
   ['Stift-Kreis', 'Kreise in irgendeiner App etwas ein, dann lass es erklären, übersetzen oder ausrechnen. Nur dieser Ausschnitt geht an die KI. Dafür muss Pilot erlaubt sein.', 'Stift-Kreis'],
   ['Handschrift lesen', 'Schreib mit dem S Pen oder nimm ein Foto. Daraus wird Text, eine Aufgabe oder ein Termin.', 'Lies meine Handschrift'],
-  ['Erinnern in Apps und an Orten', 'Bei Apps muss Pilot erlaubt sein, bei Orten muss Ultron im Hintergrund laufen. Orte bleiben auf dem Tablet.', 'Erinnere mich an die Hausaufgaben, wenn ich YouTube öffne'],
+  ['Erinnern in Apps und an Orten', `Bei Apps muss Pilot erlaubt sein, bei Orten muss Ultron im Hintergrund laufen. Orte bleiben auf dem ${DEVICE}.`, 'Erinnere mich an die Hausaufgaben, wenn ich YouTube öffne'],
   ['Ladegerät-Modus', 'Uhr, Wetter, Termine und die Kugel als Vollbild. Auf Wunsch von selbst beim Laden.', 'Ladegerät-Modus'],
   ['Charakter', 'Gib ihm einen anderen Namen, einen anderen Ton oder eine andere Farbe. Einstellungen, Charakter.', 'Sei witziger'],
   ['Stimme ändern', 'Leiser, lauter, tiefer, höher, langsamer oder schneller.', 'Sprich etwas tiefer'],
   ['Aufhören', 'Danach wartet Ultron wieder auf seinen Namen. „Schalte dich aus“ beendet ihn ganz.', 'Ich brauche dich nicht mehr'],
   ['Etwas zeigen', 'Tippe auf die Kamera, halte sie auf eine Speisekarte, eine Pflanze oder eine Seite und frag.', 'Übersetze das'],
   ['Apps bedienen lassen', 'Tippe auf das Fadenkreuz und sag die Aufgabe. Pilot fragt vor dem Senden, Kaufen und Löschen. STOPP hält ihn an.', 'Öffne den Rechner und rechne 5 plus 4'],
-  ['Merken', 'Ultron merkt sich, was du ihm sagst, auf dem Tablet.', 'Merk dir, dass ich auf Ebene 3 parke'],
-  ['Privat', 'Fängt dein Satz mit „privat“ oder „Tagebuch“ an, antwortet nur Gemma auf dem Tablet. Mit dem Schloss über dem Chat gilt das für den ganzen Chat.', 'Privat: Wie schlafe ich besser ein?'],
+  ['Merken', `Ultron merkt sich, was du ihm sagst, auf dem ${DEVICE}.`, 'Merk dir, dass ich auf Ebene 3 parke'],
+  ['Privat', `Fängt dein Satz mit „privat“ oder „Tagebuch“ an, antwortet nur Gemma auf dem ${DEVICE}. Mit dem Schloss über dem Chat gilt das für den ganzen Chat.`, 'Privat: Wie schlafe ich besser ein?'],
   ['Aussehen wechseln', 'Tippe oben auf die Figur.'],
 ];
 
@@ -140,7 +148,7 @@ export function PhoneSettings(p: Props) {
         {page === 'menu' && (
           <>
             <Card>
-              {!web && <Row icon={KeyRound} name="KI und Schlüssel" now={clouds.join(', ') || (gemma?.state === 'ready' ? 'Gemma auf dem Tablet' : 'Kostenlosen Schlüssel hinzufügen')} onClick={() => go('ai')} />}
+              {!web && <Row icon={KeyRound} name="KI und Schlüssel" now={clouds.join(', ') || (gemma?.state === 'ready' ? `Gemma auf dem ${DEVICE}` : 'Kostenlosen Schlüssel hinzufügen')} onClick={() => go('ai')} />}
               {!web && <Row icon={Crosshair} name="Pilot" now="Welche KI ihn steuern darf" onClick={() => go('pilot')} />}
               {!web && <Row icon={Ear} name="Hintergrund" now={p.live?.on ? (p.live.wordOn && p.live.word ? 'Ultron läuft und hört auf seinen Namen' : 'Ultron läuft') : 'Aus. Ultron auch in anderen Apps benutzen'} onClick={() => go('live')} />}
               <Row icon={Monitor} name="Dein PC" now={!web && link.standalone ? 'Nicht benutzt' : p.linked ? 'Verbunden' : (web || link.address) && link.key ? 'Antwortet nicht' : 'Nicht verbunden'} onClick={() => go('pc')} />
@@ -151,7 +159,7 @@ export function PhoneSettings(p: Props) {
               <Row icon={MessageSquareText} name="Gespräch" now={`${s.replyStyle === 'short' ? 'Kurze' : 'Ausführliche'} Antworten${s.callMe ? `, nennt dich ${s.callMe}` : ''}`} onClick={() => go('talk')} />
               <Row icon={Palette} name="Aussehen" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
               {!web && <Row icon={PenLine} name="Meine Handschrift" now="Texte in deiner eigenen Schrift" onClick={p.onHand} />}
-              {!web && <Row icon={Sparkles} name="Alltag und Extras" now="Tagebuch, Aufgaben, Kalender, Erinnerungen, Ladegerät-Modus" onClick={() => go('extras')} />}
+              {!web && <Row icon={Sparkles} name="Alltag und Extras" now="Kalender, Aufgaben, Schule, Noten, Tagebuch und mehr" onClick={() => go('extras')} />}
             </Card>
             <Card>
               <Row icon={CircleHelp} name="Info und Hilfe" now={web ? 'Was du sagen kannst, Datenschutz' : `Version ${APP_VERSION}`} onClick={() => go('about')} />
@@ -163,7 +171,7 @@ export function PhoneSettings(p: Props) {
           <>
             <div className="pu ps-pu"><KeyStep link={link} onSave={p.onSave} /></div>
             <Card>
-              <Row name="Gemma auf dem Tablet" now={gemma?.state === 'ready' ? 'Bereit, geht ohne Internet' : 'Privat und kostenlos, ohne Schlüssel. 2,5 GB'} onClick={() => go('gemma')} />
+              <Row name={`Gemma auf dem ${DEVICE}`} now={gemma?.state === 'ready' ? 'Bereit, geht ohne Internet' : 'Privat und kostenlos, ohne Schlüssel. 2,5 GB'} onClick={() => go('gemma')} />
               <Row name="Andere KI" now={link.cloudKey ? 'Schlüssel da' : 'Jeder Dienst mit OpenAI-Adresse'} onClick={() => go('other')} />
             </Card>
             <Card>
@@ -209,7 +217,7 @@ export function PhoneSettings(p: Props) {
                 Stimme kommt von
                 <select value={s.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
                   <option value="ultron">Ultron (tief, metallisch, Englisch)</option>
-                  <option value="browser">Tablet (sofort)</option>
+                  <option value="browser">{DEVICE} (sofort)</option>
                   <option value="kokoro">Kokoro (dein PC, etwa 3 s je Satz)</option>
                 </select>
               </label>
@@ -249,7 +257,7 @@ export function PhoneSettings(p: Props) {
                 <button className="jv-reset" onClick={p.onTry}>Probe hören</button>
                 <p className="jv-hint">Du kannst es auch sagen: „Sprich leiser“, „Sprich tiefer“ oder „Sprich normal“.</p>
                 <Card>
-                  <Switch name="Nur auf dem Tablet zuhören" now="Kein Ton geht an Google. Mit eigenen Ohren ist das immer so" on={s.earsOffline} onFlip={(on) => update({ earsOffline: on })} />
+                  <Switch name={`Nur auf dem ${DEVICE} zuhören`} now="Kein Ton geht an Google. Mit eigenen Ohren ist das immer so" on={s.earsOffline} onFlip={(on) => update({ earsOffline: on })} />
                 </Card>
               </>
             )}
@@ -303,7 +311,7 @@ export function PhoneSettings(p: Props) {
               {!web && <Row name="Tempo" now="Wie lange die letzten Antworten gedauert haben" onClick={() => go('pace')} />}
               <Row name="Was du sagen kannst" now="Beispiele für alles, was Ultron kann" onClick={() => go('help')} />
             </Card>
-            <Links from={[['releases', 'Neue Version holen', `Du hast ${APP_VERSION}. Öffnet deine Download-Seite`], ['privacy', 'Datenschutz', 'Was das Tablet verlässt und wohin es geht'], ['star', 'Quellcode', 'Mein Ultron auf GitHub'], ['original', 'Originalprojekt', 'Open Ultron von Nitish und anderen']]} />
+            <Links from={[['releases', 'Neue Version holen', `Du hast ${APP_VERSION}. Öffnet deine Download-Seite`], ['privacy', 'Datenschutz', `Was das ${DEVICE} verlässt und wohin es geht`], ['star', 'Quellcode', 'Mein Ultron auf GitHub'], ['original', 'Originalprojekt', 'Open Ultron von Nitish und anderen']]} />
             <h3>Danke an</h3>
             <Links from={[['instagram', 'Nitish, von ihm stammt Ultron', '@mrashwathama auf Instagram'], ...(web ? [] : [['credits', 'Offene Projekte', 'Worauf Pilot aufbaut'] as ['credits', string, string]])]} />
             <Reset onReset={p.onReset} />
@@ -458,7 +466,7 @@ function PilotTest({ link }: { link: PhoneLink }) {
   };
   return (
     <>
-      <p className="jv-hint">Pilot tippt in anderen Apps für dich. Das dürfen nur KIs, die es zuverlässig können. Gemma auf dem Tablet kann es nicht.</p>
+      <p className="jv-hint">Pilot tippt in anderen Apps für dich. Das dürfen nur KIs, die es zuverlässig können. Gemma auf dem {DEVICE} kann es nicht.</p>
       <Card>
         {drivers.length ? (
           [...new Set(drivers.map((r) => r.name))].map((name) => <div key={name} className="ps-text"><b>{name}</b><p>Darf Pilot steuern</p></div>)
@@ -470,7 +478,7 @@ function PilotTest({ link }: { link: PhoneLink }) {
         <Card key={r.id}>
           <div className="ps-text">
             <b>{r.name}</b>
-            <p role="status">{busy === r.id ? 'Der Test läuft …' : notes[r.id] ?? (isProven(r.id) ? 'Test bestanden, darf Pilot steuern' : 'Noch nicht getestet. Der Test braucht 4 Anfragen und tippt nichts auf deinem Tablet an.')}</p>
+            <p role="status">{busy === r.id ? 'Der Test läuft …' : notes[r.id] ?? (isProven(r.id) ? 'Test bestanden, darf Pilot steuern' : `Noch nicht getestet. Der Test braucht 4 Anfragen und tippt nichts auf deinem ${DEVICE} an.`)}</p>
             <button className="jv-reset" disabled={!!busy} onClick={() => void run(r)}>{isProven(r.id) ? 'Noch einmal testen' : 'Jetzt testen'}</button>
           </div>
         </Card>

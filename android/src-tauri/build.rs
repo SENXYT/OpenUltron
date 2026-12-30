@@ -12,7 +12,7 @@ fn main() {
     };
     tauri_build::try_build(
         tauri_build::Attributes::new()
-            .plugin("ultronvoice", plugin(&["listen", "speak", "voices", "stop", "qr", "earsget", "earsstatus", "earsdelete"]))
+            .plugin("ultronvoice", plugin(&["listen", "speak", "voices", "stop", "qr", "code", "earsget", "earsstatus", "earsdelete"]))
             .plugin(
                 "ultronbrain",
                 plugin(&[
@@ -38,11 +38,12 @@ fn main() {
                 "ultronlive",
                 plugin(&["state", "start", "stop", "set", "awake", "woken", "ready", "busy", "allowOrb", "front"]),
             )
-            .plugin("ultronshare", plugin(&["save", "share"]))
-            .plugin("ultroncalendar", plugin(&["state", "allow", "events", "calendars", "add"]))
-            .plugin("ultronremind", plugin(&["state", "allow", "list", "put", "remove", "next", "here", "schedule", "unschedule"]))
+            .plugin("ultronshare", plugin(&["save", "share", "file", "folder", "letgo", "shots"]))
+            .plugin("ultroncalendar", plugin(&["state", "allow", "events"]))
+            .plugin("ultronremind", plugin(&["state", "allow", "list", "put", "remove", "next", "here", "schedule", "unschedule", "plan", "focus"]))
             .plugin("ultronpen", plugin(&["circle", "next", "halt", "show", "listen"]))
-            .plugin("ultrondock", plugin(&["power", "next", "bright"])),
+            .plugin("ultrondock", plugin(&["power", "next", "bright"]))
+            .plugin("ultronuntis", plugin(&["state", "search", "login", "loginQr", "logout", "sync", "interval", "data"])),
     )
     .expect("tauri build");
 }

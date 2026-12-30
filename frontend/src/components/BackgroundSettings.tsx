@@ -1,3 +1,4 @@
+import { DEVICE } from '../lib/device';
 import { useEffect, useState } from 'react';
 import { errorText } from '../lib/brain';
 import { liveAllowOrb, liveSet, liveStart, liveStop, type Live } from '../lib/live';
@@ -39,7 +40,7 @@ export function BackgroundSettings({ live, onLive, refresh, settings: s, update 
       <Card>
         <Switch
           name="Auf „Ultron“ hören"
-          now={live && !live.word ? 'Geht auf diesem Tablet gerade nicht' : 'Auch in anderen Apps. Erkannt wird das Wort nur auf dem Tablet, vorher verlässt kein Ton das Tablet'}
+          now={live && !live.word ? `Geht auf diesem ${DEVICE} gerade nicht` : `Auch in anderen Apps. Erkannt wird das Wort nur auf dem ${DEVICE}, vorher verlässt kein Ton das ${DEVICE}`}
           on={word && live?.word !== false}
           onFlip={(want) => live?.word !== false && void run(() => liveSet({ word: want }))}
         />
@@ -53,7 +54,7 @@ export function BackgroundSettings({ live, onLive, refresh, settings: s, update 
       <p className="jv-hint">
         Geht Ultron im Hintergrund von selbst aus? Öffne die Android-Einstellungen: Apps, Mein Ultron, Akku, dann „Nicht eingeschränkt“. Nach einem Neustart des Tablets läuft Ultron weiter, sobald du die App einmal öffnest.
       </p>
-      <p className="jv-hint">Ist das Tablet gesperrt, macht Ultron nur Harmloses: Timer, Wecker, Musik, Licht und einfache Fragen.</p>
+      <p className="jv-hint">Ist das {DEVICE} gesperrt, macht Ultron nur Harmloses: Timer, Wecker, Musik, Licht und einfache Fragen.</p>
     </>
   );
 }

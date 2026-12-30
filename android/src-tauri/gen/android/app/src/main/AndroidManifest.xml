@@ -19,9 +19,8 @@
     <!-- "Wake me at 7": hands it to your clock app. Android grants this without asking. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
-    <!-- Your appointments (CalendarPlugin.kt): asked for the first time you ask about them or add one. -->
+    <!-- Your appointments (CalendarPlugin.kt): only read, and only once you allow it in the settings. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
     <!-- "Erinnere mich zu Hause an …" (Remind.kt): asked for when you save the first place. Only while Ultron runs, and
          the position never leaves the tablet. -->
@@ -31,6 +30,9 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- The notifications of the morning and the evening ring again after a restart. Granted without asking. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Your appointments, on the minute (Remind.kt). Meant for calendars; Android asks nothing for it. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
     <!-- Android 11+ hides other apps: let VoicePlugin find the speech services. -->
     <queries>
@@ -93,6 +95,24 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
+        </receiver>
+
+        <!-- Looks for news from WebUntis, after you signed in there (Untis.kt): about once an hour, and more often on a school morning.
+             Only Android can start them. -->
+        <service android:name=".UntisJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".UntisReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The next lesson and your open tasks on the home screen, if you put it there (DayWidget.kt). Only Android can send it these. -->
+        <receiver android:name=".DayWidget" android:exported="false" android:label="@string/widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_day" />
         </receiver>
 
         <!-- "Stift-Kreis" in the quick settings, if you put it there (PenPlugin.kt). Only Android can start it. -->
