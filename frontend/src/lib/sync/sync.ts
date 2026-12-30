@@ -4,7 +4,7 @@
  * Never in it: the diary, private chats, samples of your handwriting, passwords and AI keys.
  */
 import { KEPT, tellKept, type Row } from '../extras/keep';
-import { saveLink, loadLink } from '../phone';
+import { loadLink, saveSync } from '../phone';
 import { isKey, lock, unlock } from './box';
 import { check, get, put, StoreError, type Place, type Why } from './store';
 
@@ -25,7 +25,7 @@ export function pair(): Pair | null {
     return null;
   }
 }
-const setPair = (p: Pair | null) => saveLink({ ...loadLink(), sync: p ? JSON.stringify(p) : '' });
+const setPair = (p: Pair | null) => saveSync(p ? JSON.stringify(p) : '');
 
 export type SyncState = { on: boolean; at: number; why?: Why | 'key'; busy: boolean };
 let why: SyncState['why'];

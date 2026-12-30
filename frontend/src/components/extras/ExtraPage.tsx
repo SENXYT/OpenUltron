@@ -12,6 +12,7 @@ const PAGES = {
   tasks: lazy(() => import('./TasksPage')),
   read: lazy(() => import('./ReadPage')),
   reminders: lazy(() => import('./RemindersPage')),
+  sync: lazy(() => import('./SyncPage')),
   dock: lazy(() => import('./DockPage')),
   calendar: lazy(() => import('./CalendarPage')),
 } satisfies Record<PageId, unknown>;

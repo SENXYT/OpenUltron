@@ -3,19 +3,29 @@
  * The facts are looked up first and handed to the AI with your question, so any AI can use them, Gemma too.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { shelf } from './extras/keep';
 import { step } from './steps';
 
 // ------------------------------------------------------------------- remember
 const MEMORY = 'ultron.phone.memory';
-const load = (): string[] => {
+type Fact = { id: string; text: string; edited?: number };
+export const factShelf = shelf<Fact>('ultron.phone.facts', (f) => typeof f.text === 'string');
+/** Up to 3.0 they were bare sentences. */
+function before(): string[] {
   try {
     const kept = JSON.parse(localStorage.getItem(MEMORY) || '[]');
     return Array.isArray(kept) ? kept.filter((x) => typeof x === 'string') : [];
   } catch {
     return [];
   }
+}
+const load = (): string[] => (localStorage.getItem(MEMORY) ? before() : factShelf.read().sort((a, b) => (a.edited ?? 0) - (b.edited ?? 0)).map((f) => f.text));
+/** The oldest first. The same sentence is the same entry on every device. */
+const save = (items: string[]) => {
+  const now = Date.now();
+  if (!factShelf.save(items.slice(-50).map((text) => ({ id: text.toLowerCase(), text })), now)) throw new Error('full');
+  if (localStorage.getItem(MEMORY) !== null) localStorage.removeItem(MEMORY);
 };
-const save = (items: string[]) => localStorage.setItem(MEMORY, JSON.stringify(items.slice(-50)));
 const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 // What Ultron remembers goes to your AI with each question, so these never get in.
 const SECRET =

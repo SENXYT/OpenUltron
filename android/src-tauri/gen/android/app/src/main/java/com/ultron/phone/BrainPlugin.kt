@@ -465,6 +465,8 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
             "google" to "https://aistudio.google.com/apikey",
             "claude" to "https://platform.claude.com/settings/keys",
             "openai" to "https://platform.openai.com/api-keys",
+            "syncrepo" to "https://github.com/new?name=ultron-abgleich&visibility=private",
+            "synctoken" to "https://github.com/settings/personal-access-tokens/new?name=Mein%20Ultron&description=Abgleich%20meiner%20Geraete&contents=write",
             "original" to "https://github.com/codeWithNitish01/OpenUltron",
             "star" to "https://github.com/SENXYT/OpenUltron",
             "releases" to "https://github.com/SENXYT/OpenUltron/releases/latest",

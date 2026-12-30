@@ -415,7 +415,7 @@ export const gemmaDelete = (): Promise<void> => invoke('plugin:ultronbrain|gemma
 const REPO = 'https://github.com/SENXYT/OpenUltron';
 /** The pages the web app opens itself; the same addresses as PAGES in BrainPlugin.kt. */
 const WEB_PAGES = { star: REPO, original: 'https://github.com/codeWithNitish01/OpenUltron', privacy: `${REPO}#privacy`, instagram: 'https://www.instagram.com/mrashwathama' };
-export async function openKeyPage(page: Provider | 'star' | 'original' | 'releases' | 'privacy' | 'credits' | 'instagram'): Promise<void> {
+export async function openKeyPage(page: Provider | 'star' | 'original' | 'releases' | 'privacy' | 'credits' | 'instagram' | 'syncrepo' | 'synctoken'): Promise<void> {
   if (!isTauri() && page in WEB_PAGES) window.open(WEB_PAGES[page as keyof typeof WEB_PAGES], '_blank', 'noopener');
   else await invoke('plugin:ultronbrain|open', { page });
 }

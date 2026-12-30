@@ -12,7 +12,7 @@ fn main() {
     };
     tauri_build::try_build(
         tauri_build::Attributes::new()
-            .plugin("ultronvoice", plugin(&["listen", "speak", "voices", "stop", "qr", "earsget", "earsstatus", "earsdelete"]))
+            .plugin("ultronvoice", plugin(&["listen", "speak", "voices", "stop", "qr", "code", "earsget", "earsstatus", "earsdelete"]))
             .plugin(
                 "ultronbrain",
                 plugin(&[

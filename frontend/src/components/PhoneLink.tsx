@@ -163,10 +163,10 @@ export function OtherAi({ link, onChange, onSave }: { link: PhoneLink; onChange:
   );
 }
 
-/** On the phone: point the back camera at the PC's code. Links only after you say yes. */
-export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; key: string }) => void; onExit: () => void }) {
+/** The back camera, until it sees a code that *read* understands. *read* and *wrong* must stay the same. */
+export function useCode<T>(read: (text: string) => T | null, wrong: string) {
   const video = useRef<HTMLVideoElement>(null);
-  const [found, setFound] = useState<{ address: string; key: string } | null>(null);
+  const [found, setFound] = useState<T | null>(null);
   const [note, setNote] = useState('');
 
   useEffect(() => {
@@ -185,9 +185,9 @@ export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; k
           const text = await readQr(v);
           if (dead) return;
           if (text) {
-            const l = readLinkCode(text);
-            if (l) return setFound(l);
-            setNote('Das ist kein Ultron-Code. Auf deinem PC: „Settings“, „Phone“, „Pair my phone“.');
+            const l = read(text);
+            if (l) return setFound(() => l);
+            setNote(wrong);
           }
           await new Promise((r) => setTimeout(r, 250));
         }
@@ -199,8 +199,14 @@ export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; k
       dead = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [found]);
+  }, [found, read, wrong]);
+  return { video, found, note };
+}
+const NO_PC = 'Das ist kein Ultron-Code. Auf deinem PC: „Settings“, „Phone“, „Pair my phone“.';
 
+/** On the phone: point the back camera at the PC's code. Links only after you say yes. */
+export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; key: string }) => void; onExit: () => void }) {
+  const { video, found, note } = useCode(readLinkCode, NO_PC);
   return (
     <div className="pv pl-scan" role="dialog" aria-label="Scanne den Code auf deinem PC">
       <video ref={video} className="pv-cam" muted playsInline />
@@ -220,7 +226,7 @@ export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; k
       ) : (
         note && <p className="pv-note" role="status">{note}</p>
       )}
-      <style>{CAM_CSS + CSS}</style>
+      <style>{SCAN_CSS}</style>
     </div>
   );
 }
@@ -234,3 +240,4 @@ const CSS = `
 .pl-ask p{margin:0;line-height:1.45;overflow-wrap:anywhere}.pl-ask p+p{color:var(--muted)}
 .pl-ask .jv-reset{height:52px;border-radius:26px;border:1px solid var(--edge);background:none;color:var(--text);font:500 16px "Geist Variable",sans-serif}
 `;
+export const SCAN_CSS = CAM_CSS + CSS;

@@ -7,7 +7,7 @@ import type React from 'react';
 import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
 import { authHeaders, fetchUltronDiagnostics, synthesizeSpeech, transcribeAudio } from '../lib/api';
-import { cameraCommand, checkLink, dropQueue, fetchHistory, hub, hudListening, isSynced, listenOnce, loadLink, localModel, logTurn, LOOK_SAID, askedLook, lookCommand, onNativePhone, onPhone, onWebPhone, saveLink, setupLink, shownLook, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
+import { LINKED, cameraCommand, checkLink, dropQueue, fetchHistory, hub, hudListening, isSynced, listenOnce, loadLink, localModel, logTurn, LOOK_SAID, askedLook, lookCommand, onNativePhone, onPhone, onWebPhone, saveLink, setupLink, shownLook, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { conversation, deleteChat, MAIN, MAX_LINES, newChat, openChat, readChats, renameChat, saveTurn, setLines, setPrivate, switchChat, type ChatLine, type Chats } from '../lib/chats';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { awake, giveUp, playOut } from '../lib/awake';
@@ -46,6 +46,7 @@ import { asUltron, characterWish, nameOf, TONES, type Tone } from '../lib/charac
 import { clearSteps, step, stepFailed, stepsDone } from '../lib/steps';
 import type { Answer, Ctx, PageId } from '../lib/extras/types';
 import { WriteCard } from '../components/WriteCard';
+import { startSync } from '../lib/sync/shared';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
 import { dropReply, noticeAsk, noticeCommand, replyWaits } from '../lib/notices';
@@ -515,6 +516,16 @@ export function UltronPage() {
     if (!historyRef.current.length || (historyRef.current === known && run === runIdRef.current)) historyRef.current = asHistory(past);
     return ok;
   }, [pullChat]);
+  useEffect(() => {
+    if (!onNativePhone()) return;
+    const linked = () => setPhoneLink(loadLink());
+    window.addEventListener(LINKED, linked);
+    let dead = false;
+    let stop = () => {};
+    // The key to the shared store lies in the vault.
+    void hydrateVault().then(() => !dead && (stop = startSync()));
+    return () => ((dead = true), stop(), window.removeEventListener(LINKED, linked));
+  }, []);
   useEffect(() => {
     let dead = false;
     void hydrateVault().then(() => {

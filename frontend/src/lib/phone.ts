@@ -86,7 +86,7 @@ function keyFromSetupLink(link: PhoneLink): PhoneLink {
   const key = new URLSearchParams(window.location.hash.slice(1)).get('pair')?.trim();
   if (!key) return link;
   const paired = { ...link, key };
-  saveLink(paired);
+  keepLink(paired);
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
   return paired;
 }
@@ -104,7 +104,11 @@ export function loadLink(): PhoneLink {
   return onWebPhone() ? keyFromSetupLink(link) : link;
 }
 
-export function saveLink(l: PhoneLink): void {
+/** sync changes only through saveSync: a settings page may still hold the link from before. */
+export const saveLink = (l: PhoneLink): void => keepLink({ ...l, sync: loadLink().sync });
+export const saveSync = (sync: string): void => keepLink({ ...loadLink(), sync });
+export const LINKED = 'ultron:link'; // a window event: the link changed outside the settings
+function keepLink(l: PhoneLink): void {
   const cleanAddress = l.address.trim().replace(/\/+$/, '');
   const full = { ...l, address: cleanAddress };
   if (useVault()) {
