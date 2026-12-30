@@ -149,7 +149,7 @@ function changed(e: Draft, said: string): Draft | null {
   return { ...e, start, end: e.allDay && e.end ? day0(start, Math.round((e.end.getTime() - e.start.getTime()) / 86_400_000)) : lasting(start, length) };
 }
 
-const UNDO = /^(?:(?:nein|nee|nö|ach|doch|bitte)[\s,]+)*(?:(?:mach (?:das )?)?rückgängig(?: machen)?|doch nicht|nicht eintragen|(?:lösche?|entferne?|streiche?) (?:das|ihn|es|den(?: termin)?)(?: wieder)?|nimm (?:das|ihn|es) (?:wieder )?(?:zurück|raus|weg)|das war falsch)(?: bitte)?$/iu;
+const UNDO = /^(?:(?:nein|nee|nö|ach|doch|bitte)[\s,]+)*(?:(?:mach (?:das )?)?rückgängig(?: machen)?|doch nicht|vergiss (?:es|das)|nicht eintragen|(?:lösche?|entferne?|streiche?) (?:das|ihn|es|den(?: termin)?)(?: wieder)?|nimm (?:das|ihn|es) (?:wieder )?(?:zurück|raus|weg)|das war falsch)(?: bitte)?$/iu;
 const MOVE_IT = /^(?:(?:nein|nee|nö)[\s,]+)?(?:verschieb|verschiebe|verleg|verlege|leg|lege|mach) (?:(?:das|ihn|es|den termin) )?(?:(?:doch|lieber) )?(?:auf|zu) /iu;
 
 /**

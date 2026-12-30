@@ -326,3 +326,12 @@ describe('moving, renaming, deleting', () => {
     expect(await say('Verschieb den Zahnarzt auf Freitag um 10')).toBeNull();
   });
 });
+
+it('„Vergiss es“ right after it was written down takes it out again', async () => {
+  const { extraCommand } = await import('./index');
+  const ctx = { show: () => {}, signal: new AbortController().signal } as unknown as Ctx;
+  await extraCommand('Trag morgen um 15 Uhr Zahnarzt ein', ctx);
+  expect(agenda.read().some((e) => e.title === 'Zahnarzt')).toBe(true);
+  expect((await extraCommand('Vergiss es', ctx))?.said).toContain('rückgängig');
+  expect(agenda.read().some((e) => e.title === 'Zahnarzt')).toBe(false);
+});
