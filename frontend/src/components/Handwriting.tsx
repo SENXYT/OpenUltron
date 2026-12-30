@@ -14,11 +14,14 @@ import { useBack } from './PhoneHud';
  * "Meine Handschrift": you write every character a few times, then any text comes out in your writing.
  * The samples stay in this app on the tablet. No AI and no network is involved anywhere in here.
  */
-type Settings = { paper: Paper; ink: Ink; hue: number; size: number; pen: number; lively: number; cursive: boolean; as: 'pdf' | 'png' };
+type Settings = { paper: Paper; ink: Ink; hue: number; size: number; pen: number; lively: number; cursive: boolean; as: 'pdf' | 'png'; words: number; letters: number; slant: number; lines: number };
 type Ink = 'blue' | 'black' | 'red' | 'green' | 'own';
 const INKS: Record<Exclude<Ink, 'own'>, [name: string, color: string]> = { blue: ['Blau', '#1c3f94'], black: ['Schwarz', '#1b1b1d'], red: ['Rot', '#bf2418'], green: ['Grün', '#1d6b3c'] };
 const PAPERS: [Paper, string][] = [['blank', 'Leer'], ['lined', 'Liniert'], ['squared', 'Kariert']];
-const DEFAULTS: Settings = { paper: 'lined', ink: 'blue', hue: 285, size: 10, pen: 0.5, lively: 0.5, cursive: false, as: 'pdf' };
+const DEFAULTS: Settings = { paper: 'lined', ink: 'blue', hue: 285, size: 10, pen: 0.5, lively: 0.5, cursive: false, as: 'pdf', words: 1, letters: 1, slant: 0, lines: 1 };
+type Spacing = 'tight' | 'normal' | 'wide';
+const SPACINGS: Record<Spacing, [name: string, factor: number]> = { tight: ['Eng', 0.85], normal: ['Normal', 1], wide: ['Weit', 1.4] };
+const width = (n: number) => (n < 0.95 ? 'eng' : n > 1.05 ? 'weit' : 'normal');
 const KEY = 'ultron.hand';
 const LONGEST = 10_000; // characters
 const MOST_PAGES = 30;
@@ -40,6 +43,10 @@ export function readSettings(raw: string | null): Settings {
     lively: num(s.lively, 0, 1, DEFAULTS.lively),
     cursive: s.cursive === true,
     as: s.as === 'png' ? 'png' : 'pdf',
+    words: num(s.words, 0.6, 1.4, DEFAULTS.words),
+    letters: num(s.letters, 0.4, 1.6, DEFAULTS.letters),
+    slant: num(s.slant, -0.3, 0.3, DEFAULTS.slant),
+    lines: num(s.lines, 0.85, 1.4, DEFAULTS.lines),
   };
 }
 /** Dark enough to read on white, whatever the hue. */
@@ -172,13 +179,21 @@ export function Handwriting({ onClose, text }: { onClose: () => void; text?: str
 // ---------------------------------------------------------------- all characters
 function Chars({ samples, written, onOpen }: { samples: Samples; written: number; onOpen: (chars: string[], at: number) => void }) {
   const open = ALL.filter((c) => (samples[c]?.length ?? 0) < WANTED);
+  const some = new Map<number, number>(); // how many characters have this many samples, but not all of them
+  for (const c of open) if (samples[c]) some.set(samples[c].length, (some.get(samples[c].length) ?? 0) + 1);
   return (
     <>
       <p>Schreib jedes Zeichen {WANTED}-mal mit dem S Pen, so wie du immer schreibst. Danach schreibt Ultron jeden Text in deiner Schrift. Mit der Taste am Stift nimmst du einen Strich zurück.</p>
+      {some.size > 0 && (
+        <p className="hw-note">
+          {[...some].sort(([a], [b]) => a - b).map(([n, chars]) => <span key={n}>{chars} Zeichen: {n} von {WANTED} geschrieben</span>)}
+          <span>Du kannst sie schon benutzen. Beim Auffüllen bleibt alles stehen, es kommen nur leere Felder dazu.</span>
+        </p>
+      )}
       <div className="hw-start">
         <progress max={ALL.length} value={ALL.length - open.length} aria-label="Fertige Zeichen" />
         <span>{ALL.length - open.length} von {ALL.length} Zeichen fertig</span>
-        {open.length > 0 && <button className="hw-btn go" onClick={() => onOpen(open, 0)}><PenLine size={20} aria-hidden />{written ? 'Weiter schreiben' : 'Loslegen'}</button>}
+        {open.length > 0 && <button className="hw-btn go" onClick={() => onOpen(open, 0)}><PenLine size={20} aria-hidden />{some.size ? 'Fehlende Felder auffüllen' : written ? 'Weiter schreiben' : 'Loslegen'}</button>}
       </div>
       {GROUPS.map(([name, chars]) => (
         <section key={name} aria-label={name}>
@@ -247,6 +262,7 @@ function WriteChars({ chars, at, samples, onSave, onDone }: { chars: string[]; a
           <div>
             <h3 aria-live="polite">{nameOf(c)}</h3>
             <p>{hintOf(c)}</p>
+            <p>{count} von {WANTED} geschrieben</p>
           </div>
         </div>
         <div className="hw-fields">
@@ -295,7 +311,11 @@ function WriteText({ samples, words, none, old, onOld, onWords, onWrite, onChars
 
   const font = useMemo(() => makeFont(samples), [samples]);
   const [text, look] = useDeferredValue(useMemo(() => [words, s] as const, [words, s]));
-  const out = useMemo(() => write(text, font, { paper: look.paper, size: look.size, pen: look.pen, lively: look.lively, cursive: look.cursive, seed }), [text, font, look.paper, look.size, look.pen, look.lively, look.cursive, seed]);
+  const { paper, size, pen, lively, cursive, words: apart, letters, slant, lines } = look;
+  const out = useMemo(() => write(text, font, { paper, size, pen, lively, cursive, words: apart, letters, slant, lines, seed }), [text, font, paper, size, pen, lively, cursive, apart, letters, slant, lines, seed]);
+  // on ruled paper the lines can't come closer than the printed ones allow
+  const spacings = (Object.keys(SPACINGS) as Spacing[]).filter((k) => s.paper === 'blank' || k !== 'tight');
+  const spacing: Spacing = s.lines > 1 ? 'wide' : s.lines < 1 && s.paper === 'blank' ? 'tight' : 'normal';
   const color = look.ink === 'own' ? hueColor(look.hue) : INKS[look.ink][1];
   const sheet = useMemo<Sheet>(() => ({ paper: look.paper, color, pen: look.pen }), [look.paper, color, look.pen]);
   useEffect(() => setNote(''), [out, sheet]); // it was about the text as it was
@@ -382,6 +402,10 @@ function WriteText({ samples, words, none, old, onOld, onWords, onWrite, onChars
           {s.ink === 'own' && <Slider name="Eigene Farbe" now={<i className="hw-dot" style={{ background: hueColor(s.hue) }} />} value={s.hue} min={0} max={359} step={1} onSlide={(hue) => set({ hue })} />}
           <Slider name="Stiftdicke" now={`${s.pen.toFixed(1).replace('.', ',')} mm`} value={s.pen} min={0.2} max={1.2} step={0.1} onSlide={(pen) => set({ pen })} />
           <Slider name="Schriftgröße" now={`${(s.size * 0.46).toFixed(1).replace('.', ',')} mm`} value={s.size} min={7} max={18} step={0.5} onSlide={(size) => set({ size })} />
+          <Slider name="Wortabstand" now={width(s.words)} value={s.words} min={0.6} max={1.4} step={0.05} onSlide={(words) => set({ words })} />
+          <Slider name="Buchstabenabstand" now={width(s.letters)} value={s.letters} min={0.4} max={1.6} step={0.1} onSlide={(letters) => set({ letters })} />
+          <Tabs name="Zeilenabstand" now={spacing} from={spacings.map((k): [Spacing, string] => [k, SPACINGS[k][0]])} onPick={(k) => set({ lines: SPACINGS[k][1] })} />
+          <Slider name="Neigung" now={s.slant < -0.02 ? 'nach links' : s.slant > 0.02 ? 'nach rechts' : 'gerade'} value={s.slant} min={-0.3} max={0.3} step={0.02} onSlide={(slant) => set({ slant })} />
           <Slider name="Lebendigkeit" now={s.lively < 0.2 ? 'ruhig' : s.lively < 0.7 ? 'normal' : 'wild'} value={s.lively} min={0} max={1} step={0.05} onSlide={(lively) => set({ lively })} />
           <label className="hw-switch">
             <span>Schreibschrift (Versuch)<small>Verbindet kleine Buchstaben, wo es passt. Das sieht noch nicht immer gut aus.</small></span>
@@ -456,7 +480,7 @@ function Slider({ name, now, value, min, max, step, onSlide }: { name: string; n
   return (
     <label>
       <span>{name}<output>{now}</output></span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onSlide(Number(e.target.value))} />
+      <input type="range" aria-label={name} min={min} max={max} step={step} value={value} onChange={(e) => onSlide(Number(e.target.value))} />
     </label>
   );
 }
@@ -485,7 +509,7 @@ const CSS = `
 .hw-grid button{position:relative;aspect-ratio:1;min-width:0;padding:0;border:1px solid var(--e);border-radius:16px;background:var(--c)}
 .hw-grid svg{position:absolute;inset:0;width:100%;height:100%;padding:0 8% 12%;fill:var(--t)}
 .hw-grid b{position:absolute;inset:0 0 14%;display:grid;place-items:center;font:300 26px "Geist Variable",sans-serif;color:var(--m);opacity:.75}
-.hw-grid i{position:absolute;inset:auto 0 8px;display:flex;justify-content:center;gap:4px}
+.hw-grid i{position:absolute;inset:auto 0 8px;display:flex;justify-content:center;gap:3px}
 .hw-grid u{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.18)}.hw-grid u.on{background:color-mix(in srgb,var(--a) 70%,#fff)}
 .hw-grid .full{border-color:color-mix(in srgb,var(--a) 55%,transparent)}
 .hw-wipe{color:#ffb4a0!important}.hw-ask{display:flex;flex-direction:column;gap:12px}
@@ -495,7 +519,7 @@ const CSS = `
 .hw-field{inset:0;width:100%;height:100%;touch-action:none;border-radius:20px;user-select:none;-webkit-user-select:none}
 .hw-field.on{box-shadow:inset 0 0 0 3px var(--a)}
 .hw-fields{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}
-.hw-fields>div{flex:1 1 160px;max-width:min(250px,44dvh);display:flex;flex-direction:column;align-items:center}.hw-fields .hw-square{width:100%;background:#fbf7f1}
+.hw-fields>div{flex:0 0 min(300px,44dvh,(100% - 28px)/3);display:flex;flex-direction:column;align-items:center}.hw-fields .hw-square{width:100%;background:#fbf7f1}
 .hw-fields .hw-ico{color:var(--m)}.hw-fields small{left:0;right:0;bottom:8px;padding:0 8px;text-align:center;font-size:14px;color:#a3180d;pointer-events:none}
 .hw-model{display:flex;align-items:center;justify-content:center;gap:24px}.hw-model .hw-square{flex:none;width:clamp(120px,22dvh,220px);background:var(--c);border:1px solid var(--e)}
 .hw-model .hw-square svg{inset:0;width:100%;height:100%}.hw-model text{fill:var(--t);font-family:"Geist Variable",sans-serif}.hw-model .hw-guides line{opacity:.45}
@@ -508,7 +532,7 @@ const CSS = `
 .hw label output{float:right;color:var(--t)}
 .hw textarea{width:100%;padding:14px 18px;border:1px solid var(--e);border-radius:20px;background:var(--c);color:var(--t);font:400 17px/1.5 "Geist Variable",sans-serif;resize:vertical}
 .hw textarea::placeholder{color:var(--m);opacity:.8}
-.hw input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--a)}
+.hw input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--a)}
 .hw-words,.hw-look{display:flex;flex-direction:column;gap:18px}
 .hw-preview{display:flex;flex-direction:column;align-items:center;gap:12px}
 .hw-preview canvas{display:block;width:100%;max-width:720px;aspect-ratio:210/297;border-radius:6px;background:#fff}
@@ -527,8 +551,11 @@ const CSS = `
 .hw-preview{grid-area:1/2/3/3}.hw-look{grid-area:2/1}
 .hw-count{margin-right:18px}
 .hw-write>.hw-small{min-height:1.5em;max-width:none}
+.hw-body.hw-write>.hw-fields{max-width:1400px}.hw-fields>div{flex-basis:min(260px,44dvh,(100% - 56px)/5)}
 }
-@media (max-width:899px){.hw-fields>div{flex:0 0 calc((100% - 28px)/3)}}
+@media (max-width:519px){.hw-fields>div{flex-basis:calc((100% - 14px)/2)}}
+/* two rows of fields have to fit under the model */
+@media (max-height:1100px){.hw-write{gap:8px;padding-bottom:8px}.hw-fields{row-gap:4px}.hw-model .hw-square{width:clamp(110px,13dvh,220px)}}
 @media (max-width:760px){.hw-count{flex:1 1 100%;text-align:center}.hw footer .hw-btn{padding:0 14px}}
 @media (min-width:1000px){.hw-grid{grid-template-columns:repeat(13,1fr)}}
 /* the keyboard is open, or a very flat split screen: everything scrolls */

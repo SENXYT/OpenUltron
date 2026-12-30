@@ -14,7 +14,7 @@ export type Writing = {
   last?: true; // "das", "deine Antwort": what Ultron said last
   maybe?: true; // the app may only be a way of writing ("in Python: …"): not on the tablet, then answer it as usual
 };
-export type Written = { ok: boolean; said: string; text: string; copy: boolean; state: string };
+export type Written = { ok: boolean; said: string; text: string; copy: boolean; state: string; seen?: string }; // seen: the buttons Notes showed when there was no way to write
 
 // ------------------------------------------------------------- understanding
 const START = /^[^\p{L}\p{N}]*(?:(?:hey|ok|okay|hallo)[\s,]+)?(?:ultron[\s,.!]+)?(?:(?:bitte|mal|eben|und|jetzt|dann)[\s,]+)*(?:((?:kannst|könntest|würdest|kannste) du)[\s,]+)?/iu;
@@ -63,6 +63,42 @@ const PLACES: { p: RegExp; at: (m: RegExpMatchArray) => { app: string; what: str
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const known = (said: string) => APPS.find(([p]) => all(p).test(said))?.[1] ?? said;
 
+// "Öffne Notes, mach eine neue Notiz und schreib …" is one job: "schreib in Notes …".
+const THEN = String.raw`(?:\s*,)?(?: (?:und|dann|danach|darin|da|dort))*\s+`;
+const FRESH = String.raw`(?:eine?n?|ne|das|die) (?:(?:neues?|leeres?|neuen?) )?(?:notiz|dokument|seite|blatt|datei|text)`;
+const OPENS = new RegExp(
+  String.raw`^(?:(?:öffne|starte|mache?|geh(?:e)?) ${F}(?:(?:in|auf|zu) )?${THE}(?:samsung[ -]?)?(?:notes|nodes|notizen)(?:[ -]?app)?(?: auf)?(?:${THEN}(?:öffne|mache?|erstelle?|starte|beginne?|lege?|nimm) ${F}(?:da |dort |darin )?${FRESH}(?: (?:auf|an))?)?|(?:öffne|mache?|erstelle?|starte|beginne?|lege?) ${F}(?:${NOTES} )?${FRESH}(?: ${NOTES})?(?: (?:auf|an))?)${THEN}(?=${WRITES} )`,
+  'iu',
+);
+const opened = (said: string) => {
+  // "kannst du Notes öffnen und … schreiben" was turned round to "schreib Notes öffnen und …".
+  const text = said.replace(/^(?:schreib|tipp|notier) (?:samsung )?(?:notes|notizen) (?:öffnen|aufmachen|starten),? (?:und|dann) /iu, 'schreib in notes ');
+  const m = text.match(OPENS);
+  if (!m) return text;
+  const rest = text.slice(m[0].length).replace(new RegExp(`^${WRITES} ${F}(?:(?:da|dort|hier) ?(?:rein|hinein)?(?= |:|,)|(?:rein|hinein|darin)(?= |:|,))?`, 'iu'), '').replace(/ (?:(?:da|dort) ?)?(?:rein|hinein)$/iu, '');
+  return `schreib in notes${/^\s*[:,]/.test(rest) ? '' : ' '}${rest.trimStart()}`;
+};
+
+const LOOSE = new RegExp(String.raw`^${WRITES} ${F}(?!${THERE})(.+?)(?: (?:(?:mit )?dazu|drunter|darunter|auf|hin))?$`, 'isu');
+/** Not a text for the page in front: how to answer, who to write to, your diary. */
+const NOT_LOOSE = /^(?:auf |in |ins |an |bei |wie |was |warum |wer |wo |wann |(?:mir|mal) wie )|tagebuch|^(?!(?:eine?n?|ne|nen|die|den|das|meine\p{L}*|kurze?) )\p{L}+ (?:(?:eine?|ne) )?(?:kurze )?(?:nachricht|sms|mail|whatsapp)(?!\p{L})/iu;
+/**
+ * "Schreib Milch und Eier" with no place named, while you are in Samsung Notes or the cursor is in another app: that is where it goes.
+ * where: asks the tablet, and is only called for a sentence that could mean it.
+ */
+export async function parseLoose(said: string, where: () => Promise<string> = writePlace): Promise<Writing | null> {
+  const text = said.trim().replace(START, '').replace(/\s+/g, ' ').replace(END, '').trim();
+  const m = text.match(LOOSE);
+  const what = m?.[1].replace(/^noch (?:mal )?/i, '').trim();
+  if (!what || !/[\p{L}\p{N}]/u.test(what) || HOW.test(what) || NOT_LOOSE.test(what) || /\?$/.test(what)) return null;
+  const place = await where();
+  if (!place) return null;
+  const app = place === 'notes' ? 'notes' : 'hier';
+  return LAST.test(what) ? { app, last: true } : { app, ...content(what.replace(/^[:,]\s*/, ''), /^schreibe? *:/i.test(text), app === 'notes') };
+}
+/** "notes": Samsung Notes is in front. "field": the cursor is in some app. '': neither. */
+const writePlace = () => invoke<{ state: string }>('plugin:ultronwrite|place').then((r) => r.state, () => '');
+
 /** What you want written and where, or null when it is about something else. */
 export function parseWriting(said: string): Writing | null {
   const lead = said.trim().match(START)!;
@@ -76,6 +112,7 @@ export function parseWriting(said: string): Writing | null {
     if (early) text = `${early[2]} ${early[1]}${early[3]}`;
     else if (last) text = `${last[2]} ${last[1]}`;
   }
+  text = opened(text);
   for (const { p, at } of PLACES) {
     const m = text.match(p);
     if (!m) continue;
@@ -239,7 +276,7 @@ function told(state: string, w: Writing): string {
     case 'done': return notes ? `${w.title ? `Deine ${w.title.replace(/zettel$/, 'liste')}` : 'Der Text'} steht in Notes.` : `Der Text steht ${here ? 'im Feld' : `in ${where}${w.to ? `, im Chat mit ${w.to}` : ''}`}. ${CHATS.has(w.app) && !w.to ? 'Schau, ob es der richtige Chat ist. ' : ''}Gesendet habe ich nichts.`;
     case 'sent': return notes ? 'Ich habe Notes geöffnet und den Text übergeben. Schau bitte kurz nach.' : 'Ich habe den Text eingesetzt, konnte es aber nicht prüfen. Schau bitte kurz nach.';
     case 'noservice': return `Dafür muss in Androids Bedienungshilfen „Ultron Pilot“ eingeschaltet sein. ${COPY}`;
-    case 'nofield': return `Ich habe kein Feld zum Schreiben gefunden. ${COPY}`;
+    case 'nofield': return notes ? `Notes ist offen, aber ich komme nicht in die Notiz hinein. Tippe beim nächsten Mal in die Notiz, wenn ich dich darum bitte. ${COPY}` : `Ich habe kein Feld zum Schreiben gefunden. ${COPY}`;
     case 'self': return `Öffne zuerst die App, in die ich schreiben soll, und sag es dann noch einmal. ${COPY}`;
     case 'blocked': return 'In Apps für Geld, Passwörter und Berechtigungen schreibe ich nicht.';
     case 'password': return 'Passwörter, Codes und Kartennummern schreibe ich nicht. Das machst du bitte selbst.';
@@ -276,17 +313,18 @@ export async function write(w: Writing, compose: (ask: string) => Promise<string
   const halt = () => void invoke('plugin:ultronwrite|halt').catch(() => undefined);
   signal.addEventListener('abort', halt);
   let state: string;
+  let seen: string | undefined;
   try {
-    state = (await (w.app === 'notes'
-      ? invoke<{ state: string }>('plugin:ultronwrite|notes', { title: w.title ?? '', text })
-      : invoke<{ state: string }>('plugin:ultronwrite|type', { app: w.app === 'hier' ? '' : w.app, text, to: w.to ?? '' }))).state;
+    ({ state, seen } = await (w.app === 'notes'
+      ? invoke<{ state: string; seen?: string }>('plugin:ultronwrite|notes', { title: w.title ?? '', text })
+      : invoke<{ state: string; seen?: string }>('plugin:ultronwrite|type', { app: w.app === 'hier' ? '' : w.app, text, to: w.to ?? '' })));
   } catch {
     state = 'failed';
   } finally {
     signal.removeEventListener('abort', halt);
   }
   const ok = state === 'done' || state === 'pasted';
-  return { ok, said: told(state, w), text, copy: !ok && state !== 'stopped', state };
+  return { ok, said: told(state, w), text, copy: !ok && state !== 'stopped', state, ...(seen && { seen }) };
 }
 
 /** Puts it on the clipboard, for the card. */

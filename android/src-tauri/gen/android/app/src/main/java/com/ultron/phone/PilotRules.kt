@@ -181,6 +181,7 @@ open "App name or website"   start an app, or open a site in the browser
 click "Name"                 tap the control with exactly that name from the list
 click #N                     only for a control that has a number and no name; same name twice: click #N "Name"
 type #N "text"               replace the text in field N
+type "text"                  without a number: only when the screen says "Cursor:", writes there
 press back | home | enter | notifications
 scroll down | scroll up      add #N to scroll inside control N; "swipe up" (next video) is scroll down, "swipe down" (video before) is scroll up
 wait MS                      at most 3000
@@ -196,6 +197,7 @@ A request can have several parts: do them in the order given, and say done only 
 Never repeat a step that worked. Say done only when the screen shows
 the result; if the user asked a question, the summary is the answer, taken from text on the screen,
 never from memory. The done summary is always in German, one short sentence. A screen with nothing on it proves nothing: wait 1000 and look again.
+A notes app may start with the pen: tap its keyboard button ("Tastatur") first, then the screen says "Cursor:".
 Searching is not answering: if the answer isn't on the screen yet, wait 2000, then scroll down, and only then
 say done with what you found, or that you couldn't find it.
 The tablet is set to German: names on the screen are mostly German. Copy them exactly as they are in the list, never translate them.
@@ -282,7 +284,7 @@ press enter"""
         val id = NUM.find(if (q == null) rest else rest.substring(0, q.range.first))?.groupValues?.get(1)?.toInt()
         return when (cmd) {
             "click" -> if (id != null || text.isNotBlank()) Step(cmd, id, text) else null
-            "type" -> if (id != null && q != null) Step(cmd, id, text) else null
+            "type" -> if (q != null) Step(cmd, id, text) else null
             "press" -> rest.trim('"').lowercase().takeIf { it in KEYS }?.let { Step(cmd, null, it) }
             "scroll" -> Step(cmd, id, if (Regex("""\bup\b""").containsMatchIn(rest.lowercase())) "up" else "down")
             // A finger swipe moves the content the other way: "swipe up" is the next video, scroll down.

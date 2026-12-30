@@ -97,6 +97,20 @@ object WriteRules {
 
     /** The button of Samsung Notes that starts a new note. */
     fun newNote(label: String, code: String): Boolean = NEW.matches(PilotRules.fold(label)) || NEW_CODE.matches(PilotRules.words(code).lowercase().trim())
+
+    private val KEYS = Regex("""\b(?:bildschirm)?(?:tastatur|tastaturmodus|tastatureingabe|keyboard|textmodus|texteingabe|text ?mode|text ?input)\b|^text$|^(?:zu|auf) text (?:wechseln|umschalten)$""")
+    private val NO_KEYS = Regex("""ausblenden|schliessen|hide|close|einstellung|settings?\b|kurzbefehl|tastenkombi|shortcut|konvert|umwandel|convert|format|groesse|size""")
+
+    /** The button of Samsung Notes that changes from the pen to the keyboard. */
+    fun toKeys(label: String, code: String): Boolean {
+        val said = PilotRules.fold(label)
+        val id = PilotRules.words(code).lowercase().trim()
+        return !NO_KEYS.containsMatchIn("$said $id") && (KEYS.containsMatchIn(said) || (said.isEmpty() || said.length < 25) && Regex("""\b(?:keyboard|text mode|mode text|keypad)\b""").containsMatchIn(id))
+    }
+
+    /** Does the text before the cursor now end with what was typed? */
+    fun typed(before: String, add: String): Boolean = plain(add).let { it.isNotEmpty() && plain(before).endsWith(it) }
+
     fun cancels(label: String): Boolean = PilotRules.fold(label) in setOf("abbrechen", "cancel")
 
     /** The box for a note's title: the text belongs below it. */

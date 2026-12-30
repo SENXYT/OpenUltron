@@ -9,3 +9,8 @@ it('shows the text with its lines, and both buttons', () => {
   expect(page).toMatch(/Kopieren<\/button>.*Schließen<\/button>/s);
   expect(page).toMatch(/role="status" hidden=""/);
 });
+
+it('shows what Notes offered, when there was no way in', () => {
+  expect(renderToStaticMarkup(<WriteCard text="Hallo" seen="Stift/btn_pen, Radierer" onClose={() => undefined} />)).toContain('Stift/btn_pen, Radierer');
+  expect(renderToStaticMarkup(<WriteCard text="Hallo" onClose={() => undefined} />)).not.toContain('Knöpfe');
+});
