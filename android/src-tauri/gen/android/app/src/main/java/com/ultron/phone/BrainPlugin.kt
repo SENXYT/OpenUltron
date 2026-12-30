@@ -34,6 +34,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -49,6 +50,7 @@ class SaveQrArgs {
 
 @InvokeArg
 class CloudArgs {
+    var id: Int = 0 // for aistop
     var url: String = ""
     var key: String = ""
     var body: String = ""
@@ -63,11 +65,17 @@ class Turn {
 
 @InvokeArg
 class GemmaArgs {
+    var id: Int = 0
     var system: String = ""
     var turns: Array<Turn> = emptyArray()
     var ask: String = ""
     var image: String = "" // base64 JPEG
     lateinit var onData: Channel
+}
+
+@InvokeArg
+class AiStopArgs {
+    var id: Int = 0
 }
 
 @InvokeArg
@@ -94,7 +102,7 @@ class VaultArgs {
 @TauriPlugin
 class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     private val work = Executors.newCachedThreadPool()
-    @Volatile private var stopNow: () -> Unit = {}
+    private val stops = ConcurrentHashMap<Int, () -> Unit>() // two may be asked at once: the first to answer wins
 
     private fun text(channel: Channel, text: String) = channel.send(JSObject().apply { put("text", text) })
     /** Sent through the channel, not as the command's result: that one may overtake the last words. */
@@ -109,10 +117,11 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
             return invoke.reject("Diesen KI-Dienst kennt Ultron nicht")
         work.execute {
             var c: HttpURLConnection? = null
+            var done = false
             try {
                 c = URL(args.url).openConnection() as HttpURLConnection
                 val conn = c
-                stopNow = { work.execute { conn.disconnect() } }
+                stops[args.id] = { work.execute { conn.disconnect() } }
                 conn.instanceFollowRedirects = false // the key goes nowhere else
                 conn.connectTimeout = 10_000
                 conn.readTimeout = 30_000
@@ -126,20 +135,22 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                     val said = runCatching { PilotRules.start(conn.errorStream?.bufferedReader(), args.key) }.getOrDefault("")
                     "$code ${JSONObject().put("retry", conn.getHeaderField("Retry-After") ?: "").put("body", said)}"
                 })
-                conn.inputStream.bufferedReader().forEachLine { if (it.isNotEmpty()) text(args.onData, it) }
+                conn.inputStream.bufferedReader().use { r -> r.forEachLine { if (it.isNotEmpty()) text(args.onData, it) } }
+                done = true
                 end(args.onData)
                 invoke.resolve()
             } catch (e: Exception) {
                 invoke.reject(e.javaClass.simpleName) // never the message: it may hold the address
             } finally {
-                c?.disconnect()
+                stops.remove(args.id)
+                if (!done) c?.disconnect() // read to its end it stays open: the next question is quicker
             }
         }
     }
 
     @Command
     fun aistop(invoke: Invoke) {
-        stopNow()
+        stops.remove(invoke.parseArgs(AiStopArgs::class.java).id)?.invoke()
         invoke.resolve()
     }
 
@@ -193,7 +204,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
         work.execute {
             var stopped = false
             var spoke = false
-            stopNow = { stopped = true } // Stop works while the model is still loading, too
+            stops[args.id] = { stopped = true } // Stop works while the model is still loading, too
             try {
                 fun reply() = synchronized(lock) {
                     val chat = ConversationConfig(
@@ -202,7 +213,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                         samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.6),
                     )
                     engine().createConversation(chat).use { c ->
-                        stopNow = { stopped = true; c.cancelProcess() }
+                        stops[args.id] = { stopped = true; c.cancelProcess() }
                         if (stopped) throw InterruptedException()
                         val ask = buildList {
                             if (args.image.isNotEmpty()) add(Content.ImageBytes(Base64.decode(args.image, Base64.DEFAULT)))
@@ -216,7 +227,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                                 text(args.onData, it.toString())
                             }
                         }
-                        stopNow = {}
+                        stops.remove(args.id)
                     }
                 }
                 try {

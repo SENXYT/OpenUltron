@@ -120,6 +120,7 @@ class LivePlugin(private val activity: Activity) : Plugin(activity) {
                     put("overlay", Settings.canDrawOverlays(activity))
                     put("word", word && LiveService.on?.broken != true)
                     put("locked", Live.locked(activity))
+                    put("shown", MainActivity.current?.shown == true)
                     put("orb", Live.orb(activity))
                     put("wordOn", Live.word(activity))
                 })

@@ -1,4 +1,4 @@
-import { liveBusy, liveState } from '../lib/live';
+import { liveBusy, liveState, liveStop } from '../lib/live';
 import { useLive } from '../lib/useLive';
 import { needsFront, NOT_BEHIND, UNLOCK, unsure, worksLocked } from '../lib/locked';
 import { calledWith } from '../lib/wakeWord';
@@ -31,7 +31,10 @@ import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
 import { Tip } from '../components/Tip';
 import { firstSentence } from '../lib/sentences';
 import { forCloud, forGemma, isPrivate, type Turn } from '../lib/private';
-import { answer, awake as awakeRoutes, cloudNames, errorText, forgetPcKeys, gemmaState, openKeyPage, pcKeys, routes as phoneRoutes, warmGemma, why } from '../lib/brain';
+import { awake as awakeRoutes, cloudNames, errorText, forgetPcKeys, gemmaState, openKeyPage, pcKeys, preconnect, race, routes as phoneRoutes, warmGemma, why, type Call } from '../lib/brain';
+import { behind } from '../lib/behind';
+import { asksScreen, goodbye, needsThought, readScreen, tools as toolsFor, TOOLS_NOTE, useTool as doTool, voiceWish, type Mind } from '../lib/mind';
+import { pace } from '../lib/pace';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
 import { dropReply, noticeAsk, noticeCommand, replyWaits } from '../lib/notices';
@@ -96,6 +99,10 @@ export type Settings = {
   browserVoice: string; // '' = best British voice available
   kokoroVoice: string;
   rate: number;
+  pitch: number; // tablet: 1 = as it is, less is deeper
+  volume: number; // tablet: of what the tablet is set to
+  earsOffline: boolean; // tablet: speech is recognised on it, no sound leaves it
+  mind: Mind; // tablet: quick or clever
   model: 'ultron-free' | 'qwen3.5:2b';
   replyStyle: 'short' | 'detailed';
   callMe: string;
@@ -119,6 +126,10 @@ const DEFAULTS: Settings = {
   browserVoice: '',
   kokoroVoice: 'bm_george',
   rate: 1.05,
+  pitch: 1,
+  volume: 1,
+  earsOffline: false,
+  mind: 'auto',
   model: 'ultron-free',
   replyStyle: 'short',
   callMe: '',
@@ -722,6 +733,8 @@ export function UltronPage() {
       }
       return next;
     });
+  const updateRef = useRef(update);
+  updateRef.current = update;
 
   // Ultron's look (orb or humanoid) is saved on the server, so a voice command, this panel and the
   // Settings page agree. It is kept apart from the orb settings: switching must not restart the mic loop.
@@ -1006,6 +1019,8 @@ export function UltronPage() {
   /** Back to listening if the mic is live, else standby. */
   const liveOnRef = useRef(false);
   const earsRun = useRef(0); // which listening is the current one
+  const heardMs = useRef<number | undefined>(undefined); // how long the last sentence took to hear, for lib/pace.ts
+  const playBrowserRef = useRef<((text: string, runId: number) => Promise<void>) | null>(null);
   const followUps = useRef(0); // since you last called it or tapped
   const resume = useCallback(() => {
     if (onNativePhone()) {
@@ -1017,9 +1032,10 @@ export function UltronPage() {
         return go('idle');
       }
       const turn = ++earsRun.current;
+      const began = Date.now();
       go('listening');
       // Ultron runs in the background: its service lets go of the microphone first.
-      void (liveOnRef.current ? liveBusy().catch(() => undefined) : Promise.resolve()).then(() => (phoneEarsRef.current ? listenOnce(settingsRef.current.lang) : '')).then(
+      void (liveOnRef.current ? liveBusy().catch(() => undefined) : Promise.resolve()).then(() => (phoneEarsRef.current ? (preconnect(phoneRoutes(loadLink(), pcKeys(), [], null, false)[0]), listenOnce(settingsRef.current.lang, settingsRef.current.earsOffline)) : '')).then(
         (said) => {
           if (turn !== earsRun.current || !phoneEarsRef.current || phaseRef.current !== 'listening') return;
           if (!said && liveOnRef.current) {
@@ -1028,6 +1044,7 @@ export function UltronPage() {
             return go('idle');
           }
           if (!said) return resumeRef.current();
+          heardMs.current = Date.now() - began;
           // The phone's recognizer gives no audio to check: refused while a yes is pending (#81).
           void checkNoAudio().then((v) => {
             if (v.owner) return heardRef.current(said);
@@ -1039,7 +1056,10 @@ export function UltronPage() {
           if (turn !== earsRun.current) return;
           phoneEarsRef.current = false;
           go('idle');
+          pace({ at: Date.now(), heard: Date.now() - began, note: 'Mikrofon gescheitert' });
           setLog((l) => [...l, { role: 'system', text: `Mikrofon: ${(e as Error)?.message ?? e}` }]);
+          // Behind another app nobody sees that line.
+          if (behind()) void playBrowserRef.current?.('Ich konnte dich nicht hören. Sag noch einmal meinen Namen.', runIdRef.current);
         },
       );
       return;
@@ -1081,7 +1101,7 @@ export function UltronPage() {
         // Hindi needs a Hindi voice: an English one mangles it
         const hindi = isHindi(text);
         // Android's WebView has no speechSynthesis: the phone's own voice instead.
-        if (onNativePhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang, isMaleVoice(s.kokoroVoice), s.rate, offlineVoice.current).catch(() => undefined).then(resolve);
+        if (onNativePhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang, isMaleVoice(s.kokoroVoice), s.rate, offlineVoice.current, s.pitch, s.volume).catch(() => undefined).then(resolve);
         if (!HAS_BROWSER_VOICE) return resolve(); // the reply is still on screen
         const u = new SpeechSynthesisUtterance(text);
         const v = hindi ? speechSynthesis.getVoices().find((x) => x.lang === 'hi-IN') : pickBrowserVoice(s.browserVoice);
@@ -1100,6 +1120,8 @@ export function UltronPage() {
       }),
     [],
   );
+
+  playBrowserRef.current = playBrowser;
 
   const interrupt = useCallback(() => {
     runIdRef.current++;
@@ -1143,18 +1165,39 @@ export function UltronPage() {
       if (!onPhone() && LEARN_VOICE.test(text)) setTour(VOICE);
 
       /** Says it and is done with this question. */
-      const tell = async (line: string) => {
+      const tell = async (line: string, on = true) => {
         say({ role: 'ultron', text: line });
         go('speaking');
         await playBrowser(line, runId);
         if (runId !== runIdRef.current) return;
         abortRef.current = null;
-        resume();
+        if (on) resume();
       };
       // Locked: anyone could be talking to it.
       const now = onNativePhone() ? await liveState() : null;
-      const locked = onNativePhone() && (now ? now.locked : document.hidden); // no answer: better careful
+      const locked = onNativePhone() && (now ? now.locked : behind()); // no answer: better careful
       if (runId !== runIdRef.current) return;
+      const began = Date.now();
+      const heard = heardMs.current;
+      heardMs.current = undefined;
+      if (onNativePhone() && !flyingRef.current && !replyWaits()) {
+        const bye = goodbye(text);
+        if (bye) {
+          const off = bye === 'off' && !!now?.on;
+          await tell(off ? 'Okay, ich schalte mich aus. Öffne die App, wenn du mich wieder brauchst.' : 'Okay.', false);
+          if (runId !== runIdRef.current) return;
+          phoneEarsRef.current = false;
+          go('idle');
+          if (off) await liveStop().catch(() => undefined);
+          return;
+        }
+        const voice = voiceWish(text, s);
+        if (voice) {
+          settingsRef.current = { ...s, ...voice.change }; // the answer already sounds like it
+          updateRef.current(voice.change);
+          return tell(voice.said);
+        }
+      }
       if (locked) {
         const command = parseCommand(text, isSynced());
         if (command && worksLocked(command)) {
@@ -1196,7 +1239,7 @@ export function UltronPage() {
       if (newLook) setLook(newLook);
       const routine = mine && !task && !newLook && !noticed ? await routineCommand(text, () => runId === runIdRef.current) : null;
       const command = onNativePhone() && !task && !newLook && !noticed && !routine ? parseCommand(text, isSynced()) : null;
-      if (command && now && !now.overlay && document.hidden && needsFront(command)) return tell(NOT_BEHIND);
+      if (command && now && !now.overlay && behind() && needsFront(command)) return tell(NOT_BEHIND);
       const remembered = mine && !isSynced() && !noticed && !task && !newLook && !routine ? memoryCommand(text) : null;
       // Your messages and memories aren't read out by an online voice either.
       offlineVoice.current = asksPrivate || !!noticed || !!remembered;
@@ -1280,12 +1323,26 @@ export function UltronPage() {
       // Away from the PC the phone looks things up itself; linked, the PC's brain does.
       const alonePhone = onNativePhone() && !online;
       const hands = alonePhone && !visionRef.current ? HANDS_NOTE : '';
-      const found = alonePhone && !secret ? await facts(text, abort.signal) : ''; // a private question isn't looked up online
-      const looked = hands + (alonePhone && loadLink().shareMemory && !locked ? memoryNote() : '') + found;
+      let found = '';
+      let screen = false;
+      if (mine && !visionRef.current && asksScreen(text)) {
+        const seen = await readScreen();
+        if (runId !== runIdRef.current) return;
+        if ('why' in seen) {
+          historyRef.current.pop();
+          return tell(seen.why);
+        }
+        found = seen.text;
+        screen = true;
+      } else if (alonePhone && !secret) found = await facts(text, abort.signal); // a private question isn't looked up online
+      const hard = alonePhone && !secret && needsThought(text, s.mind);
+      // The online AIs may look things up by themselves, and do small things too as long as they have read nothing from outside.
+      const canLook = alonePhone && !secret && !visionRef.current && !screen;
+      const looked = (canLook ? TOOLS_NOTE : hands) + (alonePhone && loadLink().shareMemory && !locked ? memoryNote() : '') + found;
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
       const talk = locked ? historyRef.current.slice(-1) : historyRef.current; // locked: nothing of what you said before
-      const messages = [{ role: 'system', content: systemPrompt(s) + looked + language }, ...persona, ...forCloud(talk).slice(-HISTORY_LIMIT)];
+      const messages = [{ role: 'system', content: systemPrompt(s) + looked + language }, ...persona, ...forCloud(talk).slice(alonePhone ? -20 : -HISTORY_LIMIT)];
 
       // Sentences are voiced as soon as they complete, in order, so speech
       // starts long before the whole reply has been generated.
@@ -1348,7 +1405,7 @@ export function UltronPage() {
         ? []
         : secret
           ? [{ name: 'Gemma' as const }]
-          : awakeRoutes(phoneRoutes(loadLink(), pcKeys(), messages, image, gemmaReady, { temperature: body.temperature, max_tokens: body.max_tokens }));
+          : awakeRoutes(phoneRoutes(loadLink(), pcKeys(), messages, image, gemmaReady, { temperature: body.temperature, max_tokens: hard ? 1500 : 600 }, false, hard));
       if (runId !== runIdRef.current) return;
       if (!online && !alone.length) {
         historyRef.current.pop();
@@ -1478,34 +1535,64 @@ export function UltronPage() {
       }
       // Phone without the PC: each of its brains in turn, until one answers.
       const reasons: string[] = [];
-      for (const route of alone) {
-        setLocal(route.name === 'Gemma');
-        setBy(route.name);
-        // Gemma knows what you had it remember. Its words are private from the first one on: you may cut it off.
-        const turn = historyRef.current[historyRef.current.length - 1];
-        const own = secret || (route.name === 'Gemma' && !loadLink().shareMemory && !!memoryNote());
-        turn.private = own || undefined;
-        offlineVoice.current = own;
-        author = route.name === 'Gemma' ? (secret ? PRIVATE : 'Gemma auf dem Tablet') : route.name;
+      let first: number | undefined;
+      let notes = ''; // what the AI looked up itself
+      let team = alone;
+      let yours = false; // it remembered something for you: that stays here
+      for (let round = 0, act = canLook && !locked && !found; alone.length && round < 3; round++) {
+        let calls: Call[] = [];
+        const before = full;
         try {
-          // Gemma gets the short rules and no worked example: every word costs it time.
-          const asked = route.name === 'Gemma' ? [{ role: 'system', content: systemPrompt(s, true) + hands + (locked ? '' : memoryNote()) + found + language }, ...forGemma(talk).slice(-HISTORY_LIMIT)] : messages;
-          for await (const delta of answer(route, asked, image, abort.signal)) {
+          for await (const said of race(awakeRoutes(team), {
+            // Gemma gets the short rules and no worked example: every word costs it time.
+            ask: (route) =>
+              route.name === 'Gemma'
+                ? [{ role: 'system', content: systemPrompt(s, true) + hands + (locked ? '' : memoryNote()) + found + notes + language }, ...forGemma(talk).slice(-HISTORY_LIMIT)]
+                : [{ ...messages[0], content: messages[0].content + notes }, ...messages.slice(1)],
+            image,
+            signal: abort.signal,
+            hedge: hard ? 6000 : 2200,
+            tools: canLook && round < 2 ? toolsFor(act) : [],
+            failed: (route, e) => void reasons.push(e ? why(route.name, e) : `${route.name} hat nichts geantwortet.`),
+          })) {
             if (runId !== runIdRef.current) return;
-            feed(delta);
+            const { name } = said.route;
+            if (team[0] !== said.route) team = [said.route, ...team.filter((r) => r !== said.route)]; // goes on with it after looking something up
+            if (calls !== said.calls) {
+              calls = said.calls;
+              first ??= Date.now() - began;
+              setLocal(name === 'Gemma');
+              setBy(name);
+              // Gemma knows what you had it remember. Its words are private from the first one on: you may cut it off.
+              const own = secret || (name === 'Gemma' && !loadLink().shareMemory && !!memoryNote());
+              historyRef.current[historyRef.current.length - 1].private = own || undefined;
+              offlineVoice.current = own;
+              author = name === 'Gemma' ? (secret ? PRIVATE : 'Gemma auf dem Tablet') : name;
+              if (before && said.text) feed(' ');
+            }
+            if (said.text) feed(said.text);
           }
-          if (full) break;
-          reasons.push(`${route.name} hat nichts geantwortet.`);
-        } catch (e) {
-          if (runId !== runIdRef.current) return;
-          if (full) break; // never splice a reply from two models
-          reasons.push(why(route.name, e));
+        } catch {
+          if (runId !== runIdRef.current) return; // else: never splice a reply from two models
         }
+        if (!calls.length) break;
+        orbRef.current.tools = 1;
+        for (const c of calls.slice(0, 3)) {
+          const did = await doTool(c, act, abort.signal, (command) => (now && !now.overlay && behind() && needsFront(command) ? NOT_BEHIND : '')).catch(() => ({ note: '' }));
+          if (runId !== runIdRef.current) return;
+          if ('said' in did && did.yours && !loadLink().shareMemory) yours = offlineVoice.current = true;
+          if ('said' in did) feed(`${full ? ' ' : ''}${did.said} `);
+          else notes += did.note;
+        }
+        orbRef.current.tools = 0;
+        act = false; // it has read something from outside now
+        if (!notes && full) break; // done. Nothing at all came of it: ask once more
       }
+      if (alone.length) pace({ at: Date.now(), heard: spoken ? heard : undefined, first, who: author, hard, note: full ? undefined : 'keine Antwort' });
       if (image && reasons.length && !secret && !loadLink().google) reasons.push('Für Fotos hilft ein kostenloser Google-Schlüssel: Einstellungen, KI und Schlüssel.');
       if (runId !== runIdRef.current) return; // stopped, or another chat was opened
       if (alone.length && !full)
-        setLog((l) => [...l.slice(0, -1), { role: 'system', text: [...new Set(reasons)].join(' ') }, l[l.length - 1]]);
+        setLog((l) => [...l.slice(0, -1), { role: 'system', text: [...new Set(reasons)].join(' ') || 'Darauf kam keine Antwort. Versuch es gleich noch einmal.' }, l[l.length - 1]]);
       if (!full && runId === runIdRef.current) {
         historyRef.current.pop();
         if (!online) setLog((l) => l.slice(0, -1)); // standalone: keep the note saying why
@@ -1523,7 +1610,7 @@ export function UltronPage() {
         }
       }
       // Saved before it is spoken: a reply you stop listening to stays in the chat.
-      const kept = secret || (author === 'Gemma auf dem Tablet' && !loadLink().shareMemory && !!memoryNote());
+      const kept = secret || yours || (author === 'Gemma auf dem Tablet' && !loadLink().shareMemory && !!memoryNote());
       if (full && kept) {
         const asked = historyRef.current[historyRef.current.length - 1];
         if (asked) asked.private = true;
@@ -1533,6 +1620,8 @@ export function UltronPage() {
         keepChats(() => saveTurn(chat, text, reply, kept));
         if (chat === MAIN && !kept) void logTurn(text, reply); // the PC shares this one; the others stay on the phone
       }
+      // Behind another app nobody sees why it is silent.
+      if (alone.length && !full && behind()) await playBrowser('Gerade antwortet mir keine KI. Versuch es gleich noch einmal.', runId);
       speak(pending);
       await playing;
 
@@ -1557,7 +1646,7 @@ export function UltronPage() {
       const s = settingsRef.current;
       const shown = cleanForSpeech(text, s.creator);
       // Locked: not out loud, you read it later.
-      if (onNativePhone() && document.hidden && (await liveState())?.locked !== false) return say({ role: 'ultron', text: shown });
+      if (onNativePhone() && behind() && (await liveState())?.locked !== false) return say({ role: 'ultron', text: shown });
       const runId = ++runIdRef.current;
       say({ role: 'ultron', text: shown });
 
@@ -2042,7 +2131,7 @@ export function UltronPage() {
       // 30 frames a second is plenty on a phone, behind another window, and while thinking:
       // a local model answers on the same graphics chip.
       const calm = onPhone() || p === 'thinking' || !document.hasFocus();
-      if (coveredRef.current || (calm && t - lastT < 30)) return;
+      if (coveredRef.current || behind() || (calm && t - lastT < 30)) return;
       const dpr = Math.min(window.devicePixelRatio || 1, onPhone() ? 1.6 : 2);
       const size = canvas.clientWidth;
       if (canvas.width !== Math.round(size * dpr)) {
@@ -2099,7 +2188,7 @@ export function UltronPage() {
     // too. A worker's timer keeps running there.
     const ticker = new Worker(new URL('../lib/ticker.worker.ts', import.meta.url), { type: 'module' });
     ticker.onmessage = () => {
-      if (document.hidden) frame(performance.now());
+      if (document.hidden && !onNativePhone()) frame(performance.now()); // the tablet's ears aren't here, and nobody sees the orb
     };
     return () => {
       ticker.terminate();
@@ -2644,6 +2733,7 @@ export function UltronPage() {
           onPage={goSettings}
           settings={settings}
           update={update}
+          onTry={() => void playBrowser('So klinge ich jetzt.', runIdRef.current)}
           onReset={() => (update(DEFAULTS), setLook(DEFAULTS.look))}
           onLook={(l, orb) => (update({ look: l, orb }), setLook(l))}
           accents={ACCENTS_DE}
