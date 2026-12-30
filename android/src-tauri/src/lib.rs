@@ -70,6 +70,17 @@ fn live<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// Pages in your handwriting: into the gallery or the downloads, or to Samsung Notes.
+fn share<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultronshare")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "SharePlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 /// What happens to the app when its window goes (you swipe it away) while LiveService keeps running.
 #[cfg(target_os = "android")]
 mod outlive {
@@ -98,6 +109,7 @@ mod outlive {
                     .and_then(|_| app.plugin(super::command()))
                     .and_then(|_| app.plugin(super::notice()))
                     .and_then(|_| app.plugin(super::live()))
+                    .and_then(|_| app.plugin(super::share()))
                     .and_then(|_| WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]))
                     .and_then(|window| window.activity_id(activity_id).build());
                 if let Err(e) = again {
@@ -119,6 +131,7 @@ pub fn run() {
         .plugin(command())
         .plugin(notice())
         .plugin(live())
+        .plugin(share())
         .build(tauri::generate_context!())
         .expect("error while running Ultron")
         .run(|_app, _event| {

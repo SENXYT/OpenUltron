@@ -28,6 +28,8 @@
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
         <!-- which app is the home screen: teaching a task starts there -->
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent>
+        <!-- a page in your handwriting, straight to Samsung Notes (SharePlugin.kt) -->
+        <package android:name="com.samsung.android.app.notes" />
     </queries>
 
     <!-- AndroidTV support -->
