@@ -31,6 +31,7 @@ export type PhoneLink = {
   openrouter: string;
   google: string;
   groq: string;
+  sync: string; // the shared store of your devices (lib/sync/sync.ts), as JSON
   claude: string;
   openai: string;
   paid: Paid | ''; // the one paid AI you switched on, if any
@@ -52,6 +53,7 @@ const DEFAULTS: PhoneLink = {
   openrouter: '',
   google: '',
   groq: '',
+  sync: '',
   claude: '',
   openai: '',
   paid: '',
