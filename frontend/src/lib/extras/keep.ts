@@ -12,10 +12,13 @@ const isGone = (r: Row): r is Gone => (r as Gone).gone === true;
 const words = (r: Row) => JSON.stringify(Object.entries(r).filter(([k, v]) => k !== 'edited' && v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)));
 export const tellKept = () => void (typeof window !== 'undefined' && window.dispatchEvent?.(new Event(KEPT)));
 
+/** The time of a change the app made by itself: whatever you decided, on any device, is newer. */
+export const QUIET = 1;
+
 export type Shelf<T extends Row> = {
   key: string;
   read(): T[];
-  /** The whole list as it shall be. What is missing counts as deleted. false: no room for it. */
+  /** The whole list as it shall be. What is missing counts as deleted. false: no room for it. now: QUIET for what nobody decided. */
   save(list: T[], now?: number): boolean;
   /** Everything with the marks, for the other device. */
   rows(): Row[];
@@ -23,7 +26,8 @@ export type Shelf<T extends Row> = {
   merge(rows: unknown, now?: number): boolean;
 };
 
-export function shelf<T extends Row>(key: string, valid: (x: Record<string, unknown>) => boolean): Shelf<T> {
+/** join: two versions of one entry, when more than the newer one shall stay. */
+export function shelf<T extends Row>(key: string, valid: (x: Record<string, unknown>) => boolean, join?: (newer: T, older: T) => T): Shelf<T> {
   const usable = (list: unknown): Row[] =>
     Array.isArray(list) ? list.filter((r): r is Row => !!r && typeof r === 'object' && typeof r.id === 'string' && !!r.id && (isGone(r) ? typeof r.edited === 'number' : valid(r as Record<string, unknown>))) : [];
   const rows = (): Row[] => {
@@ -64,8 +68,14 @@ export function shelf<T extends Row>(key: string, valid: (x: Record<string, unkn
         const mine = all.get(r.id);
         const [a, b] = [r.edited ?? 0, mine?.edited ?? 0];
         // The same moment: both devices must choose the same one.
-        if (mine && (a < b || (a === b && words(r) <= words(mine)))) continue;
-        all.set(r.id, r);
+        const stays = !!mine && (a < b || (a === b && words(r) <= words(mine)));
+        let best: Row = stays ? mine! : r;
+        if (join && mine && !isGone(mine) && !isGone(r)) {
+          const both = join(best as T, (stays ? r : mine) as T);
+          if (words(both) !== words(best)) best = { ...both, edited: Math.max(a, b) + 1 };
+        }
+        if (best === mine) continue;
+        all.set(r.id, best);
         changed = true;
       }
       if (changed) write([...all.values()], now);

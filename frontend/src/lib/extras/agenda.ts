@@ -6,13 +6,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { onNativePhone } from '../phone';
 import { merged } from '../school/plan';
 import { school } from '../school/school';
-import { shelf } from './keep';
+import { shelf, type Shelf } from './keep';
 import { DUE, readTasks, stamp } from './tasks';
 import { day0 } from './when';
 
 export type Repeat = { every: 'day' | 'week' | 'month' | 'year'; step: number; until?: string /* "2027-06-30", inclusive */ };
 /** start/end: "2027-01-08T15:00", all day "2027-01-08" (end is then inclusive). Never milliseconds: summer time! */
-export type Entry = { id: string; title: string; start: string; end?: string; place?: string; repeat?: Repeat; skip?: string[] /* days left out */; warn?: number[] /* minutes before */; subject?: string; edited?: number };
+export type Entry = { id: string; title: string; start: string; end?: string; place?: string; repeat?: Repeat; skip?: string[] /* days left out */; chosen?: Record<string, number> /* when each of these days was left out, or taken back in */; warn?: number[] /* minutes before */; subject?: string; edited?: number };
 export type Item = { kind: 'entry' | 'device' | 'lesson' | 'exam' | 'task'; id: string; title: string; start: number; end: number; allDay: boolean; place?: string; note?: string; off?: boolean /* the lesson is cancelled */; done?: boolean /* a ticked task */; day: string /* this occurrence */ };
 export type Event = { id: string; title: string; start: number; end: number; allDay: boolean; place?: string; calendar?: string };
 
@@ -29,8 +29,31 @@ export function parse(s: unknown): Date | null {
 /** Calendar days from a to b; rounded, a day may have 23 hours. */
 export const daysBetween = (a: Date, b: Date): number => Math.round((day0(b).getTime() - day0(a).getTime()) / 86_400_000);
 
-export const agenda = shelf<Entry>('ultron.phone.agenda', (e) =>
-  typeof e.title === 'string' && !!parse(e.start) && (!e.repeat || EVERY.includes((e.repeat as Repeat).every)) && (!e.skip || Array.isArray(e.skip)));
+/** Two devices may each have left out another day of a series: for every day the later choice counts. */
+function joined(a: Entry, b: Entry): Entry {
+  if (!a.repeat || !b.repeat || a.start.slice(0, 10) !== b.start.slice(0, 10)) return a; // a moved series has other days
+  const skip: string[] = [], chosen: Record<string, number> = {};
+  for (const day of new Set([a, b].flatMap((e) => [...(e.skip ?? []), ...Object.keys(e.chosen ?? {})])).values()) {
+    const [x, y] = [a.chosen?.[day] ?? 0, b.chosen?.[day] ?? 0];
+    if (x || y) chosen[day] = Math.max(x, y);
+    if ((x === y ? a.skip?.includes(day) || b.skip?.includes(day) : (x > y ? a : b).skip?.includes(day))) skip.push(day);
+  }
+  return { ...a, skip: skip.length ? skip.sort() : a.skip && [], chosen: Object.keys(chosen).length ? chosen : undefined };
+}
+const kept = shelf<Entry>('ultron.phone.agenda', (e) =>
+  typeof e.title === 'string' && !!parse(e.start) && (!e.repeat || EVERY.includes((e.repeat as Repeat).every)) && (!e.skip || Array.isArray(e.skip)), joined);
+export const agenda: Shelf<Entry> = {
+  ...kept,
+  save(list, now = Date.now()) {
+    const before = new Map(kept.read().map((e) => [e.id, e]));
+    return kept.save(list.map((e) => {
+      const old = before.get(e.id);
+      if (!e.repeat || old?.start.slice(0, 10) !== e.start.slice(0, 10)) return e.chosen ? { ...e, chosen: undefined } : e;
+      const days = [...new Set([...(old.skip ?? []), ...(e.skip ?? [])])].filter((d) => !old.skip?.includes(d) !== !e.skip?.includes(d));
+      return { ...e, chosen: days.length ? { ...old.chosen, ...Object.fromEntries(days.map((d) => [d, now])) } : old.chosen };
+    }), now);
+  },
+};
 
 export type Occurrence = { day: string; start: Date; end: Date };
 /** When the entry happens between from and to. A 31st in a short month and a 29.2. are left out, not moved. */

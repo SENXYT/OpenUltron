@@ -171,6 +171,24 @@ class UntisRulesTest {
         assertEquals("Mathe fällt aus", plan(lesson("2027-01-08", "07:55", "08:40", "cancelled"), known = known)!!.title) // after all
     }
 
+    @Test fun takenBackAndOffAgain() {
+        fun news(known: JSONObject, vararg l: String) = UntisRules.news(data(l.toList()), parts, known, now, berlin)
+        val on = lesson("2027-01-08", "07:55", "08:40", "normal")
+        val off = lesson("2027-01-08", "07:55", "08:40", "cancelled")
+        val first = news(nothing, off)
+        assertEquals("Morgen, 7:55 bis 8:40 Uhr. Du hast morgen keine Schule.", first.plan!!.text)
+        val back = news(first.known, on)
+        assertEquals("Mathe findet doch statt|Morgen, 7:55 bis 8:40 Uhr.", back.plan!!.run { "$title|$text" })
+        assertNull(news(back.known, on).plan)
+        val again = news(back.known, off)
+        assertEquals("Mathe fällt aus", again.plan!!.title)
+        // One group is off, the other has it: that is no taking back. And a day that came without anything changes nothing.
+        assertNull(news(again.known, off, on).plan)
+        val empty = news(again.known, lesson("2027-01-07", "09:45", "10:30", "normal"))
+        assertNull(empty.plan)
+        assertNull(news(empty.known, off).plan)
+    }
+
     @Test fun newHomeworkAndExams() {
         val got = UntisRules.news(data(emptyList(), listOf(hw("a"), hw("b", done = true), hw("c", "2027-01-06")), listOf(ex("x", "2027-01-15"), ex("y", "2027-01-06"))), parts, nothing, now, berlin)
         assertNull(got.plan)

@@ -166,3 +166,10 @@ it('hands your wish to the page, once and only when it waits', async () => {
   expect(take).toHaveBeenCalledWith('nur Nummer 3');
   expect(await say('kürzer')).toBeNull();
 });
+
+it('„Trag … ein“ goes where it belongs', async () => {
+  expect(parseHomework('Trag die Hausaufgabe Mathe S. 4 ein', new Date(2027, 0, 6))).toMatchObject({ do: 'add', text: 'S. 4' });
+  for (const s of ['Trag meine Mathe-Hausaufgabe S. 42 bis Freitag ein', 'Trag meine Mathe Hausaufgabe S. 42 bis Freitag ein'])
+    expect(parseHomework(s, new Date(2027, 0, 6)), s).toMatchObject({ do: 'add', text: 'S. 42', due: '2027-01-08' });
+  expect((await extraCommand('Trag eine 2 in Mathe ein', { signal: new AbortController().signal } as Ctx))?.said).toContain('11 Punkte');
+});

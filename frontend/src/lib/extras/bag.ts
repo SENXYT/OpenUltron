@@ -54,7 +54,7 @@ export function sayBag(day: Date, now = new Date()): string {
 }
 
 const ASK = /^(?:was (?:muss|soll|brauche?|kommt|gehört|packe?) (?:ich )?(?:(?:alles|denn|noch|heute|jetzt) )*(?:(?:für )?(morgen|heute|montag|dienstag|mittwoch|donnerstag|freitag) )?(?:(?:alles|noch|(?:für|in) (?:die|der) (?:schule|tasche)|in (?:die|meine|den|meinen) (?:tasche|schultasche|rucksack|ranzen)) ?)*(?:(?:ein)?packen|mitnehmen|mitbringen|mit|dabei ?haben|ein|in (?:die|meine|den|meinen) (?:tasche|schultasche|rucksack|ranzen))|(?:tasche|rucksack|schultasche|ranzen) packen|(?:hilf mir (?:beim|die) )(?:tasche )?packen)(?: (?:für )?(morgen|heute|montag|dienstag|mittwoch|donnerstag|freitag))?$/iu;
-const ALWAYS = /^(?:(?:für|in) (.+?) (?:brauche|brauch) ich (?:(?:immer|auch|noch) )+(?:(?:meine?n?|den|die|das|eine?n?) )?(.+)|ich (?:brauche|brauch) (?:für|in) (.+?) (?:(?:immer|auch|noch) )+(?:(?:meine?n?|den|die|das|eine?n?) )?(.+))$/iu;
+const ALWAYS = /^(?:(?:für|in) (.+?) (?:brauche|brauch) ich (?:(?:auch|noch) )*immer (?:(?:auch|noch) )*(?:(?:meine?n?|den|die|das|eine?n?) )?(.+)|ich (?:brauche|brauch) (?:für|in) (.+?) (?:(?:auch|noch) )*immer (?:(?:auch|noch) )*(?:(?:meine?n?|den|die|das|eine?n?) )?(.+))$/iu;
 const NEVER = /^(?:für|in) (.+?) (?:brauche|brauch) ich (?:nichts|gar nichts)(?: (?:besonderes|extra|mehr))?$/iu;
 
 export const bag: Extra = {

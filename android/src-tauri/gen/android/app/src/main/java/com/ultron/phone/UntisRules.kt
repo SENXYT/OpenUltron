@@ -204,8 +204,19 @@ object UntisRules {
             next.put(name, JSONArray((before.orEmpty() + here.map(key)).distinct().takeLast(1000)))
             return if (before == null) emptyList() else here.filter { key(it) !in before }
         }
-        val moved = fresh("lessons", { "${it.getString("date")} ${it.getString("from")} ${it.getString("subject")} ${it.getString("kind")}${if (it.getString("kind") == "changed") " " + it.getString("room") else ""}" }) {
-            it.getString("kind") != "normal" && it.getString("date") in near && (it.getString("date") != today || it.getString("to") > clock)
+        fun slot(l: JSONObject) = "${l.getString("date")} ${l.getString("from")} ${l.getString("subject")} "
+        fun told(l: JSONObject) = "${slot(l)}${l.getString("kind")}${if (l.getString("kind") == "changed") " " + l.getString("room") else ""}"
+        val moved = if ("lessons" !in parts) emptyList() else {
+            val before = known.optJSONArray("lessons")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+            val all = data.optJSONArray("lessons").all()
+            val here = all.filter { it.getString("date") in near && (it.getString("date") != today || it.getString("to") > clock) }
+            val (plain, other) = here.partition { it.getString("kind") == "normal" }
+            // Only how it is now: what falls out, comes back and falls out again is told each time. A day that came without a single lesson keeps what was told.
+            val days = all.mapTo(HashSet()) { it.getString("date") }
+            next.put("lessons", JSONArray((before.orEmpty().filter { it.take(10) >= today && it.take(10) !in days } + other.map(::told)).distinct()))
+            val off = other.filter { it.getString("kind") == "cancelled" }.map(::slot)
+            if (before == null) emptyList()
+            else here.filter { if (it in plain) "${slot(it)}cancelled" in before && slot(it) !in off else told(it) !in before }
         }
         fun short(iso: String) = "${iso.substring(8).toInt()}.${iso.substring(5, 7).toInt()}."
         fun about(l: JSONObject) = l.words("subject").let { if (it.isEmpty()) "" else " in $it" }
@@ -218,7 +229,7 @@ object UntisRules {
     private class Block(val l: JSONObject, var to: String) {
         val date: String = l.getString("date")
         val off = l.getString("kind") == "cancelled"
-        val what = l.getString("name").let { if (off) "$it fällt aus" else if (l.getString("kind") == "substitute") "Vertretung in $it" else "Änderung in $it" }
+        val what = l.getString("name").let { if (off) "$it fällt aus" else if (l.getString("kind") == "normal") "$it findet doch statt" else if (l.getString("kind") == "substitute") "Vertretung in $it" else "Änderung in $it" }
         val room: String = l.getString("room").takeIf { it.isNotEmpty() && l.getString("kind") == "changed" }?.let { ", Raum $it" }.orEmpty()
         val time get() = "${said(l.getString("from"))} bis ${said(to)} Uhr"
     }

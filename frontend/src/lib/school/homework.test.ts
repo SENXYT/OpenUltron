@@ -127,3 +127,49 @@ it('lists the most urgent first, a subject by any of its names', () => {
   expect(openHomework().map((t) => t.text)).toEqual(['Früh', 'Spät', 'Ohne Datum']);
   expect(openHomework('mathe')).toHaveLength(2);
 });
+
+describe('two devices, both signed in at WebUntis', () => {
+  const device = () => { kept = new Map(); from(hw('1', 'S. 42', '2027-01-08'), hw('2', 'S. 43', '2027-01-08')); return kept; };
+  const on = (d: Map<string, string>) => void (kept = d);
+  const share = (a: Map<string, string>, b: Map<string, string>) => {
+    for (const [x, y] of [[a, b], [b, a]]) { on(x); const rows = taskShelf.rows(); on(y); taskShelf.merge(rows); }
+  };
+  it('what you ticked and deleted on one stays so when the other takes over later', () => {
+    const a = device(); takeOver(NOW); edit('untis-1', { done: 5 }); saveTasks(readTasks().filter((t) => t.id !== 'untis-2'));
+    const b = device(); takeOver(NOW);
+    expect(readTasks()).toHaveLength(2);
+    share(a, b);
+    for (const d of [a, b]) { on(d); takeOver(NOW); expect(readTasks()).toMatchObject([{ id: 'untis-1', done: 5 }]); }
+  });
+  it('a change of the teacher does not untick it', () => {
+    const a = device(); takeOver(NOW);
+    const b = device(); takeOver(NOW);
+    on(a); edit('untis-1', { done: 5 });
+    on(b); from(hw('1', 'S. 42', '2027-01-09'), hw('2', 'S. 43', '2027-01-08')); takeOver(NOW);
+    share(a, b);
+    for (const d of [a, b]) { on(d); expect(readTasks().find((t) => t.id === 'untis-1')!.done).toBe(5); }
+  });
+  it('your own words for it on one, taken over on the other: once in the end', () => {
+    const a = device(); addHomework({ subject: 'Mathe', text: 'S. 42' }); takeOver(NOW);
+    const b = device(); takeOver(NOW);
+    share(a, b);
+    for (const d of [a, b]) { on(d); takeOver(NOW); }
+    share(a, b);
+    for (const d of [a, b]) { on(d); takeOver(NOW); expect(readTasks().map((t) => t.text).sort()).toEqual(['S. 42', 'S. 43']); }
+  });
+});
+it('the same homework again for another day is a new one, and your own words are linked', () => {
+  from(hw('1', 'Vokabeln lernen', '2027-01-12'));
+  takeOver(NOW);
+  edit('untis-1', { done: 5 });
+  from(hw('1', 'Vokabeln lernen', '2027-01-12'), hw('9', 'Vokabeln lernen', '2027-01-19'));
+  takeOver(NOW);
+  expect(openHomework()).toMatchObject([{ id: 'untis-9', due: '2027-01-19' }]);
+  const own = addHomework({ subject: 'Mathe', text: 'Blatt 3', due: '2027-01-20' })!.task;
+  from(hw('10', 'Blatt 3', '2027-01-20'));
+  takeOver(NOW);
+  expect(readTasks().filter((t) => t.text === 'Blatt 3')).toMatchObject([{ id: own.id, untis: '10' }]);
+  saveTasks(readTasks().filter((t) => t.id !== own.id)); // deleted: it stays away
+  takeOver(NOW);
+  expect(readTasks().some((t) => t.text === 'Blatt 3')).toBe(false);
+});

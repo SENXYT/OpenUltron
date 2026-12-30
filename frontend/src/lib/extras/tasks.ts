@@ -12,7 +12,7 @@ const MOST = 300;
 export const taskShelf = shelf<Task>('ultron.phone.tasks', (t) => typeof t.text === 'string' && typeof t.at === 'number');
 export const readTasks = (): Task[] => taskShelf.read();
 /** false: the tablet had no room for it. */
-export const saveTasks = (list: Task[]): boolean => taskShelf.save(list);
+export const saveTasks = (list: Task[], now?: number): boolean => taskShelf.save(list, now);
 const same = (a: string, b: string) => a.toLocaleLowerCase('de') === b.toLocaleLowerCase('de');
 const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s\-–•*.,:;]+|[\s,;:]+$/g, '').slice(0, 200);
 /** Adds what isn't open already. How many were added, or -1 when it couldn't be kept. */

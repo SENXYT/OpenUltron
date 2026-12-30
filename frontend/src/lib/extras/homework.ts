@@ -44,7 +44,7 @@ const HW = String.raw`hausaufgaben?`;
 const FOR = new RegExp(String.raw`^${HAVE}((?: (?:bis|zu|zum|für) .+?)? in .+?) (?:auf|aufbekommen|aufgekriegt|zu (?:machen|erledigen) auf|als ${HW} auf)(?:[\s,:]+((?:bis|zu|zum|zur|für|und zwar) .+))?$`, 'iu');
 const TURNED = new RegExp(String.raw`^in (.+?) (?:habe|hab|haben) (?:ich|wir) (.+?) auf(?:bekommen|gekriegt)?(?:[\s,:]+((?:bis|zu|zum|zur|für) .+))?$`, 'iu');
 const THIS = new RegExp(String.raw`^${HAVE} (?:(?:diese|folgende|eine|noch eine|neue|eine neue) )?(?:([\p{L}]+)[- ]?)?${HW}([^:]*?)\s*:\s*(.+)$`, 'iu');
-const NEW = new RegExp(String.raw`^(?:(?:(?:neue|notiere?|schreibe?|trag|trage|füge?|erstelle?|merke?(?: dir)?|speichere?)(?: (?:mir|bitte|die|eine|neue|diese|als))* )?)(?:([\p{L}]+)-)?${HW}(?: (?:auf|ein|hinzu|dazu|an))?(?:(\s*[:,]\s*)|\s+)(?:(?:in|für) )?(.+)$`, 'iu');
+const NEW = new RegExp(String.raw`^(?:(?:(?:neue|notiere?|schreibe?|trag|trage|füge?|erstelle?|merke?(?: dir)?|speichere?)(?: (?:mir|bitte|die|eine|neue|diese|als|meine|noch))* )?)(?:([\p{L}]+)-)?${HW}(?: (?:auf|ein|hinzu|dazu|an))?(?:(\s*[:,]\s*)|\s+)(?:(?:in|für) )?(.+)$`, 'iu');
 const AS = new RegExp(String.raw`^(?:schreibe?|notiere?|trag|trage|setze?|nimm|speichere?) (?:mir )?(.+?) als (?:neue )?${HW}(?: (?:auf|ein))?(?: (?:in|für) (.+?))?(?: (?:auf|ein))?$`, 'iu');
 const SOLVE = new RegExp(String.raw`^(?:kannst du |könntest du )?(?:(?:mach|mache|löse?|erledige?|bearbeite?|rechne|beantworte?) |hilf mir (?:bei|mit) )?(?:(?:bitte|mir|mal|jetzt) )*(?:(?:meine[rn]?|die|der|den) )?(?:([\p{L} ]+?)[- ]?)?${HW}(?: (?:in|für|von|aus) ([\p{L} ]+?))?( machen| lösen| erledigen)?$`, 'iu');
 const VERB = /^(?:kannst du |könntest du )?(?:(?:mach|mache|löse?|erledige?|bearbeite?|rechne|beantworte?) |hilf mir )| (?:machen|lösen|erledigen)$/iu;
@@ -58,7 +58,8 @@ const EMPTY = new RegExp(String.raw`^(?:(?:eine|die|viele|ein paar|noch|neue) )*
 const known = (name: string | undefined): string | null => (!name?.trim() ? '' : isSubject(name.trim()) ? canon(name.trim()) : null);
 
 export function parseHomework(said: string, now = new Date()): Want | null {
-  const s = bare(said);
+  const s = bare(said).replace(/^(trage?|schreibe?|füge?) (.+) (?:ein|auf|hinzu|dazu)$/iu, '$1 $2')
+    .replace(/^((?:trage?|schreibe?|notiere?|füge?) (?:.+ )?)(\p{L}+) (?=hausaufgabe)/iu, (all, a: string, name: string) => (isSubject(name) ? `${a}${name}-` : all));
   if (/^(?:was|welche|wann|wie|warum|wo|wer|habe?|hab|haben|gibt|muss|ist|sind)(?!\p{L})/iu.test(s)) return null; // questions are for others
   if (BOARD.test(s)) return { do: 'board' };
   const add = (words: string, subject = ''): Want | null => {

@@ -46,3 +46,23 @@ it('sorts tasks by date and knows what is overdue', () => {
   const t = (due?: string, at = 0) => ({ id: `${due}`, text: '', at, due });
   expect([t(undefined, 1), t('2027-02-01'), t('2027-01-01')].sort(byDue).map((x) => x.due)).toEqual(['2027-01-01', '2027-02-01', undefined]);
 });
+
+it('days left out of a series on two devices both stay out, and what was taken back stays in', () => {
+  let store = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
+  const a = store, b = new Map<string, string>();
+  const share = () => { for (const [x, y] of [[a, b], [b, a]]) { store = x; const rows = agenda.rows(); store = y; agenda.merge(rows); } };
+  const skips = () => [a, b].map((d) => ((store = d), agenda.read()[0].skip));
+  agenda.save([{ id: 's', title: 'Training', start: '2027-01-04T18:00', repeat: { every: 'week', step: 1 } }], 10);
+  share();
+  store = a; agenda.save([{ ...agenda.read()[0], skip: ['2027-01-11'] }], 20);
+  store = b; agenda.save([{ ...agenda.read()[0], skip: ['2027-01-18'] }], 30);
+  share(); share();
+  expect(skips()).toEqual([['2027-01-11', '2027-01-18'], ['2027-01-11', '2027-01-18']]);
+  store = a; agenda.save([{ ...agenda.read()[0], skip: ['2027-01-18'] }], 40); // undone
+  share(); share();
+  expect(skips()).toEqual([['2027-01-18'], ['2027-01-18']]);
+  const before = JSON.stringify([...a]);
+  share();
+  expect(JSON.stringify([...a])).toBe(before);
+});

@@ -77,3 +77,11 @@ describe('by voice', () => {
     expect(shown).toEqual(['grades']);
   });
 });
+
+it('a number in a sentence about a subject is not always a grade', () => {
+  for (const s of ['Ich habe am 3. Januar eine Mathe-Klausur', 'Ich habe morgen um 3 eine Mathe Nachhilfe', 'Ich habe noch zwei Hefte für Mathe', 'Ich habe Mathe in Raum 5', 'Heute habe ich 6 Kapitel in Biologie gelesen',
+    'Es gab in Sport drei Tore', 'Notiere 3 Ideen für das Deutsch Referat', 'Ich habe beim Basketball in Sport 12 Punkte geworfen', 'Ich habe in Mathe Nummer 3 gemacht', 'Trag am 3. eine Mathe Klausur ein'])
+    expect(readGrade(s), s).toBeNull();
+  for (const [s, points] of [['Ich habe am 3. Januar eine 2 in Mathe geschrieben', 11], ['Trag eine 2 in Mathe ein', 11], ['Trag 11 Punkte in Deutsch ein', 11], ['Ich habe in Mathe eine 2 plus', 12], ['Ich habe in der Mathe-Klausur eine 3 zurückbekommen', 8], ['Ich habe in Mathe eine Drei bekommen', 8]] as const)
+    expect(readGrade(s)?.points, s).toBe(points);
+});

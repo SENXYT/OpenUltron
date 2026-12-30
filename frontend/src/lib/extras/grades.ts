@@ -6,6 +6,10 @@ import { bare, type Answer, type Extra } from './types';
 
 const own = (said: string, next?: Answer['next']): Answer => ({ said, own: true, ...(next && { next, soft: true }) });
 const NUMBERS = ['null', 'eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf', 'dreizehn', 'vierzehn', 'fünfzehn'];
+/** A bare digit is only a grade where one can stand: not "am 3. Januar", "Raum 5", "zwei Hefte". */
+const BEFORE = /(?<!\p{L})(?:am|um|in|im|raum|der|den|dem|vom|bis|ab|nach|vor|für|seite|nr\.?|nummer|kapitel|klasse|lektion|unit|gegen|noch|platz|gruppe|kurs|bei|beim|gk|lk)\s*$/iu;
+const AFTER = /^\s*(?:$|[,;!)]|\.(?!\s*\p{L})|(?:in|im|auf (?:die|meine|den)|für|bei|beim|bekommen|gekriegt|geschrieben|zurück\p{L}*|raus|kassiert|geschafft|mündlich|schriftlich|als|und|aus|mit|gehabt|ein)(?!\p{L}))/iu;
+const THROWN = /(?<!\p{L})(?:geworfen|geschossen|gespielt|gewonnen|verloren|abstand|vorsprung|rückstand)(?!\p{L})/iu;
 const N = String.raw`(\d{1,2}|${NUMBERS.join('|')}|einen?|einem)`;
 const toNumber = (s: string) => (/^\d/.test(s) ? Number(s) : /^eine/i.test(s) ? 1 : NUMBERS.indexOf(s.toLowerCase()));
 const POINTS = new RegExp(String.raw`(?<![\p{L}\d])${N} (?:noten)?punkte?n?(?!\p{L})`, 'iu');
@@ -39,11 +43,12 @@ export function readGrade(said: string): Told | null {
   if (!subject) return null;
   const p = s.match(POINTS);
   if (p) {
+    if (THROWN.test(s)) return null;
     const points = toNumber(p[1]);
     return points >= 0 && points <= 15 ? { subject, points, kind: kindOf(s) } : null;
   }
-  const g = s.match(GRADE);
-  if (!g) return null;
+  const g = [...s.matchAll(new RegExp(GRADE.source, 'giu'))].find((m) => !BEFORE.test(s.slice(0, m.index)) && AFTER.test(s.slice(m.index + m[0].length)));
+  if (!g || THROWN.test(s)) return null;
   const sign = g[3] ? (/plus|\+/i.test(g[3]) ? '+' : '-') : /schwache|knappe/i.test(g[1] ?? '') ? '-' : /gute/i.test(g[1] ?? '') ? '+' : '';
   return { subject, points: asPoints(toNumber(g[2]), sign), kind: kindOf(s) };
 }

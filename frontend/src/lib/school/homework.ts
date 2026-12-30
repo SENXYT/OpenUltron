@@ -2,7 +2,7 @@
  * Your homework. Each is a task with a subject (lib/extras/tasks.ts); what belongs to it, the photos and the solution, is
  * here and stays on this device. What WebUntis knows becomes a task by itself.
  */
-import { KEPT, shelf } from '../extras/keep';
+import { KEPT, QUIET, shelf } from '../extras/keep';
 import { DUE, readTasks, saveTasks, stamp, taskShelf, type Task } from '../extras/tasks';
 import { dropFile, fileIds } from './files';
 import { school } from './school';
@@ -51,6 +51,7 @@ export function addHomework(h: { subject: string; text: string; due?: string }, 
 /**
  * New homework becomes a task, and a change of the teacher is taken over. What you did stays: a task you deleted
  * never comes back, one you ticked stays ticked, and a day you chose yourself stays until the teacher changes his.
+ * Saved quietly: the other device may take over the same later, and must not undo what you ticked or deleted here.
  */
 export function takeOver(now = new Date()): boolean {
   const all = school()?.homework ?? [];
@@ -58,7 +59,7 @@ export function takeOver(now = new Date()): boolean {
   const today = stamp(now, false);
   const rows = new Map(taskShelf.rows().map((r) => [r.id, r]));
   const works = new Map(homeworkShelf.read().map((w) => [w.id, w]));
-  const tasks = readTasks();
+  let tasks = readTasks();
   let changed = false, noted = false;
   for (const h of all) {
     const id = `untis-${h.id}`;
@@ -66,10 +67,26 @@ export function takeOver(now = new Date()): boolean {
     const subject = canon(h.subject) || 'Schule';
     const said = JSON.stringify([text, h.due, h.subject, h.done]);
     const note = () => (works.set(id, { ...(works.get(id) ?? { id, photos: [] }), said }), (noted = true));
-    const i = tasks.findIndex((t) => t.id === id);
+    let i = tasks.findIndex((t) => t.untis === h.id && t.id !== id);
+    if (i < 0) i = tasks.findIndex((t) => t.id === id);
+    else if (tasks.some((t) => t.id === id)) {
+      // the other device wrote it down as well, before it knew yours
+      const twin = tasks.find((t) => t.id === id)!, mine = tasks[i].id;
+      tasks = tasks.filter((t) => t !== twin).map((t) => (t.id === mine && twin.done && !t.done ? { ...t, done: twin.done } : t));
+      i = tasks.findIndex((t) => t.id === mine);
+      changed = true;
+    }
     if (i < 0) {
-      // deleted, ticked there, over, or on your list already in your own words
-      if (rows.has(id) || h.done || h.due < today || tasks.some((t) => t.subject && same(t.text, text) && sameSubject(t.subject, subject))) continue;
+      // deleted, ticked there, or over
+      if (rows.has(id) || works.get(id)?.said || h.done || h.due < today) continue;
+      // On your list already in your own words: that one is it. The same again for another day is a new one.
+      const own = tasks.findIndex((t) => !t.done && !t.untis && t.subject && same(t.text, text) && sameSubject(t.subject, subject) && (!t.due || t.due.slice(0, 10) === h.due));
+      if (own >= 0) {
+        tasks[own] = { ...tasks[own], untis: h.id, ...(!tasks[own].due && DUE.test(h.due) && { due: h.due }) };
+        changed = true;
+        note();
+        continue;
+      }
       tasks.push({ id, text, at: now.getTime(), subject, untis: h.id, ...(DUE.test(h.due) && { due: h.due }) });
       changed = true;
       note();
@@ -92,7 +109,7 @@ export function takeOver(now = new Date()): boolean {
     if (before !== said) note();
   }
   // First the tasks: a note without its task would only be too much, the other way round a change would be lost.
-  return (!changed || saveTasks(tasks)) && (!noted || homeworkShelf.save([...works.values()]));
+  return (!changed || saveTasks(tasks, QUIET)) && (!noted || homeworkShelf.save([...works.values()]));
 }
 
 // ------------------------------------------------------------------ tidying up

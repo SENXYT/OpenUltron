@@ -125,3 +125,8 @@ describe('the week', () => {
   it('an empty one', async () => expect(await sayWeek(NOW)).toBe('In dieser Woche habe ich nichts, was du abgehakt oder gelernt hast. Für die nächsten Tage steht nichts an.'));
   it.each(['Wochenrückblick', 'Mach mir einen Wochenrückblick', 'Wie war meine Woche?'])('hears: %s', (s) => expect(week.hears(s)).toBe(true));
 });
+
+it('what you need once is nothing for the bag', () => {
+  for (const s of ['Ich brauche für Deutsch noch Hilfe', 'Für Mathe brauche ich noch zehn Minuten', 'Ich brauche für Sport auch neue Schuhe']) expect(bag.hears(s), s).toBe(false);
+  for (const s of ['Für Sport brauche ich immer Turnschuhe', 'Ich brauche für Mathe auch immer den Taschenrechner']) expect(bag.hears(s), s).toBe(true);
+});

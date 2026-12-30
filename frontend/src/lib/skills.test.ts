@@ -13,7 +13,7 @@ import { facts, memoryCommand, memoryHits, HANDS_NOTE, HANDS_SAID, memoryNote, r
 
 beforeEach(() => {
   const kept = new Map<string, string>();
-  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
   phone.page = '';
   phone.asked = [];
 });
@@ -185,4 +185,17 @@ it('erkennt die vorgelesene Regel auch auf Deutsch', () => {
   expect(recitesHands(HANDS_SAID)).toBe(true);
   expect(recitesHands('Von hier kann ich die App leider nicht öffnen.')).toBe(false);
   expect(askedLook(HANDS_SAID)).toBeNull();
+});
+
+it('the bare sentences of 3.0 join what the other device brought, and nothing gets lost', async () => {
+  const { factShelf } = await import('./skills');
+  factShelf.save([]);
+  localStorage.setItem('ultron.phone.memory', JSON.stringify(['ich mag Kaffee']));
+  factShelf.merge([{ id: 'ich parke auf ebene 3', text: 'ich parke auf Ebene 3', edited: 5000 }]);
+  memoryCommand('Merk dir, dass ich Tee mag');
+  expect(factShelf.read().map((f) => f.text).sort()).toEqual(['ich Tee mag', 'ich mag Kaffee', 'ich parke auf Ebene 3']);
+  expect(localStorage.getItem('ultron.phone.memory')).toBeNull();
+  factShelf.save(Array.from({ length: 100 }, (_, i) => ({ id: `x${i}`, text: `x${i}` })));
+  expect(memoryCommand('Merk dir, dass ich Milch mag')).toContain('100');
+  expect(factShelf.read()).toHaveLength(100);
 });
