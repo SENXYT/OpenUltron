@@ -49,7 +49,7 @@ const CSS = `
 .xp-small{font-size:15px;color:var(--m);text-wrap:pretty}
 .xp-card{border:1px solid var(--e);border-radius:20px;background:var(--c);overflow:hidden}.xp-card>*+*{border-top:1px solid var(--e)}
 .xp-row{display:flex;align-items:center;gap:14px;min-height:60px;padding:8px 8px 8px 18px}.xp-row>span{flex:1;min-width:0;overflow-wrap:anywhere}.xp-row small{display:block;color:var(--m);font-size:14px}
-.xp input[type=checkbox]{flex:none;width:24px;height:24px;accent-color:var(--a)}
+.xp input[type=checkbox]:not([role=switch]){flex:none;width:24px;height:24px;accent-color:var(--a)}
 .xp input:not([type=checkbox]):not([type=radio]):not([type=file]),.xp textarea,.xp select{min-width:0;min-height:52px;padding:12px 16px;border:1px solid var(--e);border-radius:16px;background:var(--c);color:var(--t);font:400 17px/1.45 "Geist Variable",sans-serif}
 .xp-line{display:flex;flex-wrap:wrap;gap:10px}.xp-line>input,.xp-line>select{flex:1 1 200px}
 .xp-ask{display:flex;flex-direction:column;gap:12px;padding:16px 18px;border:1px solid var(--e);border-radius:20px;background:var(--c)}.xp-ask>div{display:flex;flex-wrap:wrap;gap:10px}

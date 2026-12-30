@@ -96,8 +96,22 @@ class MainActivity : TauriActivity() {
     if (paused) page?.run { if (on) onResume() else onPause() }
   }
 
+  private var live = false
+  private var clock = false
+
   fun stayOn(on: Boolean) {
-    if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    live = on
+    bright()
+  }
+
+  /** The clock for the charger is on the screen (DockPlugin.kt). */
+  fun dock(on: Boolean) {
+    clock = on
+    bright()
+  }
+
+  private fun bright() {
+    if (live || clock) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   }
 
   override fun onDestroy() {

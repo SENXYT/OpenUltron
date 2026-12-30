@@ -1775,7 +1775,7 @@ export function UltronPage() {
       offlineVoice.current = !!a.own;
       void announceRef.current(a.said);
     };
-    return listenExtras({ announce: (text) => answer({ said: text }), show: showExtra, ask: (said) => askRef.current(said), answer, ctx: () => extraCtx(!!openChat().private, new AbortController().signal) });
+    return listenExtras({ announce: (text) => answer({ said: text }), show: (id, arg) => (id === 'dock' && coveredRef.current ? undefined : showExtra(id, arg)), ask: (said) => askRef.current(said), answer, ctx: () => extraCtx(!!openChat().private, new AbortController().signal) });
   }, [extraCtx, showExtra]);
 
   // Reminders and the morning brief. While this page is listening it speaks
@@ -2811,7 +2811,7 @@ export function UltronPage() {
 
       {tour !== null && <UltronTour key={tour} start={tour} onClose={closeTour} />}
       {hand && <Handwriting key={hand.text} text={hand.text} onClose={() => setHand(null)} />}
-      {extra && <ExtraPage key={`${extra.id} ${extra.arg}`} id={extra.id} arg={extra.arg} onClose={() => setExtra(null)} ai={pageAi} gemma={gemmaHere} show={showExtra} ask={(said) => (setExtra(null), ask(said))} />}
+      {extra && <ExtraPage key={`${extra.id} ${extra.arg}`} id={extra.id} arg={extra.arg} onClose={() => setExtra(null)} ai={pageAi} gemma={gemmaHere} show={showExtra} ask={(said) => (setExtra(null), ask(said))} talk={{ phase, tap: onCore, heard: heardLive, words: log[log.length - 1]?.role === 'ultron' ? log[log.length - 1].text : '', accent }} />}
       {writeText && <WriteCard text={writeText} seen={writeSeen} onClose={() => setWriteText('')} />}
       {pilotCard && (
         <PilotSheet

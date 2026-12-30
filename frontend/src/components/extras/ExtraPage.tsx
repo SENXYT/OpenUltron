@@ -2,8 +2,11 @@
 import { lazy, Suspense } from 'react';
 import { useBack } from '../PhoneHud';
 import type { Ctx, PageId } from '../../lib/extras/types';
+import type { HudPhase } from '../../lib/orbStates';
 
-export type PageProps = { arg: string; onClose: () => void; ai: Ctx['ai']; gemma: Ctx['gemma']; show: Ctx['show']; ask: (said: string) => void }; // ask: as if you had said it
+export type PageProps = { arg: string; onClose: () => void; ai: Ctx['ai']; gemma: Ctx['gemma']; show: Ctx['show']; ask: (said: string) => void; talk: Talk }; // ask: as if you had said it
+/** The orb, for a page that covers it. */
+export type Talk = { phase: HudPhase; tap: () => void; heard: string; words: string; accent: string }; // words: the answer
 const PAGES = {
   diary: lazy(() => import('./DiaryPage')),
   tasks: lazy(() => import('./TasksPage')),
