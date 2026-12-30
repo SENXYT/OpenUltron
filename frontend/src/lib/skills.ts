@@ -253,7 +253,8 @@ const ASK_CITY = 'You don’t know the user’s city. Ask which city they mean.'
 export const lookup = async (kind: 'web' | 'news', query: string): Promise<string> => (await invoke<{ page?: string }>('plugin:ultroncommand|lookup', { kind, query })).page ?? '';
 
 async function web(query: string, signal: AbortSignal): Promise<string[]> {
-  const found = readResults(await lookup('web', query).catch(() => ''));
+  const late = new Promise<string>((r) => setTimeout(() => r(''), 5_000));
+  const found = readResults(await Promise.race([lookup('web', query).catch(() => ''), late]));
   if (found.length) return found;
   // DuckDuckGo sometimes wants a human: Wikipedia never does.
   const j = await (await fetch(`https://de.wikipedia.org/w/api.php?action=query&list=search&srlimit=4&format=json&origin=*&srsearch=${encodeURIComponent(query)}`, { signal })).json();
@@ -268,7 +269,7 @@ export async function facts(said: string, signal: AbortSignal): Promise<string> 
 
 /** The same for something the AI itself wants to know. */
 export async function lookUp(want: Want, signal: AbortSignal): Promise<string> {
-  const soon = AbortSignal.any([signal, AbortSignal.timeout(7_000)]);
+  const soon = AbortSignal.any([signal, AbortSignal.timeout(want.kind === 'web' ? 10_000 : 7_000)]); // the web has two places to look
   const day = new Date().toDateString();
   try {
     if (want.kind === 'weather') return ` Live data, ${day}. ${await weather(want.query, soon)} Give round numbers.`;
