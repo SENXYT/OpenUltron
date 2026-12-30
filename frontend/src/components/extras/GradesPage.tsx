@@ -29,7 +29,7 @@ function Add({ names, first, onDone, onNo }: { names: string[]; first: string; o
   return (
     <form className="xp-ask xg-form" onSubmit={save}>
       {names.length > 0 && (
-        <label>Fach<select value={subject} onChange={(e) => setSubject(e.target.value)}>{names.map((n) => <option key={n}>{n}</option>)}<option value="+">Anderes Fach</option></select></label>
+        <label>Fach<select value={subject} onChange={(e) => setSubject(e.target.value)} required><option value="">Wählen</option>{names.map((n) => <option key={n}>{n}</option>)}<option value="+">Anderes Fach</option></select></label>
       )}
       {(subject === '+' || !names.length) && <label>Name des Fachs<input value={other} onChange={(e) => setOther(e.target.value)} maxLength={40} /></label>}
       <label>Note<select value={points} onChange={(e) => setPoints(e.target.value)} required>
@@ -96,7 +96,7 @@ export default function GradesPage({ onClose }: PageProps) {
       )}
       {adding === null
         ? <button className="xp-btn go" onClick={() => setAdding('')}><Plus size={20} aria-hidden />Note eintragen</button>
-        : <Add key={adding} names={names} first={adding || names[0] || ''} onDone={() => (setOpen(adding), setAdding(null))} onNo={() => setAdding(null)} />}
+        : <Add key={adding} names={names} first={adding} onDone={() => (setOpen(adding), setAdding(null))} onNo={() => setAdding(null)} />}
       {all.length ? <ul className="xg-list">{all.map((s) => <Subject key={s.subject} s={s} open={open === s.subject} onOpen={() => setOpen(open === s.subject ? '' : s.subject)} onAdd={() => setAdding(s.subject)} />)}</ul>
         : <p className="xp-small">Noch keine Noten. Du kannst sie auch sagen: „Ich habe 11 Punkte in der Mathe-Klausur“ oder „Ich habe eine 2 plus in Bio mündlich“.</p>}
       {abi && <p className="xp-small">Die Abi-Note ist geschätzt: als würde alles so weitergehen, etwa {abi.points} von 900 Punkten. Welche Kurse genau zählen, ist in jedem Bundesland anders.</p>}
@@ -105,8 +105,9 @@ export default function GradesPage({ onClose }: PageProps) {
   );
 }
 const CSS = `
-.xp .xg-sum{display:flex;flex-wrap:wrap;gap:10px;margin:0}.xg-sum>div{flex:1 1 130px;padding:14px 18px;border:1px solid var(--e);border-radius:20px;background:var(--c)}
+.xp .xg-sum{display:flex;flex-wrap:wrap;gap:10px;margin:0}.xg-sum>div{flex:1 1 96px;padding:14px;border:1px solid var(--e);border-radius:20px;background:var(--c)}
 .xg-sum dt{color:var(--m);font-size:14px}.xg-sum dd{margin:2px 0 0;font:500 28px/1.2 "Geist Variable",sans-serif;font-variant-numeric:tabular-nums}
+.xp .xg-list label.xp-row{padding-right:18px}
 .xg-list{display:flex;flex-direction:column;gap:12px}
 .xp .xg-head{width:100%;border:0;background:none;text-align:left;padding-right:18px}.xg-list .xp-card>*+*{border-top:1px solid var(--e)}
 .xg-head b{text-align:right;font:500 22px/1.2 "Geist Variable",sans-serif;font-variant-numeric:tabular-nums}
