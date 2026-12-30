@@ -2,5 +2,6 @@
     <string name="app_name">"Mein Ultron"</string>
     <string name="main_activity_title">"Mein Ultron"</string>
     <string name="pilot_name">Ultron Pilot</string>
-    <string name="pilot_about">Ultron darf damit den Bildschirm lesen, tippen und schreiben. Das passiert nur, wenn du in Ultron darum bittest. Die Wörter auf dem Bildschirm gehen dann an die KI, die du gewählt hast. Ultron fragt vor dem Senden, Kaufen und Löschen. Passwörter tippt er nie, und Banking-Apps lässt er in Ruhe. Mit STOPP hältst du ihn an.</string>
+    <string name="pilot_about">Ultron darf damit den Bildschirm lesen, tippen und schreiben. Das passiert nur, wenn du in Ultron darum bittest. Die Wörter auf dem Bildschirm gehen dann an die KI, die du gewählt hast. Ultron fragt vor dem Senden, Kaufen und Löschen. Passwörter tippt er nie, und Banking-Apps lässt er in Ruhe. Mit STOPP hältst du ihn an. Ein Bild vom Bildschirm macht er nur für den Stift-Kreis, und nur, was du einkreist, geht an die KI. Er merkt auch, welche App du öffnest, damit er dich dort erinnern kann. Das bleibt auf dem Tablet.</string>
+    <string name="pen_tile">Stift-Kreis</string>
 </resources>

@@ -88,7 +88,7 @@ export default function DiaryPage({ onClose }: PageProps) {
 
   const days = byDay(list ?? [], search);
   return (
-    <Frame title="Tagebuch" onClose={onClose}>
+    <Frame title="Tagebuch" own onClose={onClose}>
       <style>{CSS}</style>
       <p className="xp-small">Bleibt nur auf diesem Tablet. Löschst du die App, ist es weg: Sichere es ab und zu als Datei.</p>
       <form className="dy-new" onSubmit={add}>

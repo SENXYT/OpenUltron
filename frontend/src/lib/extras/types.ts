@@ -22,6 +22,8 @@ export type Answer = {
   own?: boolean;
   /** Ultron asked something: your next sentence comes here. null: it was about something else after all. */
   next?: (said: string, ctx: Ctx) => Promise<Answer | null>;
+  /** What he says when you stop here. With it „nichts“ and „egal“ are answers like any other. */
+  stopped?: string;
 };
 
 /** What the tablet starts by itself: a reminder is due, the charger is in, something was circled. */

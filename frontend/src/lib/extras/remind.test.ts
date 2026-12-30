@@ -101,9 +101,9 @@ it('asks what for, and shows the list', async () => {
 it('says what is due, and starts the check you tapped', async () => {
   const due = [{ kind: 'reminder', text: 'Denk an Tom' }, { kind: 'daily', id: 'evening' }, { kind: 'daily', id: 'morning' }, { kind: 'gone' }];
   native.on.next = () => due.shift();
-  const h = { announce: vi.fn(), ask: vi.fn() };
+  const h = { answer: vi.fn(), ask: vi.fn() };
   remind.listen!(h as unknown as Hooks);
   await vi.waitFor(() => expect(due).toEqual([]));
-  expect(h.announce.mock.calls).toEqual([['Denk an Tom']]);
+  expect(h.answer.mock.calls).toEqual([[{ said: 'Denk an Tom', own: true }]]);
   expect(h.ask.mock.calls).toEqual([['Abend-Check'], ['Morgenbriefing']]);
 });

@@ -95,6 +95,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- "Stift-Kreis" in the quick settings, if you put it there (PenPlugin.kt). Only Android can start it. -->
+        <service
+            android:name=".PenTile"
+            android:exported="true"
+            android:icon="@drawable/ic_live"
+            android:label="@string/pen_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+
         <!-- "Read my notifications": off until you allow it on Android's own page. Only Android can start it. -->
         <service
             android:name=".NoticeService"

@@ -10,7 +10,7 @@ import { bare, type Answer, type Ctx, type Extra } from './types';
 import { day0 } from './when';
 
 const START = /^(?:(?:(?:starte?|mach|mache|beginne|lass uns)(?: (?:mir|bitte|mal|den|einen))* )?(?:abend[ -]?check|tagesrückblick)(?: (?:starten|machen|beginnen))?|(?:lass uns )?(?:den )?tag (?:abschließen|abschliessen))$/iu;
-const SKIP = /^(?:weiter|nächste frage|überspring\p{L}*(?: (?:das|die frage))?|keine ahnung|weiß (?:ich )?nicht|nein|nee|nö|keine[sr]?|noch nicht|gar nichts|nichts besonderes|nein danke)$/iu;
+const SKIP = /^(?:weiter|nächste frage|überspring\p{L}*(?: (?:das|die frage))?|keine ahnung|weiß (?:ich )?nicht|nein|nee|nö|keine[sr]?|noch nicht|egal|(?:gar )?nichts|nichts besonderes|nein danke)$/iu;
 // The frame knows "stopp" and "abbrechen" itself; these end it too.
 const END = /^(?:stopp?|abbrechen|beenden|ende|schluss|aufhören|hör (?:damit )?auf|das reicht|fertig für heute)$/iu;
 const QUESTION = /^(?:wie|was|wann|wo|wer|warum|wieso|kannst|hast|ist)(?!\p{L}).*\?$/iu;
@@ -47,13 +47,14 @@ async function keep(c: Check, label: string, text: string, mood?: number): Promi
 
 /** Asks, and understands skip, stop and a question of your own. */
 function ask(c: Check, question: string, take: (q: string, said: string, ctx: Ctx) => Promise<Answer | null>, skip: (ctx: Ctx) => Promise<Answer>): Answer {
-  return own(question, async (said, ctx) => {
+  const stopped = c.kept ? 'Okay, Schluss. Was du gesagt hast, steht in deinem Tagebuch.' : 'Okay, Schluss.';
+  return { ...own(question, async (said, ctx) => {
     const q = bare(said);
-    if (END.test(q)) return own(c.kept ? 'Okay, Schluss. Was du gesagt hast, steht in deinem Tagebuch.' : 'Okay, Schluss.');
+    if (END.test(q)) return own(stopped);
     if (SKIP.test(q)) return skip(ctx);
     if (QUESTION.test(said.trim())) return null; // something else: the check is over, what was said is saved
     return take(q, said, ctx);
-  });
+  }), stopped };
 }
 const before = (note: string, a: Answer): Answer => ({ ...a, said: note + a.said });
 

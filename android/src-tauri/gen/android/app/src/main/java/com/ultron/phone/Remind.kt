@@ -159,6 +159,7 @@ object Remind {
         // Out loud too, if the page is there. Never while the tablet is locked: anyone could hear it.
         if (Live.locked(c) || MainActivity.current == null) return
         LiveService.on?.think()
+        Pen.page?.rouse()
         tell(JSObject().put("kind", "reminder").put("text", r.text))
     }
 

@@ -79,6 +79,7 @@ class PilotService : AccessibilityService() {
     @Volatile private var running = false
     private var volumeAt = 0L
     private var bar: LinearLayout? = null
+    val pen = PenCircle(this)
     private val answers = SynchronousQueue<Boolean>()
 
     override fun onServiceConnected() { on = this }
@@ -86,9 +87,14 @@ class PilotService : AccessibilityService() {
     override fun onInterrupt() = halt("Android hat mich angehalten.")
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         lastEvent = SystemClock.uptimeMillis()
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName != packageName) openedPage = lastEvent
-        // "Erinnere mich, wenn ich YouTube öffne": only the app's name is looked at. Not while Pilot itself opens apps.
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !running) event.packageName?.let { Remind.opened(this, it.toString()) }
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            // "Erinnere mich, wenn ich YouTube öffne": only the app's name is looked at. Not while Pilot itself opens apps.
+            if (!running) event.packageName?.let { Remind.opened(this, it.toString()) }
+            if (event.packageName != packageName) {
+                openedPage = lastEvent
+                pen.opened(event.packageName?.toString(), event.className?.toString())
+            }
+        }
         if (learning && event != null) AccessibilityEvent.obtain(event).let { e -> hand.post { if (learning) watch(e) } } // Android reuses the event
     }
 
@@ -102,6 +108,7 @@ class PilotService : AccessibilityService() {
     }
 
     fun halt(why: String) {
+        pen.close()
         if (!running) return
         stopped = why
         answers.offer(false)
@@ -128,11 +135,37 @@ class PilotService : AccessibilityService() {
         return finish(said)
     }
 
-    /** One job at a time. */
-    private fun claim(): Boolean = synchronized(this) {
+    /**
+     * May the pen circle take a picture now? Empty: yes, else why not, in one word (PenRules.said). The same limits as for Pilot, for every
+     * app in sight, also beside another or in a small window. [apps] gets their packages; without it only a quick second look. Off the main thread.
+     */
+    fun shut(apps: MutableSet<String>?): String {
+        if (!claim(true)) return "busy"
+        return try {
+            check()
+            for (w in windows) {
+                val pkg = w.root?.packageName?.toString()
+                if (pkg != null) apps?.add(pkg)
+                else if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+                else if (w.title.isNullOrBlank() && w.isActive) return "failed" // no telling what this is
+                guard(pkg ?: w.title?.toString() ?: "")
+            }
+            if (apps != null) readOnce() // a bank's page in a browser
+            ""
+        } catch (_: Stopped) {
+            if (Live.locked(this)) "locked" else if (stopped.isNotEmpty()) PenRules.ENDED else "blocked"
+        } finally { running = false }
+    }
+
+    /** Pilot's own bar would be in the picture: away with it. Main thread. */
+    fun clear() { if (!running) hide() }
+
+    /** One job at a time. [circle]: it is the pen circle's own look, else its sheet and panel make room. */
+    private fun claim(circle: Boolean = false): Boolean = synchronized(this) {
         if (running) return false
         running = true
         stopped = ""
+        if (!circle) pen.close()
         true
     }
 

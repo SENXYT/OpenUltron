@@ -146,19 +146,20 @@ async function summary(q: string, ctx: Ctx): Promise<Answer> {
 
 // ------------------------------------------------------------------- dictating and deleting
 
-const DONE = /^(?:nein|nee|nö|nein danke|fertig|ich bin fertig|bin fertig|das war'?s|das wars|das war alles|mehr nicht|nichts mehr|ende|schluss|beenden)(?: (?:danke|für heute))?$/iu;
+const DONE = /^(?:nein|nee|nö|nein danke|fertig|ich bin fertig|bin fertig|das war'?s|das wars|das war alles|mehr nicht|nichts(?: mehr)?|ende|schluss|beenden)(?: (?:danke|für heute))?$/iu;
 
 /** Every sentence goes into the same entry, saved at once. */
 function dictate(question: string, entry: Entry | null): Answer {
-  return own(question, async (said) => {
+  const stopped = entry ? 'Gut, es steht in deinem Tagebuch.' : 'Okay, ich schreibe nichts auf.';
+  return { ...own(question, async (said) => {
     const q = bare(said);
-    if (DONE.test(q) || isNo(said)) return own(entry ? 'Gut, es steht in deinem Tagebuch.' : 'Okay, ich schreibe nichts auf.');
+    if (DONE.test(q) || isNo(said)) return own(stopped);
     if (/^(?:ja|doch|ja noch (?:was|etwas))$/iu.test(q)) return dictate('Was noch?', entry);
     const words = entryText(said.replace(/^\s*ja[,.]\s+/iu, ''));
     if (words.length < 2) return dictate('Was noch?', entry);
     const next = entry ? { ...entry, text: `${entry.text} ${words}` } : newEntry(words);
     return (await save(next)) ? dictate('Notiert. Noch etwas?', next) : own(NOT_SAVED);
-  });
+  }), stopped };
 }
 
 async function drop(): Promise<Answer> {

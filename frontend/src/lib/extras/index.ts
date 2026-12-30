@@ -14,8 +14,9 @@ import { dock } from './dock';
 const EXTRAS: Extra[] = [remind, evening, morning, diary, calendar, circle, read, tasks, dock];
 
 const PATIENCE = 3 * 60_000; // an answer that comes later belongs to something else
-let waiting: { next: NonNullable<Answer['next']>; until: number } | null = null;
-const STOP = /^(?:stopp?|abbrechen|abbruch|brich ab|vergiss es|egal|lass (?:es|gut sein)|doch nicht|nichts)$/iu;
+let waiting: { next: NonNullable<Answer['next']>; stopped?: string; own?: boolean; until: number } | null = null;
+const STOP = /^(?:stopp?|abbrechen|abbruch|brich ab|vergiss es|lass (?:es|gut sein)|doch nicht)$/iu;
+const NOTHING = /^(?:egal|nichts)$/iu;
 
 export const extraWaits = (now = Date.now()): boolean => !!waiting && waiting.until > now;
 export const dropExtra = (): void => void (waiting = null);
@@ -31,7 +32,7 @@ export function listenExtras(h: Hooks, all = EXTRAS): () => void {
 }
 
 const keep = (a: Answer | null) => {
-  if (a?.next) waiting = { next: a.next, until: Date.now() + PATIENCE };
+  if (a?.next) waiting = { next: a.next, stopped: a.stopped, own: a.own, until: Date.now() + PATIENCE };
   return a;
 };
 
@@ -40,7 +41,7 @@ export async function extraCommand(said: string, ctx: Ctx, all = EXTRAS): Promis
   const open = extraWaits() ? waiting : null;
   waiting = null;
   if (open) {
-    if (STOP.test(bare(said))) return { said: 'Okay, ich lasse es.' };
+    if (STOP.test(bare(said)) || (!open.stopped && NOTHING.test(bare(said)))) return { said: open.stopped ?? 'Okay, ich lasse es.', own: open.own };
     const got = await open.next(said, ctx);
     if (got) return keep(got);
     if (isNo(said)) return { said: 'Okay.' };

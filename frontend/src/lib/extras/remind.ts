@@ -182,7 +182,7 @@ export const remind: Extra = {
       while (!dead) {
         const e = await call<{ kind?: string; text?: string; id?: string }>('next').catch(() => null);
         if (dead || !e || e.kind === 'gone') return;
-        if (e.kind === 'reminder' && e.text) h.announce(e.text);
+        if (e.kind === 'reminder' && e.text) h.answer({ said: e.text, own: true });
         if (e.kind === 'daily') h.ask(e.id === 'evening' ? 'Abend-Check' : 'Morgenbriefing');
       }
     })();

@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 
-export function Frame({ title, onClose, foot, children }: { title: string; onClose: () => void; foot?: ReactNode; children: ReactNode }) {
+/** own: the pen circle on this page goes to nobody but Gemma. */
+export function Frame({ title, onClose, foot, own, children }: { title: string; onClose: () => void; foot?: ReactNode; own?: boolean; children: ReactNode }) {
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => head.current?.focus({ preventScroll: true }), []);
   return (
-    <section className="xp" role="dialog" aria-modal="true" aria-labelledby="xp-title">
+    <section className="xp" role="dialog" aria-modal="true" aria-labelledby="xp-title" data-private={own || undefined}>
       <style>{CSS}</style>
       <header>
         <button className="xp-ico" onClick={onClose} aria-label="Zurück"><ArrowLeft size={24} /></button>
