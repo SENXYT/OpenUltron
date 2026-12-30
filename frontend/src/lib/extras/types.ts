@@ -10,6 +10,8 @@ export type Ctx = {
   signal: AbortSignal;
   /** Asks an AI for plain text; '' when none answered. own: only Gemma on the tablet. image: a data URL. Never throws. */
   ai(ask: string, o?: { own?: boolean; image?: string }): Promise<string>;
+  /** What you two said last, one line each; without what is private, unless only Gemma gets to see it. */
+  talk?(): string;
   /** Is Gemma on the tablet and ready? */
   gemma(): Promise<boolean>;
   /** Opens one of the extras' pages, over the chat. */

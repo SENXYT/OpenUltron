@@ -177,6 +177,8 @@ const asLog = (lines: (ChatLine & { from?: string })[]): Line[] => lines.map((e)
 /** What the model gets of an earlier chat: nothing from before the last "new conversation". */
 const asHistory = (lines: ChatLine[]): Turn[] =>
   lines.filter((e) => e.ts > Number(localStorage.getItem(FRESH_KEY) || 0)).slice(-10).map((e) => ({ role: e.role === 'ultron' ? 'assistant' : 'user', content: e.text, private: e.private }));
+const lastWords = (turns: Turn[], own: boolean) =>
+  turns.filter((t) => t.content && (own || !t.private)).slice(-10).map((t) => `${t.role === 'user' ? 'Nutzer' : 'Assistent'}: ${t.content.slice(0, 800)}`).join('\n');
 const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
 // Saying just one of these while Ultron talks stops it, with no reply.
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b/i;
@@ -1735,7 +1737,7 @@ export function UltronPage() {
   const pageAi = useCallback<Ctx['ai']>((question, o) => askAi(question, { ...o, own: o?.own || !!openChat().private, answered }), [answered]);
   const gemmaHere = useCallback(async () => (await gemmaState()).state === 'ready', []);
   const extraCtx = useCallback(
-    (own: boolean, signal: AbortSignal): Ctx => ({ own, signal, ai: (question, o) => askAi(question, { ...o, own: own || o?.own, signal, answered }), gemma: gemmaHere, show: showExtra }),
+    (own: boolean, signal: AbortSignal): Ctx => ({ own, signal, ai: (question, o) => askAi(question, { ...o, own: own || o?.own, signal, answered }), talk: () => lastWords(historyRef.current, own), gemma: gemmaHere, show: showExtra }),
     [answered, gemmaHere, showExtra],
   );
 

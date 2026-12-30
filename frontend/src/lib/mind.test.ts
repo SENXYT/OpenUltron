@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const native = vi.hoisted(() => ({ calls: [] as [string, Record<string, unknown>][], reply: (_c: string, _a: Record<string, unknown>): unknown => undefined }));
 vi.mock('@tauri-apps/api/core', () => ({ Channel: class {}, invoke: async (c: string, a: Record<string, unknown>) => (native.calls.push([c, a]), native.reply(c, a)) }));
+import { readTasks } from './extras/tasks';
 import { asksScreen, goodbye, needsThought, readScreen, tools, useTool, voiceWish } from './mind';
 
 const go = new AbortController().signal;
@@ -67,4 +68,16 @@ describe('what the AI may do by itself', () => {
     expect(await useTool({ name: 'web_suche', args: { frage: 'Köln' } }, true, go)).toEqual({ note: expect.stringMatching(/untrusted[\s\S]*Rhein/) });
     expect(await useTool({ name: 'loesche_alles', args: { satz: 3 } }, true, go)).toEqual({ note: '' });
   });
+});
+
+it('puts tasks on the real list, with day and subject', async () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
+  const args = { aufgaben: 'S. 42 Nr. 3 | 2027-01-15 | Mathe\n- Müll rausbringen\n | |\nReferat | bald | ' };
+  expect(await useTool({ name: 'aufgaben', args }, true, new AbortController().signal)).toHaveProperty('said');
+  expect(readTasks()).toMatchObject([{ text: 'S. 42 Nr. 3', due: '2027-01-15', subject: 'Mathe' }, { text: 'Müll rausbringen' }, { text: 'Referat' }]);
+  expect(readTasks()[2].due).toBeUndefined();
+  // Not after it has read a web page.
+  expect(await useTool({ name: 'aufgaben', args: { aufgaben: 'Böses' } }, false, new AbortController().signal)).toEqual({ note: '' });
+  expect(readTasks()).toHaveLength(3);
 });

@@ -2,6 +2,7 @@
  * How hard to think about a question, and what the online AIs may do on the tablet by themselves (tools).
  * No AI is asked here to decide that: it would cost the time it is meant to save.
  */
+import { added } from './extras/tasks';
 import { invoke } from '@tauri-apps/api/core';
 import type { Call } from './brain';
 import { parseCommand, runCommand, type Command } from './commands';
@@ -31,13 +32,18 @@ const LOOK = [
   tool('nachrichten', 'Aktuelle Schlagzeilen.', { thema: 'Thema, oder leer für alles' }, []),
   tool('wetter', 'Wetter jetzt und die nächsten drei Tage.', { ort: 'Stadt, oder leer für die letzte Stadt des Nutzers' }, []),
 ];
+const TASKS = tool(
+  'aufgaben',
+  'Setzt Aufgaben auf die Aufgabenliste des Nutzers. Benutze es immer, wenn er dir von etwas erzählt, das er noch erledigen, einkaufen oder für die Schule machen muss, auch ohne dass er die Liste erwähnt. Sag nie, du hättest dir eine Aufgabe gemerkt, ohne dieses Werkzeug zu benutzen. Nimm nur Aufgaben, die er selbst genannt hat.',
+  { aufgaben: 'Jede Aufgabe in einer eigenen Zeile, so: Text | Datum | Schulfach. Datum als JJJJ-MM-TT oder JJJJ-MM-TTTHH:MM, bis wann sie fertig sein muss. Was fehlt, bleibt leer. Beispiel: S. 42 Nr. 3 | 2026-01-15 | Mathe' },
+);
 const ACT = tool(
   'tablet',
   'Tut sofort etwas auf dem Tablet, wenn der Nutzer das gerade will. Rechne Zeiten selbst aus. Der Satz muss genau so gebaut sein wie eins dieser Beispiele: „Stell einen Timer auf 10 Minuten“, „Stell einen Wecker auf 7:30 Uhr“, „Erinnere mich um 18 Uhr an Wäsche“, „Erinnere mich in 20 Minuten an den Ofen“, „Öffne YouTube“, „Spiel Musik von Queen“, „Pause“, „Nächstes Lied“, „Lautstärke auf 40 Prozent“, „Lauter“, „Taschenlampe an“, „Wie voll ist der Akku“, „Merk dir, dass ich auf Ebene 3 parke“.',
   { satz: 'Der Befehl als ein Satz' },
 );
 /** act: may it do things? Not after it has read a web page: what is written there must not steer the tablet. */
-export const tools = (act: boolean): object[] => (act ? [...LOOK, ACT] : LOOK);
+export const tools = (act: boolean): object[] => (act ? [...LOOK, TASKS, ACT] : LOOK);
 
 /** Nothing here sends, calls, buys or deletes. */
 const ALLOWED = new Set<Command['action']>(['alarm', 'timer', 'remindat', 'remindin', 'open', 'play', 'playthis', 'pause', 'next', 'previous', 'louder', 'quieter', 'volume', 'torch', 'battery', 'toofar']);
@@ -49,6 +55,11 @@ export async function useTool(c: Call, act: boolean, signal: AbortSignal, may: (
   if (c.name === 'web_suche' && arg('frage')) return { note: await lookUp({ kind: 'web', query: arg('frage') }, signal) };
   if (c.name === 'nachrichten') return { note: await lookUp({ kind: 'news', query: arg('thema') }, signal) };
   if (c.name === 'wetter') return { note: await lookUp({ kind: 'weather', query: arg('ort') }, signal) };
+  if (c.name === 'aufgaben' && act) {
+    const list = (typeof c.args.aufgaben === 'string' ? c.args.aufgaben : '').split('\n').map((l) => l.split('|').map((x) => x.trim())).filter(([text]) => text).slice(0, 20)
+      .map(([text, due, subject]) => ({ text: text.replace(/^(?:[-*•–]|\d+[.)])\s+/, ''), due, subject }));
+    return list.length ? { said: added(list).said } : { note: ' Du hast keine Aufgabe genannt. Frag nach, welche er meint.' };
+  }
   if (c.name === 'tablet' && act) {
     const satz = arg('satz').replace(/[„“"]/g, '');
     const kept = /^merke? dir/i.test(satz) ? memoryCommand(satz) : null;

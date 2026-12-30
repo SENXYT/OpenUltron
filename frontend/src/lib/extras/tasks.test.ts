@@ -1,5 +1,5 @@
-import { beforeEach, expect, it, vi } from 'vitest';
-import { addTasks, openTasks, readTasks, sayTasks, saveTasks, tasks } from './tasks';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { addTasks, openTasks, readTasks, sayTasks, saveTasks, stamp, tasks } from './tasks';
 import type { Ctx } from './types';
 
 const show = vi.fn();
@@ -65,4 +65,29 @@ it('survives broken and full storage', () => {
   expect(readTasks()[0].text).toBe('T1');
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('full'); } });
   expect(addTasks(['x'])).toBe(-1);
+});
+
+describe('the ones you just talked about', () => {
+  const talk = 'Nutzer: Ich muss Mathe machen, den Müll rausbringen und Oma anrufen.\nAssistent: Alles klar, drei Aufgaben.';
+  const go = (said: string, ai: string, heard = talk) => tasks.answer(said, { own: false, signal: new AbortController().signal, ai: async (q: string) => (expect(q).toContain(heard), ai), gemma: async () => false, show: () => {}, talk: () => heard });
+  it.each(['Setz die Aufgaben auf die Liste', 'Setze 3 Aufgaben in die Liste', 'Pack die drei Aufgaben in die Aufgabenliste', 'Schreib das auf die Liste', 'Setz sie auf meine Liste'])('%s', async (said) => {
+    saveTasks([]);
+    expect((await go(said, '1. Mathe machen\n- Müll rausbringen\nOma anrufen\n'))!.said).toBe('Mathe machen, Müll rausbringen und Oma anrufen stehen auf deiner Liste.');
+    expect(readTasks().map((t) => t.text)).toEqual(['Mathe machen', 'Müll rausbringen', 'Oma anrufen']);
+  });
+  it('asks when it is not clear', async () => {
+    saveTasks([]);
+    for (const ai of ['keine', '', 'Ich habe leider keine Aufgaben gefunden. '.repeat(6)]) expect((await go('Setz die Aufgaben auf die Liste', ai))!.said).toContain('nicht sicher');
+    expect(readTasks()).toEqual([]);
+  });
+});
+
+it('keeps until when', async () => {
+  saveTasks([]);
+  await tasks.answer('Setz Mathe S. 42 bis morgen auf die Liste', { own: false, signal: new AbortController().signal, ai: async () => '', gemma: async () => false, show: () => {} });
+  const d = new Date();
+  expect(readTasks()).toMatchObject([{ text: 'Mathe S. 42', due: stamp(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), false) }]);
+  addTasks([{ text: 'Aufsatz', due: 'Freitag', subject: 'Deutsch' }]);
+  expect(readTasks()[1]).toMatchObject({ text: 'Aufsatz', subject: 'Deutsch' });
+  expect(readTasks()[1].due).toBeUndefined();
 });
