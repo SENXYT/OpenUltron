@@ -13,7 +13,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 import { parseCommand } from './commands';
 import { noticeAsk } from './notices';
-import { copyText, parseWriting, write, type Writing } from './write';
+import { copyText, parseLoose, parseWriting, write, type Writing } from './write';
 
 const LIST = 'Einkaufsliste\n- Milch\n- Eier\n- Brot';
 const list = (...things: string[]) => ['Einkaufsliste', ...things.map((t) => `- ${t}`)].join('\n');
@@ -83,6 +83,13 @@ const SAID: [string, Writing][] = [
   ['schreib das hier rein', { app: 'hier', last: true }],
   ['schreib deine letzte antwort in word', { app: 'Word', last: true }],
   ['schreib den text in whatsapp', { app: 'WhatsApp', last: true }],
+  ['Öffne Notes und schreib eine Einkaufsliste mit Milch, Eiern und Brot', { app: 'notes', title: 'Einkaufsliste', text: LIST }],
+  ['öffne samsung notes und schreib hallo welt', { app: 'notes', text: 'Hallo welt' }],
+  ['Öffne Notes, mach eine neue Notiz und schreib da rein: Zahnarzt am Freitag', { app: 'notes', text: 'Zahnarzt am Freitag' }],
+  ['öffne notes und erstelle ein neues dokument und schreib zahnarzt am freitag', { app: 'notes', text: 'Zahnarzt am freitag' }],
+  ['Mach ein neues Dokument auf und schreib Hallo Welt rein', { app: 'notes', text: 'Hallo Welt' }],
+  ['erstelle in notes eine neue notiz und schreib hallo welt', { app: 'notes', text: 'Hallo welt' }],
+  ['Kannst du Notes öffnen und ein Gedicht über Katzen schreiben', { app: 'notes', ask: 'ein Gedicht über Katzen' }],
   ['schreib hier mal was über photosynthese', { app: 'hier', ask: 'was über photosynthese' }],
 ];
 
@@ -113,6 +120,25 @@ describe('what you want written', () => {
     parseWriting(`Schreib in Notes eine Einkaufsliste mit ${'milch und eier '.repeat(200)}`);
     parseWriting(`Schreib ${'a '.repeat(3000)}`);
     expect(performance.now() - start).toBeLessThan(500);
+  });
+});
+
+describe('without a place, while a page to write on is in front', () => {
+  it.each<[string, string, Writing]>([
+    ['Schreib Hallo Welt', 'field', { app: 'hier', text: 'Hallo Welt' }],
+    ['schreib noch butter dazu', 'field', { app: 'hier', text: 'Butter' }],
+    ['Schreib eine Einkaufsliste mit Milch, Eiern und Brot', 'field', { app: 'hier', title: 'Einkaufsliste', text: LIST }],
+    ['Schreib mir ein Gedicht über Katzen', 'notes', { app: 'notes', ask: 'ein Gedicht über Katzen' }],
+    ['schreib das auf', 'notes', { app: 'notes', last: true }],
+  ])('%s (%s)', async (said, at, want) => {
+    const got = await parseLoose(said, async () => at);
+    expect(got).toEqual(want);
+    expect(await parseLoose(said, async () => '')).toBeNull();
+  });
+  it.each(['Schreib weniger', 'Schreib auf Englisch: ich bin krank', 'Schreib ins Tagebuch: heute war schön', 'Schreib Mama eine Nachricht, dass ich später komme', 'Wie spät ist es?', 'Tippe auf Weiter', 'Schreib', 'Stell einen Timer', 'Schreib bitte kürzer', 'schreib wie ein pirat'])('not: %s', async (said) => {
+    const where = vi.fn(async () => 'field');
+    expect(await parseLoose(said, where)).toBeNull();
+    expect(where).not.toHaveBeenCalled();
   });
 });
 

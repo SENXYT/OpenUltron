@@ -115,6 +115,22 @@ class WriteRulesTest {
         assertFalse(WriteRules.title("Notiz", "body"))
     }
 
+    @Test fun findsTheButtonForTheKeyboard() {
+        for (l in listOf("Tastatur", "Tastatur einblenden", "Bildschirmtastatur", "Tastaturmodus", "Textmodus", "Zu Text wechseln", "Text", "Keyboard", "Text mode")) assertTrue(l, WriteRules.toKeys(l, ""))
+        for (c in listOf("hw_toolbar_keyboard", "composer_btn_keyboard", "textMode")) assertTrue(c, WriteRules.toKeys("", c))
+        for (l in listOf("Tastatur ausblenden", "Tastatureinstellungen", "Tastaturkurzbefehle", "In Text konvertieren", "Textgröße", "Text formatieren", "Stift", "Radierer", "Text vom Montag", "Kontext", ""))
+            assertFalse(l, WriteRules.toKeys(l, "button"))
+        assertFalse(WriteRules.toKeys("", "keyboard_hide"))
+    }
+
+    @Test fun knowsWhenTheKeyboardsTextIsThere() {
+        assertTrue(WriteRules.typed("Alt\n• Milch\n• Brot", "- Milch\n- Brot"))
+        assertTrue(WriteRules.typed("Hallo Welt", "Hallo Welt"))
+        assertFalse(WriteRules.typed("Hallo", "Hallo Welt"))
+        assertFalse(WriteRules.typed("", "Hallo"))
+        assertFalse(WriteRules.typed("Hallo", " "))
+    }
+
     @Test fun findsTheApp() {
         val apps = listOf("Google", "Docs", "Google Notizen", "Samsung Notes", "WhatsApp", "Microsoft Word", "Gmail")
         assertEquals("Docs", WriteRules.app("Google Docs", apps))

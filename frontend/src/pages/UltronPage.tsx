@@ -35,7 +35,7 @@ import { awake as awakeRoutes, cloudNames, errorText, forgetPcKeys, gemmaState, 
 import { behind } from '../lib/behind';
 import { asksScreen, goodbye, needsThought, readScreen, tools as toolsFor, TOOLS_NOTE, useTool as doTool, voiceWish, type Mind } from '../lib/mind';
 import { pace } from '../lib/pace';
-import { NO_WORDS, parseWriting, wording, write } from '../lib/write';
+import { NO_WORDS, parseLoose, parseWriting, wording, write } from '../lib/write';
 import { handWish } from '../lib/hand/ask';
 import { loadSamples } from '../lib/hand/store';
 import { Handwriting } from '../components/Handwriting';
@@ -395,6 +395,7 @@ export function UltronPage() {
   camRef.current = cam;
   const [scan, setScan] = useState(false); // reading the PC's link code
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [writeSeen, setWriteSeen] = useState<string>(); // what Samsung Notes showed instead of a page to write on
   const [writeText, setWriteText] = useState(''); // what it couldn't write for you: yours to copy
   const [hand, setHand] = useState<{ text: string } | null>(null); // the page with your handwriting
   // Phone: something covers the whole screen, so the orb or humanoid behind it stops drawing (GPU, battery).
@@ -1250,6 +1251,8 @@ export function UltronPage() {
       const exact = /:/.test(wanted); // you made a pause: these are your words
       // "Schreib hier ein Gedicht" said to Ultron himself means this chat. And with Pilot on, a chat and a button are his to find.
       if (writing && (writing.app === 'hier' && !exact ? !behind() || flyingRef.current : writing.app !== 'notes' && writing.app !== 'hier' && flyingRef.current)) writing = null;
+      if (mine && !noticed && !task && !wish && !writing && behind() && !flyingRef.current && !(now?.locked)) writing = await parseLoose(wanted);
+      if (runId !== runIdRef.current) return;
       const about = writing ?? (wish && 'what' in wish ? wish.what : null);
       if (about?.last) {
         const answer = [...historyRef.current].reverse().find((t) => t.role === 'assistant');
@@ -1277,7 +1280,7 @@ export function UltronPage() {
           if (runId !== runIdRef.current) return;
           // "Schreib in Python: …" was no app after all: answered as usual.
           if (writing.maybe && (done.state === 'noapp' || done.state === 'noservice')) break wrote;
-          if (done.copy) (setHand(null), setWriteText(done.text));
+          if (done.copy) (setHand(null), setWriteSeen(done.seen), setWriteText(done.text));
           return tell(noGemma && !done.text ? NO_GEMMA : done.said);
         }
         // The page itself is in the app: from another one it has to come to the front.
@@ -2756,7 +2759,7 @@ export function UltronPage() {
 
       {tour !== null && <UltronTour key={tour} start={tour} onClose={closeTour} />}
       {hand && <Handwriting key={hand.text} text={hand.text} onClose={() => setHand(null)} />}
-      {writeText && <WriteCard text={writeText} onClose={() => setWriteText('')} />}
+      {writeText && <WriteCard text={writeText} seen={writeSeen} onClose={() => setWriteText('')} />}
       {pilotCard && (
         <PilotSheet
           state={pilotCard}

@@ -649,6 +649,7 @@ class PilotService : AccessibilityService() {
         }
         // A bank's page in a browser is the bank as well.
         if (items.any { PilotRules.addressBar(codeName(it.node)) && PilotRules.blocked(it.node.text?.toString(), it.label) }) throw Stopped("$NO_ENTRY. Mach diesen Teil bitte selbst.")
+        if (front.isNotEmpty() && front != packageName && findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.isEditable != true && keys(front) != null) out.append("Cursor: in the page itself, which is no numbered field: type \"text\" without a number writes there\n")
         if (out.isEmpty()) out.append("(this screen shows me no buttons or text)")
         return Screen(front, PilotRules.listed(out.toString()).take(9000), items)
     }
@@ -780,7 +781,8 @@ class PilotService : AccessibilityService() {
                 if (click(item, screen)) "tapped \"${PilotRules.redact(label)}\"$already" else "the tap didn't work"
             }
             "type" -> {
-                if (!item!!.node.isEditable) return "#${s.id} is not a field"
+                if (item == null) return typeAtCursor(s.text, screen.pkg)
+                if (!item.node.isEditable) return "#${s.id} is not a field"
                 write(item, s.text)
             }
             "press" -> when (s.text) {
@@ -826,7 +828,21 @@ class PilotService : AccessibilityService() {
         if (n.isPassword) throw Stopped("Das ist ein Passwortfeld. Bitte füll es selbst aus.")
         if (!PilotRules.typable(text)) throw Stopped("Das sieht nach einer Kartennummer aus. Bitte tipp sie selbst ein.")
         n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        return if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })) "ok" else "typing didn't work"
+        if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })) return "ok"
+        SystemClock.sleep(200)
+        return if (n.refresh() && n.isFocused && content(n).isBlank()) typeAtCursor(text, item.pkg) else "typing didn't work"
+    }
+
+    /** What a keyboard could write into now, or null: no cursor, or Android 12 and older. */
+    private fun keys(app: String): Keys? = if (android.os.Build.VERSION.SDK_INT >= 33) try { Keys.at(this, app) } catch (_: Exception) { null } else null
+
+    private fun typeAtCursor(text: String, app: String): String {
+        if (android.os.Build.VERSION.SDK_INT < 33) return "say which field: type #N \"text\""
+        val k = keys(app) ?: return "there is no cursor: tap the field or the page first (in a notes app its keyboard button, \"Tastatur\"), then type"
+        guard(k.pkg)
+        if (k.secret) throw Stopped("Das ist ein Passwortfeld. Bitte füll es selbst aus.")
+        if (!PilotRules.typable(text)) throw Stopped("Das sieht nach einer Kartennummer aus. Bitte tipp sie selbst ein.")
+        return when (k.type(text)) { "done" -> "ok"; "sent" -> "ok, but the app doesn't show me the text: don't write it again"; else -> "typing didn't work" }
     }
 
     private fun enter(): String {
@@ -953,16 +969,26 @@ class PilotService : AccessibilityService() {
         }
         val start = SystemClock.uptimeMillis()
         var asked = 0L
+        var switched = false
         while (true) {
             if (!here && asked == 0L) settle() else check() // while it loads, its one box could be the first of several
             val there = inFront(app)
             val now = SystemClock.uptimeMillis()
             if (here && !there) return "self"
             if (there) {
-                val boxes = boxes(readOnce(), app)
+                val screen = readOnce()
+                val all = boxes(screen, app)
+                val boxes = all.filterNot { it.pkg == WriteRules.NOTES && WriteRules.title(it.label, codeName(it.node)) }
                 val at = pick(boxes, here, asked > 0 && to.isEmpty())
                 if (at == WriteRules.SECRET) return "password"
                 if (at != WriteRules.NONE && (to.isEmpty() || inChat(boxes[at].node, to))) return insert(boxes[at], text)
+                // No box, but a cursor: a page only a keyboard can write on.
+                if (android.os.Build.VERSION.SDK_INT >= 33 && to.isEmpty() && all.none { it.node.isFocused }) keys(app)?.let { k ->
+                    guard(k.pkg)
+                    if (k.secret) return "password"
+                    if (here || asked > 0 || boxes.isEmpty()) return k.type(text)
+                }
+                if (!switched && inFront(WriteRules.NOTES)) { switched = true; if (penToKeys() || tapPage(screen.items)) { SystemClock.sleep(700); continue } }
             } else if (asked == 0L && now - start > 8_000) return "failed"
             if (asked > 0 && now - asked > 20_000) return if (to.isEmpty()) "nofield" else "nochat"
             if (asked == 0L && there && (here || now - start > 3_000)) {
@@ -1002,12 +1028,101 @@ class PilotService : AccessibilityService() {
      * itself. Once shared it never pastes: when it can't see the text it says so ("sent") instead of writing it twice.
      */
     fun notes(text: String, share: Intent?, gone: () -> Boolean): String = writing(gone) {
+        seenInNotes = ""
         show("In Notes schreiben", listOf(STOP))
+        if (android.os.Build.VERSION.SDK_INT >= 33) typeNote(text)?.let { return@writing it }
         val shared = share != null && try { startActivity(share); true } catch (_: Exception) { false }
         if (!shared && !launch(packageManager.getLaunchIntentForPackage(WriteRules.NOTES) ?: return@writing "noapp")) return@writing "failed"
         val unseen = if (shared) "sent" else "failed"
         // Stopped after the text was handed over: it is there, and saying otherwise would get you a second note.
         try { newNote(text, shared) ?: unseen } catch (why: Stopped) { if (shared) "sent" else throw why } catch (_: Exception) { unseen }
+    }
+
+    @Volatile var seenInNotes = "" // the buttons of an empty new note, when Ultron found no way to write there: for the card
+        private set
+
+    /** Taps the button that changes Samsung Notes from the pen to the keyboard. False: there is none. */
+    private fun penToKeys(): Boolean {
+        val button = readOnce().items.firstOrNull { it.pkg == WriteRules.NOTES && it.node.isClickable && !it.node.isEditable && it.node.isEnabled && WriteRules.toKeys(it.label, codeName(it.node)) } ?: return false
+        return push(button.node)
+    }
+
+    /**
+     * A new note, written like a keyboard does: "Neue Notiz", the keyboard button if Notes begins with the pen, then the text. An empty
+     * note you already have open is used as it is. null: no new note came up, so sharing may still help.
+     */
+    @androidx.annotation.RequiresApi(33)
+    private fun typeNote(text: String): String? {
+        // The cursor is in the note itself, not in a search box or the title.
+        fun page(): Keys? {
+            val f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            if (f != null && f.isEditable && (WriteRules.title(own(f), codeName(f)) || PilotRules.enterIsSafe(own(f), codeName(f)))) return null
+            return keys(WriteRules.NOTES)?.takeUnless { WriteRules.title(it.hint, "") || PilotRules.enterIsSafe(it.hint, "") }
+        }
+        fun items() = readOnce().items.filter { it.pkg == WriteRules.NOTES }
+        fun adds(all: List<Item>) = all.firstOrNull { it.node.isClickable && !it.node.isEditable && WriteRules.newNote(it.label, codeName(it.node)) }
+        var open = inFront(WriteRules.NOTES) && (page()?.blank() == true)
+        if (!open) {
+            if (!launch(packageManager.getLaunchIntentForPackage(WriteRules.NOTES) ?: return "noapp")) return null
+            val end = SystemClock.uptimeMillis() + 9_000
+            while (!open) {
+                SystemClock.sleep(300)
+                check()
+                if (SystemClock.uptimeMillis() > end) return null
+                if (inFront(WriteRules.NOTES)) adds(items())?.let { settle(); open = push(it.node) }
+            }
+            SystemClock.sleep(600)
+        }
+        val start = SystemClock.uptimeMillis()
+        var wrote = false
+        var tried = 0
+        var tapped = false
+        var asked = 0L
+        while (true) {
+            check()
+            val now = SystemClock.uptimeMillis()
+            if (inFront(WriteRules.NOTES)) {
+                page()?.let { k ->
+                    // Only into an empty note: an old one that came up by itself stays as it is.
+                    if (wrote && !k.blank()) return "sent" // it took its time
+                    if (!wrote && (k.blank() || asked > 0)) { wrote = true; k.type(text).let { if (it != "failed") return it } }
+                }
+                val all = items()
+                // Older versions of Notes have a real box.
+                val below = all.filter { it.node.isEditable && it.node.isEnabled && !WriteRules.title(it.label, codeName(it.node)) }
+                below.getOrNull(pick(below))?.let { box -> if (box.node.refresh() && content(box.node).isBlank()) insert(box, text).let { if (it != "failed") return it } }
+                // Twice, for the first tap may only fold out the tools.
+                if (tried < 2 && now - start > 700 + tried * 2_500) { tried++; if (penToKeys()) { SystemClock.sleep(700); continue } }
+                if (!tapped && now - start > 3_500) { tapped = true; tapPage(all); SystemClock.sleep(700); continue }
+                if (asked == 0L && now - start > 6_000) {
+                    asked = now
+                    seenInNotes = all.mapNotNull { i -> listOf(i.label.take(30), codeName(i.node)).filter { it.isNotEmpty() }.joinToString("/").ifEmpty { null } }.distinct().take(24).joinToString(", ")
+                    show("Tippe in die Notiz, bis die Tastatur kommt. Dann schreibe ich.", listOf(STOP))
+                }
+            }
+            if (asked > 0 && now - asked > 20_000) return "nofield"
+            if (now - start > 40_000) return "failed"
+            SystemClock.sleep(300)
+        }
+    }
+
+    /** A finger on the page of the open note, away from its bars. */
+    private fun tapPage(items: List<Item>): Boolean {
+        val w = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root?.packageName == WriteRules.NOTES } ?: return false
+        val r = Rect().also(w::getBoundsInScreen)
+        val (x, y) = r.exactCenterX() to r.top + r.height() * 0.4f
+        // Not onto a button or a menu that lies there.
+        if (items.any { i -> Rect().also { i.node.getBoundsInScreen(it) }.let { b -> b.contains(x.toInt(), y.toInt()) && b.width() < r.width() / 2 } }) return false
+        return gesture(Path().apply { moveTo(x, y) }, 60)
+    }
+
+    /** Can Ultron write into what is in front, without you naming it? "notes", "field" (the cursor is in some app) or "". */
+    fun writable(): String = when {
+        running || Live.locked(this) -> ""
+        // The list of your notes: a new one. An open note: into that.
+        inFront(WriteRules.NOTES) -> if (keys(WriteRules.NOTES) != null || readOnce().items.any { it.pkg == WriteRules.NOTES && WriteRules.toKeys(it.label, codeName(it.node)) }) "field" else "notes"
+        (findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { it.isEditable && it.packageName != packageName && !it.isPassword } == true) && inFront("") -> "field"
+        else -> ""
     }
 
     private fun newNote(text: String, shared: Boolean): String? {
@@ -1084,6 +1199,12 @@ class PilotService : AccessibilityService() {
         }
         if (!paste) return "failed"
         check()
+        // Like a keyboard: that leaves pictures and formatting alone, and what you copied too.
+        if (n.refresh() && n.isFocused && android.os.Build.VERSION.SDK_INT >= 33) keys(item.pkg)?.let { k ->
+            if (k.secret) return "password"
+            val said = k.type(text)
+            if (said != "failed") return said
+        }
         if (old.isNotEmpty()) {
             select(caret.takeIf { it in 0..old.length } ?: old.length)
             if (!n.refresh() || n.textSelectionStart != n.textSelectionEnd) return "failed" // it would replace marked words

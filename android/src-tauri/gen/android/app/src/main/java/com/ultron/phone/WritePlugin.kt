@@ -59,6 +59,13 @@ class WritePlugin(private val activity: Activity) : Plugin(activity) {
         run(invoke) { gone -> service.type(a.app.trim(), a.text.take(MOST), a.to.trim(), gone) }
     }
 
+    /** Where a text would go that you don't say the place for: see PilotService.writable. */
+    @Command
+    fun place(invoke: Invoke) {
+        val service = PilotService.on ?: return answer(invoke, "")
+        work.execute { answer(invoke, try { service.writable() } catch (_: Exception) { "" }) }
+    }
+
     @Command
     fun copy(invoke: Invoke) {
         try {
@@ -81,7 +88,10 @@ class WritePlugin(private val activity: Activity) : Plugin(activity) {
         work.execute { answer(invoke, job { ended >= mine }) }
     }
 
-    private fun answer(invoke: Invoke, state: String) = invoke.resolve(JSObject().apply { put("state", state) })
+    private fun answer(invoke: Invoke, state: String) = invoke.resolve(JSObject().apply {
+        put("state", state)
+        if (state == "nofield") PilotService.on?.seenInNotes?.takeIf { it.isNotEmpty() }?.let { put("seen", it) }
+    })
 
     /** The text, addressed to the page of Samsung Notes that takes shared texts. Null when there is none. */
     private fun share(title: String, text: String): Intent? {

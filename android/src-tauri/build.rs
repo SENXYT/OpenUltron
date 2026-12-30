@@ -33,7 +33,7 @@ fn main() {
             .plugin("ultronpilot", plugin(&["state", "allow", "prompt", "fly", "halt", "learn", "replay", "lessons", "unlearn", "look"]))
             .plugin("ultroncommand", plugin(&["run", "lookup"]))
             .plugin("ultronnotice", plugin(&["list", "allow", "reply"]))
-            .plugin("ultronwrite", plugin(&["notes", "type", "copy", "halt"]))
+            .plugin("ultronwrite", plugin(&["notes", "type", "place", "copy", "halt"]))
             .plugin(
                 "ultronlive",
                 plugin(&["state", "start", "stop", "set", "awake", "woken", "ready", "busy", "allowOrb", "front"]),

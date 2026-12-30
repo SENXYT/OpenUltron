@@ -12,11 +12,12 @@ class PilotRulesTest {
         assertEquals(Step("open", null, "Clock"), PilotRules.parse("open \"Clock\""))
         assertEquals(Step("click", 12), PilotRules.parse("`click #12`"))
         assertEquals(Step("type", 3, "say \"hi\" #9"), PilotRules.parse("type #3 \"say \\\"hi\\\" #9\""))
+        assertEquals(Step("type", null, "x"), PilotRules.parse("type \"x\"")) // at the cursor
         assertEquals(Step("scroll", 4, "up"), PilotRules.parse("scroll up #4"))
         assertEquals(Step("scroll", null, "down"), PilotRules.parse("swipe up"))
         assertEquals(Step("scroll", 2, "up"), PilotRules.parse("swipe down #2"))
         assertEquals(Step("wait", null, "3000"), PilotRules.parse("wait 90000"))
-        for (junk in listOf("I will click #3", "click", "press power", "type \"x\"", "")) assertNull(junk, PilotRules.parse(junk))
+        for (junk in listOf("I will click #3", "click", "press power", "type x", "")) assertNull(junk, PilotRules.parse(junk))
     }
 
     @Test fun asksBeforeRiskyTaps() {
