@@ -21,6 +21,7 @@ class WriteArgs {
     var title: String = ""
     var app: String = "" // empty: the app in front
     var text: String = ""
+    var to: String = "" // whose chat has to be open, empty: any
 }
 
 /**
@@ -55,7 +56,7 @@ class WritePlugin(private val activity: Activity) : Plugin(activity) {
         if (a.text.isBlank()) return answer(invoke, "failed")
         if (Live.locked(activity)) return answer(invoke, "locked")
         val service = PilotService.on ?: return answer(invoke, "noservice")
-        run(invoke) { gone -> service.type(a.app.trim(), a.text.take(MOST), gone) }
+        run(invoke) { gone -> service.type(a.app.trim(), a.text.take(MOST), a.to.trim(), gone) }
     }
 
     @Command

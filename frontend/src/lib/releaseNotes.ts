@@ -8,7 +8,7 @@ export const NOTES: Notes[] = [
   {
     version: '2.5.0',
     items: [
-      ['Schreiben auf Ansage', '„Schreib in Notes eine Einkaufsliste mit Milch, Eiern und Brot“. Auch in anderen Apps: „Schreib hier: …“. Gesendet wird nie etwas.'],
+      ['Schreiben auf Ansage', '„Schreib in Notes eine Einkaufsliste mit Milch, Eiern und Brot“. Auch in anderen Apps: „Schreib hier: …“ oder „Schreib das in Notes“. Gesendet wird nie etwas.'],
       ['Klappt es nicht?', 'Dann sage ich es, und du kannst den Text kopieren.'],
       ['Meine Handschrift', 'Schreib einmal jedes Zeichen mit dem S Pen, danach schreibe ich Texte in deiner Schrift. Unter Einstellungen, Meine Handschrift.'],
       ['Nur auf dem Tablet', 'Deine Schriftproben verlassen das Tablet nie. Mit einem Knopf löschst du sie.'],

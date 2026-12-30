@@ -50,6 +50,21 @@ object WriteRules {
         return Joined(add, old.substring(0, c) + add + old.substring(c), c + before.length + text.length)
     }
 
+    class Place(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+    /**
+     * Is this the chat with [to]? Its name stands in the title: at the top of the window and above the box. On a tablet the list of all
+     * chats is beside it, so a name far to the side is another chat.
+     */
+    fun inChat(to: String, seen: List<Pair<String, Place>>, box: Place, window: Place): Boolean {
+        val name = Regex("(?<![\\p{L}\\p{N}])${Regex.escape(PilotRules.fold(to))}(?![\\p{L}\\p{N}])")
+        val slack = (window.right - window.left) / 8
+        return seen.any { (text, p) ->
+            text.length < 80 && p.bottom <= window.top + (window.bottom - window.top) * 0.16 && p.bottom <= box.top &&
+                (p.left + p.right) / 2 in box.left - slack..box.right + slack && p.left >= box.left - slack && name.containsMatchIn(PilotRules.fold(text))
+        }
+    }
+
     enum class Now { THERE, SAME, OTHER }
 
     /** Did it go in? now: what the box says afterwards. */
@@ -71,8 +86,9 @@ object WriteRules {
     fun arrived(shown: List<Pair<String, Boolean>>, want: String, asks: Boolean): Boolean {
         val whole = plain(want)
         val texts = shown.map { (t, box) -> plain(t) to box }
-        if (texts.any { (t, box) -> box && whole in t }) return true
-        if (asks) return false
+        // A short one ("Milch") is easily part of an old note.
+        if (texts.any { (t, box) -> box && if (whole.length < 25) t == whole else whole in t }) return true
+        if (asks || (whole.length < 25 && texts.any { (t, box) -> box && t.isNotEmpty() })) return false
         return texts.any { (t, _) -> whole in t } || want.lines().map(::plain).filter { it.isNotEmpty() }.all { l -> texts.any { (t, _) -> l in t } }
     }
 

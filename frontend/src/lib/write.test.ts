@@ -63,15 +63,27 @@ const SAID: [string, Writing][] = [
   ['Schreib hier eine Antwort, dass ich keine Zeit habe', { app: 'hier', ask: 'eine Antwort, dass ich keine Zeit habe' }],
   ['Schreib in WhatsApp: Bin gleich da', { app: 'WhatsApp', text: 'Bin gleich da' }],
   ['schreib in whatsapp bin gleich da', { app: 'WhatsApp', text: 'Bin gleich da' }],
-  ['Schreib in WhatsApp an Mama: Bin gleich da', { app: 'WhatsApp', text: 'Bin gleich da' }],
-  ['Schreib in WhatsApp Mama, dass ich später komme', { app: 'WhatsApp', ask: 'eine kurze Nachricht an Mama, dass ich später komme' }],
-  ['Schreib in WhatsApp eine Nachricht an Mama, dass ich später komme', { app: 'WhatsApp', ask: 'eine Nachricht an Mama, dass ich später komme' }],
+  ['Schreib in WhatsApp an Mama: Bin gleich da', { app: 'WhatsApp', to: 'Mama', text: 'Bin gleich da' }],
+  ['Schreib in WhatsApp Mama, dass ich später komme', { app: 'WhatsApp', to: 'Mama', ask: 'eine kurze Nachricht an Mama, dass ich später komme' }],
+  ['Schreib in WhatsApp eine Nachricht an Mama, dass ich später komme', { app: 'WhatsApp', to: 'Mama', ask: 'eine Nachricht an Mama, dass ich später komme' }],
   ['Schreib in Google Docs eine Zusammenfassung über Photosynthese', { app: 'Google Docs', ask: 'eine Zusammenfassung über Photosynthese' }],
   ['schreib in google docs heute war ein guter tag', { app: 'Google Docs', text: 'Heute war ein guter tag' }],
   ['Schreib in Gmail eine Mail, dass ich krank bin', { app: 'Gmail', ask: 'eine Mail, dass ich krank bin' }],
   ['Schreib eine Mail in Gmail, dass ich krank bin', { app: 'Gmail', ask: 'eine Mail, dass ich krank bin' }],
   ['Schreib in der App Obsidian heute war gut', { app: 'Obsidian', text: 'Heute war gut' }],
-  ['Schreib in Obsidian: heute war gut', { app: 'Obsidian', text: 'Heute war gut' }],
+  ['Schreib in Obsidian: heute war gut', { app: 'Obsidian', text: 'Heute war gut', maybe: true }],
+  ['schreib in whatsapp an mama ich komme später', { app: 'WhatsApp', to: 'Mama', text: 'Ich komme später' }],
+  ['schreib in whatsapp mama ich komme später', { app: 'WhatsApp', to: 'Mama', text: 'Ich komme später' }],
+  ['schreib bei whatsapp der gruppe familie dass wir um acht da sind', { app: 'WhatsApp', to: 'Familie', ask: 'eine kurze Nachricht an familie, dass wir um acht da sind' }],
+  ...['Schreib das in Notes', 'schreib es in notes', 'schreib deine antwort in notes', 'schreib das gedicht in notes', 'schreib das rezept in notes', 'schreib das von eben in meine notizen', 'schreib in notes was du gerade gesagt hast', 'schreib mir das bitte in notes auf', 'notier das', 'notier mir das bitte', 'Schreib in Notes: deine letzte Antwort']
+    .map((s): [string, Writing] => [s, { app: 'notes', last: true }]),
+  ['Schreib Milch, Eier und Brot in Notes', { app: 'notes', text: 'Milch, Eier und Brot' }],
+  ['schreib ich rufe an weil es dringend ist in notes', { app: 'notes', text: 'Ich rufe an weil es dringend ist' }],
+  ['mach eine einkaufsliste in notes mit milch eiern und brot', { app: 'notes', title: 'Einkaufsliste', text: LIST }],
+  ['schreib das hier rein', { app: 'hier', last: true }],
+  ['schreib deine letzte antwort in word', { app: 'Word', last: true }],
+  ['schreib den text in whatsapp', { app: 'WhatsApp', last: true }],
+  ['schreib hier mal was über photosynthese', { app: 'hier', ask: 'was über photosynthese' }],
 ];
 
 const NOT = [
@@ -81,6 +93,11 @@ const NOT = [
   'Schreib in zwei Sätzen, was Photosynthese ist', 'Schreib in Stichpunkten: was ist Photosynthese', 'Schreib auf Englisch: ich bin krank', 'Schreib in Englisch: ich bin krank', 'Schreib in einer Mail: ich bin krank',
   'Schreib Mama in WhatsApp, dass ich später komme', 'Schreib Mama in WhatsApp bin gleich da', 'Schreib hier nicht so viel', 'Schreib weniger', 'Schreib', 'Schreib in Notes', 'Schreib hier', 'Öffne Notes', 'Öffne WhatsApp', 'Mach Notes auf', 'Lies meine Notizen vor', 'Mach die Musik aus', 'Mach die Notiz weg', 'Lösche die Notiz',
   'Was steht in Notes?', 'Hallo', '', 'Mach das Licht an', 'Stell einen Timer auf 5 Minuten', 'Antworte Mama: bin gleich da', 'Mach eine private Notiz: heute war schön', 'Spiel Notes ab', 'Was ist WhatsApp?',
+  'Tippe in WhatsApp auf den Chat mit Mama', 'Tippe hier auf Weiter', 'tipp in notes auf das plus',
+  ...['Python', 'Java', 'JavaScript', 'HTML', 'LaTeX', 'C++', 'Dialekt', 'Plattdeutsch', 'Schweizerdeutsch', 'Prosa', 'Emojis', 'Rot', 'Fett', 'Kursiv', 'der Vergangenheit'].map((s) => `Schreib in ${s}: ich habe Hunger`),
+  'schreib hier bitte kürzer', 'schreib hier bitte auf deutsch', 'schreib hier nichts mehr', 'schreib hier bitte nicht so viel', 'schreib hier niemals englisch', 'schreib hier auf deutsch weiter',
+  'schreib mir eine Erklärung, wie man Bilder in WhatsApp verschickt', 'schreib eine geschichte über eine reise in die docs',
+  'mach in notes die schrift größer', 'mach in notes den dunklen modus an', 'erstelle einen ordner in notes', 'mach die notiz größer', 'mach die notiz rot', 'neue notiz öffnen', 'mach eine notiz und erinnere mich morgen daran', 'notiere dich',
 ];
 
 describe('what you want written', () => {
@@ -105,14 +122,14 @@ describe('writes it', () => {
   beforeEach(() => void Object.assign(native, { calls: [], state: 'done', fail: false, wait: null }));
 
   it('hands Notes the finished list, without an AI', async () => {
-    expect(await write({ app: 'notes', title: 'Einkaufsliste', text: LIST }, never, on())).toEqual({ ok: true, said: 'Deine Einkaufsliste steht in Notes.', text: LIST, copy: false });
+    expect(await write({ app: 'notes', title: 'Einkaufsliste', text: LIST }, never, on())).toEqual({ ok: true, said: 'Deine Einkaufsliste steht in Notes.', text: LIST, copy: false, state: 'done' });
     expect(native.calls).toEqual([['plugin:ultronwrite|notes', { title: 'Einkaufsliste', text: LIST }]]);
   });
 
   it('types here and into other apps, and says that nothing was sent', async () => {
     expect((await write({ app: 'hier', text: 'Hallo' }, never, on())).said).toBe('Der Text steht im Feld. Gesendet habe ich nichts.');
-    expect((await write({ app: 'WhatsApp', text: 'Hallo' }, never, on())).said).toBe('Der Text steht in WhatsApp. Gesendet habe ich nichts.');
-    expect(native.calls.map(([, a]) => a)).toEqual([{ app: '', text: 'Hallo' }, { app: 'WhatsApp', text: 'Hallo' }]);
+    expect((await write({ app: 'WhatsApp', text: 'Hallo' }, never, on())).said).toBe('Der Text steht in WhatsApp. Schau, ob es der richtige Chat ist. Gesendet habe ich nichts.');
+    expect(native.calls.map(([, a]) => a)).toEqual([{ app: '', text: 'Hallo', to: '' }, { app: 'WhatsApp', text: 'Hallo', to: '' }]);
   });
 
   it.each([
@@ -125,6 +142,16 @@ describe('writes it', () => {
     expect(got).toMatchObject({ ok: false, text: 'Hallo', copy });
     expect(got.said).toMatch(said);
     expect((await write({ app: 'notes', text: 'Hallo' }, never, on())).ok).toBe(false);
+  });
+
+  it('writes to somebody only in their chat', async () => {
+    const w: Writing = { app: 'WhatsApp', to: 'Mama', text: 'Hallo' };
+    expect((await write(w, never, on())).said).toBe('Der Text steht in WhatsApp, im Chat mit Mama. Gesendet habe ich nichts.');
+    expect(native.calls).toEqual([['plugin:ultronwrite|type', { app: 'WhatsApp', text: 'Hallo', to: 'Mama' }]]);
+    native.state = 'nochat';
+    expect(await write(w, never, on())).toMatchObject({ ok: false, copy: true, said: expect.stringContaining('Den Chat mit Mama habe ich nicht gesehen') });
+    native.state = 'pasted';
+    expect(await write(w, never, on())).toMatchObject({ ok: true, copy: false, said: expect.stringContaining('kopiere es noch einmal') });
   });
 
   it('offers a copy when the plugin fails', async () => {

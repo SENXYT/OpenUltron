@@ -936,9 +936,9 @@ class PilotService : AccessibilityService() {
     }
 
     /** Puts [text] into the app called [name], or (no name) into the one in front. It never sends. */
-    fun type(name: String, text: String, gone: () -> Boolean): String = writing(gone) { typeInto(name, text) }
+    fun type(name: String, text: String, to: String, gone: () -> Boolean): String = writing(gone) { typeInto(name, text, to) }
 
-    private fun typeInto(name: String, text: String): String {
+    private fun typeInto(name: String, text: String, to: String): String {
         if (!PilotRules.typable(text)) return "password"
         val here = name.isEmpty()
         var app = ""
@@ -960,17 +960,32 @@ class PilotService : AccessibilityService() {
             if (here && !there) return "self"
             if (there) {
                 val boxes = boxes(readOnce(), app)
-                val at = pick(boxes, here, asked > 0)
+                val at = pick(boxes, here, asked > 0 && to.isEmpty())
                 if (at == WriteRules.SECRET) return "password"
-                if (at != WriteRules.NONE) return insert(boxes[at], text)
+                if (at != WriteRules.NONE && (to.isEmpty() || inChat(boxes[at].node, to))) return insert(boxes[at], text)
             } else if (asked == 0L && now - start > 8_000) return "failed"
-            if (asked > 0 && now - asked > 20_000) return "nofield"
+            if (asked > 0 && now - asked > 20_000) return if (to.isEmpty()) "nofield" else "nochat"
             if (asked == 0L && there && (here || now - start > 3_000)) {
                 asked = now
-                show("Tippe in das Feld, dann schreibe ich.", listOf(STOP))
+                show(if (to.isEmpty()) "Tippe in das Feld, dann schreibe ich." else "Öffne den Chat mit $to, dann schreibe ich.", listOf(STOP))
             }
             SystemClock.sleep(250)
         }
+    }
+
+    /** Does the name [to] stand above this box, as the title of its chat does? */
+    private fun inChat(box: AccessibilityNodeInfo, to: String): Boolean {
+        fun at(n: AccessibilityNodeInfo) = android.graphics.Rect().also(n::getBoundsInScreen).let { WriteRules.Place(it.left, it.top, it.right, it.bottom) }
+        val window = box.window ?: return false
+        val all = android.graphics.Rect().also(window::getBoundsInScreen).let { WriteRules.Place(it.left, it.top, it.right, it.bottom) }
+        val seen = ArrayList<Pair<String, WriteRules.Place>>()
+        fun walk(n: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 40 || seen.size > 600 || !n.isVisibleToUser) return
+            (n.text ?: n.contentDescription)?.let { seen.add(it.toString() to at(n)) }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, depth + 1) }
+        }
+        walk(window.root ?: return false, 0)
+        return WriteRules.inChat(to, seen, at(box), all)
     }
 
     /** Is [app] on the screen? No name: any app but Ultron. */
@@ -991,7 +1006,8 @@ class PilotService : AccessibilityService() {
         val shared = share != null && try { startActivity(share); true } catch (_: Exception) { false }
         if (!shared && !launch(packageManager.getLaunchIntentForPackage(WriteRules.NOTES) ?: return@writing "noapp")) return@writing "failed"
         val unseen = if (shared) "sent" else "failed"
-        try { newNote(text, shared) ?: unseen } catch (why: Stopped) { throw why } catch (_: Exception) { unseen }
+        // Stopped after the text was handed over: it is there, and saying otherwise would get you a second note.
+        try { newNote(text, shared) ?: unseen } catch (why: Stopped) { if (shared) "sent" else throw why } catch (_: Exception) { unseen }
     }
 
     private fun newNote(text: String, shared: Boolean): String? {
@@ -1079,7 +1095,7 @@ class PilotService : AccessibilityService() {
         })
         try {
             if (!n.performAction(AccessibilityNodeInfo.ACTION_PASTE)) return "failed"
-            return when (reread(n, old, want)) { WriteRules.Now.THERE -> "done"; WriteRules.Now.SAME -> if (old.isEmpty()) "sent" else "failed"; else -> "sent" }
+            return when (reread(n, old, want)) { WriteRules.Now.THERE -> if (before == null) "pasted" else "done"; WriteRules.Now.SAME -> if (old.isEmpty()) "sent" else "failed"; else -> "sent" }
         } finally {
             if (before != null) board.setPrimaryClip(before) else if (android.os.Build.VERSION.SDK_INT >= 28) board.clearPrimaryClip()
         }

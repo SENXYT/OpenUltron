@@ -159,6 +159,7 @@ const RING_S = MAX_UTTERANCE_MS / 1000 + 2;
 const HISTORY_LIMIT = 12;
 const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
 const NEW_CHAT = /^\W*(ultron\W+)?((starte|beginne|öffne|mach)( bitte)? )?((ein|einen|eine) )?neue[ns]? (chat|gespräch|unterhaltung)( (starten|beginnen|bitte))?\W*$|^\W*(ultron\W+)?vergiss (das|dieses|unser|den|diesen) (gespräch|chat)\W*$|^\W*(ultron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(ultron\W+)?forget (this|our) (conversation|chat)\W*$/i;
+const NO_GEMMA = 'Das ist privat, deshalb darf nur Gemma den Text schreiben. Gemma ist noch nicht auf dem Tablet. Lade es unter Einstellungen, KI und Schlüssel.';
 const PRIVATE = 'Privat · Gemma'; // shown under a line no online AI sees
 const asLog = (lines: (ChatLine & { from?: string })[]): Line[] => lines.map((e) => ({ role: e.role, text: e.text, meta: e.private ? PRIVATE : e.from === 'phone' ? 'phone' : undefined }));
 /** What the model gets of an earlier chat: nothing from before the last "new conversation". */
@@ -711,6 +712,7 @@ export function UltronPage() {
   const abortRef = useRef<AbortController | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
   const historyRef = useRef<Turn[]>([]);
+  const didRef = useRef<{ text: string; after?: Turn } | null>(null); // the last thing said without an AI: the weather, what Pilot did
   const replyRef = useRef(''); // the reply so far, kept if a new question cuts it off
   const runIdRef = useRef(0);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1242,14 +1244,27 @@ export function UltronPage() {
           return go('idle');
         }
       }
-      const wish = mine && !noticed && !task ? handWish(text) : null;
-      const writing = mine && !noticed && !task && !wish ? parseWriting(text.replace(/^\W*privat(?!\p{L})[\s:,.!]*/iu, '')) : null;
-      if (wish || writing) {
+      const wanted = text.replace(/^(?:\W*(?:hey|ok|okay|ultron|bitte)(?!\p{L}))*\W*(?:privat|vertraulich|geheim|unter uns|nur für dich)(?!\p{L})[\s:,.!]*/iu, '');
+      const wish = mine && !noticed && !task ? handWish(wanted) : null;
+      let writing = mine && !noticed && !task && !wish ? parseWriting(wanted) : null;
+      const exact = /:/.test(wanted); // you made a pause: these are your words
+      // "Schreib hier ein Gedicht" said to Ultron himself means this chat. And with Pilot on, a chat and a button are his to find.
+      if (writing && (writing.app === 'hier' && !exact ? !behind() || flyingRef.current : writing.app !== 'notes' && writing.app !== 'hier' && flyingRef.current)) writing = null;
+      const about = writing ?? (wish && 'what' in wish ? wish.what : null);
+      if (about?.last) {
+        const answer = [...historyRef.current].reverse().find((t) => t.role === 'assistant');
+        const said = didRef.current && didRef.current.after === answer ? didRef.current.text : answer?.content;
+        if (!said) return tell('Ich habe in diesem Chat noch nichts gesagt. Sag mir den Text bitte dazu.');
+        about.text = said;
+      }
+      wrote: if (wish || writing) {
         offlineVoice.current = asksPrivate;
+        let noGemma = false;
         const compose = async (ask: string) => {
           const ready = (await gemmaState()).state === 'ready';
           const ais = asksPrivate ? (ready ? [{ name: 'Gemma' as const }] : []) : awakeRoutes(phoneRoutes(loadLink(), pcKeys(), [], null, ready, { temperature: 0.6, max_tokens: 1500 }, false, true));
           let words = '';
+          if (asksPrivate && !ready) noGemma = true;
           for await (const said of race(ais, { ask: () => [{ role: 'user', content: ask }], image: null, signal: abort.signal, hedge: 5000, failed: () => undefined })) {
             setBy(said.route.name);
             setLocal(said.route.name === 'Gemma');
@@ -1260,14 +1275,16 @@ export function UltronPage() {
         if (writing) {
           const done = await write(writing, compose, abort.signal);
           if (runId !== runIdRef.current) return;
-          if (done.copy) setWriteText(done.text);
-          return tell(done.said);
+          // "Schreib in Python: …" was no app after all: answered as usual.
+          if (writing.maybe && (done.state === 'noapp' || done.state === 'noservice')) break wrote;
+          if (done.copy) (setHand(null), setWriteText(done.text));
+          return tell(noGemma && !done.text ? NO_GEMMA : done.said);
         }
         // The page itself is in the app: from another one it has to come to the front.
         if (now && !now.overlay && behind()) return tell(NOT_BEHIND);
         const words = wish && 'what' in wish ? await wording(wish.what, compose) : '';
         if (runId !== runIdRef.current) return;
-        if (wish && 'what' in wish && !words.trim()) return tell(NO_WORDS);
+        if (wish && 'what' in wish && !words.trim()) return tell(noGemma ? NO_GEMMA : NO_WORDS);
         setHand({ text: words });
         if (behind()) await liveFront().catch(() => undefined);
         const known = await loadSamples().then((r) => Object.keys(r.samples).length > 0, () => true);
@@ -1292,6 +1309,7 @@ export function UltronPage() {
       if (runId !== runIdRef.current) return;
       if (did) {
         say({ role: 'ultron', text: did });
+        didRef.current = { text: did, after: [...historyRef.current].reverse().find((t) => t.role === 'assistant') };
         go('speaking');
         await playBrowser(did, runId);
         if (runId !== runIdRef.current) return;
@@ -1337,6 +1355,7 @@ export function UltronPage() {
           setLog([]);
         } else localStorage.setItem(FRESH_KEY, String(Date.now() / 1000));
         historyRef.current = [];
+        didRef.current = null;
         replyRef.current = '';
         say({ role: 'ultron', text: onPhone() ? 'Okay, neuer Chat.' : 'Fresh start.' });
         abortRef.current = null;
@@ -1945,6 +1964,7 @@ export function UltronPage() {
       const show = (lines: ChatLine[]) => {
         setLog(asLog(lines));
         historyRef.current = asHistory(lines);
+        didRef.current = null;
       };
       show(openChat().lines);
       replyRef.current = '';

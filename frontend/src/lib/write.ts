@@ -10,8 +10,11 @@ export type Writing = {
   title?: string;
   text?: string; // ready without an AI. With *ask* as well: used when no AI answers
   ask?: string; // what the AI has to write
+  to?: string; // whose chat it belongs in
+  last?: true; // "das", "deine Antwort": what Ultron said last
+  maybe?: true; // the app may only be a way of writing ("in Python: …"): not on the tablet, then answer it as usual
 };
-export type Written = { ok: boolean; said: string; text: string; copy: boolean };
+export type Written = { ok: boolean; said: string; text: string; copy: boolean; state: string };
 
 // ------------------------------------------------------------- understanding
 const START = /^[^\p{L}\p{N}]*(?:(?:hey|ok|okay|hallo)[\s,]+)?(?:ultron[\s,.!]+)?(?:(?:bitte|mal|eben|und|jetzt|dann)[\s,]+)*(?:((?:kannst|könntest|würdest|kannste) du)[\s,]+)?/iu;
@@ -22,6 +25,7 @@ const WRITES = String.raw`(?:schreibe?|tippe?|notiere?|verfasse?)`;
 const THE = String.raw`(?:(?:der|die|das|den|dem|meine[nmr]?|mein) )?`;
 const NOTES = String.raw`(?:(?:in|ins|auf) ${THE}(?:samsung[ -]?)?(?:notes|nodes|notizen|notizbuch|notiz)(?:[ -]?app)?|in (?:eine|ne|einer) (?:neuen? )?notiz|als (?:neue )?notiz)`;
 const INTO = String.raw`(?: (?:rein|hinein))?`;
+const UP = String.raw`(?: (?:rein|hinein|auf))?`;
 const SEP = String.raw`(?:\s*[:,]\s*|\s+)`;
 const THERE = String.raw`(?:hier(?: ?(?:rein|hinein|hin))?|(?:da|dort) ?(?:rein|hinein)|in (?:das|dieses|dem|diesem) (?:text ?)?feld(?: hier)?)`;
 
@@ -35,26 +39,28 @@ const APPS: [string, string][] = [
 const APP = String.raw`(?:in|auf|bei) ${THE}(?:app )?(${APPS.map(([p]) => p).join('|')})(?:[ -]app)?`;
 const OTHER = String.raw`in (?:(?:der|die) app ([\p{L}\p{N}.&+-]{2,30})|${THE}([\p{L}\p{N}.&+-]{2,30}(?: [\p{L}\p{N}.&+-]{2,30}){0,2}?)(?:[ -]app)?(?=\s*:))`;
 /** "in Stichpunkten: …", "in zwei Sätzen: …", "in einer Mail: …": how to write, not where. And your diary is for Ultron alone. */
-const NOT_APP = /(?:^|\s)(?:\p{L}+isch|deutsch|.*(?:satz|sätze|wort|wörter|worte|zeile|punkt|absatz|absätze|buchstabe|reim|vers|sprache|stil|form)\p{L}*|kurz\p{L}*|schön\p{L}*|einfach\p{L}*|ruhe|zukunft|eine[mnrs]?|ein|kein\p{L}*|deine\p{L}*|ich|du|etwa|\p{L}*tagebuch\p{L}*|\d+|zwei|drei|vier|fünf|zehn)(?:\s|$)/iu;
+const NOT_APP = /(?:^|\s)(?:\p{L}+isch|deutsch|.*(?:satz|sätze|wort|wörter|worte|zeile|punkt|absatz|absätze|buchstabe|reim|vers|sprache|stil|form)\p{L}*|kurz\p{L}*|schön\p{L}*|einfach\p{L}*|ruhe|zukunft|eine[mnrs]?|ein|kein\p{L}*|deine\p{L}*|ich|du|etwa|\p{L}*tagebuch\p{L}*|\p{L}*(?:deutsch|dialekt|schrift|code)|platt|prosa|emojis?|rot|blau|grün|schwarz|fett|kursiv|vergangenheit|gegenwart|python|java|javascript|typescript|html|css|sql|json|latex|markdown|kotlin|rust|c|c\+\+|c#|\d+|zwei|drei|vier|fünf|zehn)(?:\s|$)/iu;
 
 const all = (p: string) => new RegExp(`^(?:${p})$`, 'isu');
-const NOTE = String.raw`(?:(?:eine|ne|'ne|die) )?(?:(?:neue|kurze|kleine|schnelle) )?notiz`;
+const NOTE = String.raw`(?:(?:eine|ne|'ne) )?(?:(?:neue|kurze|kleine|schnelle) )?notiz`;
 /** Where, then what: the first that fits the whole sentence. A sentence with the place in the middle or at its end has two parts. */
-const PLACES: { p: RegExp; at: (m: RegExpMatchArray) => { app: string; what: string; colon?: boolean } | null }[] = [
+const PLACES: { p: RegExp; at: (m: RegExpMatchArray) => { app: string; what: string; colon?: boolean; maybe?: boolean } | null }[] = [
   { p: all(String.raw`${WRITES} ${F}${THERE}${INTO}(\s*[:,]\s*|\s+)(.+)`), at: (m) => (/^(?:nicht|kein\p{L}*|nie|weniger|mehr|weiter|keine?)(?!\p{L})/iu.test(m[2]) ? null : { app: 'hier', what: m[2], colon: m[1].includes(':') }) },
   { p: all(String.raw`${WRITES} ${F}(.+?) (?:hier ?(?:rein|hinein|hin)|(?:da|dort) ?(?:rein|hinein)|in (?:das|dieses|dem|diesem) (?:text ?)?feld)`), at: (m) => ({ app: 'hier', what: m[1] }) },
-  { p: all(String.raw`${VERB} ${F}${NOTES}${INTO}(\s*[:,]\s*|\s+)(.+)`), at: (m) => ({ app: 'notes', what: m[2], colon: m[1].includes(':') }) },
+  { p: all(String.raw`${VERB} ${F}${NOTES}${UP}(\s*[:,]\s*|\s+)(.+)`), at: (m) => ({ app: 'notes', what: m[2], colon: m[1].includes(':') }) },
   { p: all(String.raw`${VERB} ${F}(.+?) ${NOTES}(?:\s*[:,]\s*|\s+)((?:mit|und zwar|dass|über|wegen|für|an|auf der) .+|(?<=[:,]\s*).+)`), at: (m) => ({ app: 'notes', what: `${m[1]} ${m[2]}` }) },
   { p: all(String.raw`${VERB} ${F}((?:eine?n?|ne|nen|die|meine) [\p{L} -]*?(?:liste|zettel)) ${NOTES}(?:\s*[:,]\s*|\s+)(.+)`), at: (m) => ({ app: 'notes', what: `${m[1]}: ${m[2]}` }) },
-  { p: all(String.raw`${VERB} ${F}(.+?),? ${NOTES}${INTO}`), at: (m) => ({ app: 'notes', what: m[1] }) },
-  { p: all(String.raw`(?:mache?|erstelle?|schreibe?|lege?|notiere?) ${F}${NOTE}(?: an)?(\s*[:,]\s*|\s+)(?!(?:in|im|an|auf|von|aus|vor|zur?|weg|löschen|lauter)(?: |$))(.+)`), at: (m) => ({ app: 'notes', what: m[2], colon: m[1].includes(':') }) },
-  { p: all(String.raw`(?:neue notiz${SEP}|notiz\s*[:,]\s*)(.+)`), at: (m) => ({ app: 'notes', what: m[1], colon: true }) },
-  { p: all(String.raw`notiere? ${F}(?!(?:dir|euch|in|im|ins|auf|bei|an)(?!\p{L}))[:,]?\s*(.+)`), at: (m) => ({ app: 'notes', what: m[1], colon: true }) },
+  { p: all(String.raw`${VERB} ${F}(.+?),? ${NOTES}${UP}`), at: (m) => ({ app: 'notes', what: m[1] }) },
+  { p: all(String.raw`(?:mache?|erstelle?|schreibe?|lege?|notiere?) ${F}${NOTE}(?: an)?(\s*[:,]\s*|\s+)(?!(?:in|im|an|auf|von|aus|vor|zur?|weg|löschen|lauter|größer|kleiner|öffnen|und|oder)(?: |$))(.+)`), at: (m) => ({ app: 'notes', what: m[2], colon: m[1].includes(':') }) },
+  { p: all(String.raw`(?:neue notiz${SEP}(?!(?:öffnen|erstellen|anlegen|machen|hinzufügen|schreiben)$)|notiz\s*[:,]\s*)(.+)`), at: (m) => ({ app: 'notes', what: m[1], colon: true }) },
+  { p: all(String.raw`notiere? ${F}(?!(?:dir|dich|euch|in|im|ins|auf|bei|an)(?!\p{L}))[:,]?\s*(.+)`), at: (m) => ({ app: 'notes', what: m[1], colon: true }) },
   { p: all(String.raw`schreibe? ${F}auf\s*[:,]\s*(.+)`), at: (m) => ({ app: 'notes', what: m[1], colon: true }) },
   { p: all(String.raw`${WRITES} ${F}${APP}${INTO}(\s*[:,]\s*|\s+)(.+)`), at: (m) => ({ app: known(m[1]), what: m[3], colon: m[2].includes(':') }) },
-  { p: all(String.raw`${WRITES} ${F}((?:eine?n?|ne|nen) .+?) ${APP}((?:\s*[:,]\s*|\s+).+)?`), at: (m) => ({ app: known(m[2]), what: `${m[1]}${m[3] ?? ''}` }) },
-  { p: all(String.raw`${WRITES} ${F}${OTHER}${INTO}(\s*[:,]\s*|\s+)(.+)`), at: (m) => (NOT_APP.test(m[1] ?? m[2]) ? null : { app: m[1] ?? m[2], what: m[4], colon: m[3].includes(':') }) },
+  { p: all(String.raw`${WRITES} ${F}((?:eine?n?|ne|nen) .+?) ${APP}((?:\s*[:,]\s*|\s+).+)?`), at: (m) => (ASIDE.test(m[1]) || (m[3] && !/^\s*(?:[:,]|(?:mit|dass|über|wegen|für|an|und zwar) )/iu.test(m[3])) || new RegExp(String.raw`(?:in|auf|bei) (?:der|die|das|den|dem) (?!app )${esc(m[2])}`, 'iu').test(m[0]) ? null : { app: known(m[2]), what: `${m[1]}${m[3] ?? ''}` }) },
+  { p: all(String.raw`${WRITES} ${F}${OTHER}${INTO}(\s*[:,]\s*|\s+)(.+)`), at: (m) => (NOT_APP.test(m[1] ?? m[2]) ? null : { app: m[1] ?? m[2], what: m[4], colon: m[3].includes(':'), maybe: !m[1] }) },
+  { p: all(String.raw`${WRITES} ${F}((?:das|dies|es|den|die|deine?n?|was du)(?: .+?)?) ${APP}${UP}`), at: (m) => (LAST.test(m[1]) ? { app: known(m[2]), what: m[1] } : null) },
 ];
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const known = (said: string) => APPS.find(([p]) => all(p).test(said))?.[1] ?? said;
 
 /** What you want written and where, or null when it is about something else. */
@@ -76,7 +82,10 @@ export function parseWriting(said: string): Writing | null {
     const place = at(m);
     const what = place?.what.replace(/^[\s:,]+/, '').trim();
     if (!place || !what || !/[\p{L}\p{N}]/u.test(what)) return null;
-    const got = { app: place.app, ...content(what, !!place.colon, place.app === 'notes') };
+    if (LAST.test(what)) return { app: place.app, last: true };
+    if (!place.colon && !meant(place.app, what, text)) return null;
+    const { to, words } = CHATS.has(place.app) ? addressee(what) : { to: undefined, words: what };
+    const got: Writing = { app: place.app, ...content(!place.colon && /^mal (?:et)?was /i.test(words) ? words.slice(4) : words, !!place.colon, place.app === 'notes'), ...(to && { to }), ...(place.maybe && { maybe: true as const }) };
     // In a message the "bitte" at the end is part of it: "Schreib hier: Ruf mich an, bitte."
     if (got.app !== 'notes' && got.text && !got.ask && !got.title && text.endsWith(what)) got.text += thanks;
     return got;
@@ -84,11 +93,37 @@ export function parseWriting(said: string): Writing | null {
   return null;
 }
 
+/** Not a text at all, though it stands where one would: "Tippe hier auf Weiter", "Schreib hier bitte kürzer", "Mach in Notes die Schrift größer". */
+function meant(app: string, what: string, text: string): boolean {
+  if (/^tippe? .*?(?<!\p{L})auf (?!deutsch|englisch)/isu.test(text)) return false;
+  if (app === 'hier') return !HOW.test(what);
+  if (app === 'notes' && /^(?:mache?|setze?|erstelle?|füge?|lege?) /i.test(text) && !/(?<!\p{L})notiz(?!\p{L})/iu.test(text)) return LIST.test(what) || COMPOSE.test(what) || ABOUT.test(what) || /^dass /i.test(what);
+  return true;
+}
+const HOW = /^(?:(?:bitte|mal|jetzt|ab jetzt|doch|aber|einfach|lieber|nur|noch|etwas) )*(?:nicht|nichts|kein\p{L}*|nie|niemals|weniger|mehr|weiter|kürzer|länger|ausführlicher|einfacher|größer|kleiner|auf \p{L}+isch|auf deutsch|alles auf|was du|drunter|drüber|unten|oben|(?:im|in den|in diesem) chat)(?!\p{L})/iu;
+// A sentence about something else that only happens to name the app: "eine Erklärung, wie man Bilder in WhatsApp verschickt".
+const ASIDE = /^(?:mir |uns )?eine?n? .*(?<!\p{L})(?:wie|warum|wieso|ob|man)(?!\p{L})/isu;
+
+const CHATS = new Set(['WhatsApp', 'Telegram', 'Signal', 'Messenger', 'Threema', 'Discord', 'Instagram', 'Snapchat', 'Slack', 'Teams', 'Messages']);
+const FAMILY = 'mama|papa|mami|papi|mutti|vati|oma|opa|schatz';
+/** Whose chat, and what is left to write. The name isn't part of the message. */
+function addressee(what: string): { to?: string; words: string } {
+  const named = (p: string) => what.match(new RegExp(`^${p}$`, 'isu'));
+  const m = named(String.raw`an ([\p{L}\p{N} -]{2,30}?)\s*:\s*(.+)`) ?? named(String.raw`(?:(?:in|an) )?(?:der|die) gruppe ([\p{L}\p{N}-]+)[\s,:]+(.+)`) ?? named(String.raw`an (?:(?:meine?[nr]?|die|den|unsere?n?) )?([\p{L}-]+)[\s,]+(.+)`) ?? named(String.raw`(${FAMILY})[\s,:]+(.+)`);
+  if (m) return { to: big(m[1].trim()), words: /^dass /i.test(m[2]) ? `eine kurze Nachricht an ${m[1]}, ${m[2]}` : m[2] };
+  const told = what.match(TOLD);
+  const letter = what.match(/^eine?n? (?:[\p{L}-]+ ){0,2}?(?:nachricht|sms|mail|text|gruß|antwort) an (?:(?:meine?[nr]?|die|den|unsere?n?) )?([\p{L}-]+)/iu);
+  const to = told?.[1] ?? letter?.[1];
+  return to ? { to: big(to), words: what } : { words: what };
+}
+
 const big = (s: string) => s.replace(/^(\P{L}*)(\p{L})/u, (_, a: string, b: string) => a + b.toLocaleUpperCase('de'));
 const LIST = /^(?:(?:eine[nr]?|ne|'ne|nen|meine[nr]?|die|den) )?(?:(?:neuen?|kurze|kleinen?) )?((?:to[- ]?do|[\p{L}-]+)[ -]?liste|liste|(?:einkaufs|merk)[ -]?zettel)(?![\p{L}])(?:(?:\s*[:,]\s*|\s+)(.+))?$/isu;
 const WITH = /^(?:und zwar |da(?:rauf|zu) |drauf |auf der steht )?(?:mit |aus )?(?:folgendem |folgenden sachen )?[:,]?\s*/iu;
 const KIND = String.raw`\p{L}*(?:brief|mail|nachricht|sms|gedicht|text|geschichte|absatz|zusammenfassung|einladung|entschuldigung|kündigung|bewerbung|antwort|rede|witz|spruch|sprüche|glückwunsch|plan|rezept|aufsatz|schreiben|beschwerde|anleitung|beitrag|post|kommentar|satz|sätze|übersicht|erklärung|lied|vorlage|idee|ideen|dankeschön|beschreibung)`;
 const COMPOSE = new RegExp(String.raw`^(?:(?:eine?[nrs]?|nen|ne|paar|ein paar|drei|zwei|fünf|zehn|\d+) )(?:[\p{L}-]+ ){0,3}?${KIND}(?!\p{L})`, 'iu');
+/** "Schreib das in Notes", "notier deine Antwort": what Ultron said last. */
+const LAST = new RegExp(String.raw`^(?:(?:mir|mal|bitte) )*(?:das|dies|dieses|es|das alles|das hier|(?:das )?von eben|das (?:von )?(?:eben|gerade)|(?:das|den|die|diese[ns]?|deine?n?) (?:(?:letzten?|ganzen?) )?(?:${KIND}|\p{L}*liste)|(?:(?:das|alles),? )?was du (?:mir )?(?:(?:gerade|eben|zuletzt|da) )*(?:gesagt|geschrieben|geantwortet|erzählt|erklärt|vorgeschlagen) hast)(?: (?:von )?(?:eben|gerade))?(?: (?:hin|rein|hinein|auf|ab|bitte))*$`, 'iu');
 const ABOUT = /^(?:eine?[nrs]?|nen|ne) .*(?<!\p{L})(?:über|wegen|dass|zum thema)(?!\p{L})|^(?:über|zum thema) |^(?:et)?was (?:über|zu|nettes|schönes|lustiges)(?!\p{L})/iu;
 // "Mama, dass ich später komme": who it is for, and what.
 const TOLD = /^(?:an )?(?!(?:ich|du|er|sie|es|wir|ihr|man|gut|schön|schade|sag|hoffe|denke|glaube)(?!\p{L}))([\p{L}-]+),? (dass .+)$/iu;
@@ -199,7 +234,9 @@ function told(state: string, w: Writing): string {
   const where = notes ? 'Notes' : w.app;
   const here = w.app === 'hier';
   switch (state) {
-    case 'done': return notes ? `${w.title ? `Deine ${w.title.replace(/zettel$/, 'liste')}` : 'Der Text'} steht in Notes.` : `Der Text steht ${here ? 'im Feld' : `in ${where}`}. Gesendet habe ich nichts.`;
+    case 'pasted': return `${told('done', w)} Falls du vorher etwas kopiert hattest, kopiere es noch einmal.`;
+    case 'nochat': return `Den Chat mit ${w.to} habe ich nicht gesehen, deshalb habe ich nichts geschrieben. Öffne ihn und sag es noch einmal. ${COPY}`;
+    case 'done': return notes ? `${w.title ? `Deine ${w.title.replace(/zettel$/, 'liste')}` : 'Der Text'} steht in Notes.` : `Der Text steht ${here ? 'im Feld' : `in ${where}${w.to ? `, im Chat mit ${w.to}` : ''}`}. ${CHATS.has(w.app) && !w.to ? 'Schau, ob es der richtige Chat ist. ' : ''}Gesendet habe ich nichts.`;
     case 'sent': return notes ? 'Ich habe Notes geöffnet und den Text übergeben. Schau bitte kurz nach.' : 'Ich habe den Text eingesetzt, konnte es aber nicht prüfen. Schau bitte kurz nach.';
     case 'noservice': return `Dafür muss in Androids Bedienungshilfen „Ultron Pilot“ eingeschaltet sein. ${COPY}`;
     case 'nofield': return `Ich habe kein Feld zum Schreiben gefunden. ${COPY}`;
@@ -228,27 +265,28 @@ export async function wording(w: Writing, compose: (ask: string) => Promise<stri
 /** Writes it. *compose* asks the AI and gives plain text, '' when none answered. */
 export async function write(w: Writing, compose: (ask: string) => Promise<string>, signal: AbortSignal): Promise<Written> {
   let text = w.text ?? '';
-  const stopped = () => ({ ok: false, said: told('stopped', w), text, copy: false });
+  const stopped = () => ({ ok: false, said: told('stopped', w), text, copy: false, state: 'stopped' });
   if (signal.aborted) return stopped();
   if (w.ask) {
     const words = await wording(w, compose);
     if (signal.aborted) return stopped();
     text = words;
   }
-  if (!text.trim()) return { ok: false, said: NO_WORDS, text: '', copy: false };
+  if (!text.trim()) return { ok: false, said: NO_WORDS, text: '', copy: false, state: 'empty' };
   const halt = () => void invoke('plugin:ultronwrite|halt').catch(() => undefined);
   signal.addEventListener('abort', halt);
   let state: string;
   try {
     state = (await (w.app === 'notes'
       ? invoke<{ state: string }>('plugin:ultronwrite|notes', { title: w.title ?? '', text })
-      : invoke<{ state: string }>('plugin:ultronwrite|type', { app: w.app === 'hier' ? '' : w.app, text }))).state;
+      : invoke<{ state: string }>('plugin:ultronwrite|type', { app: w.app === 'hier' ? '' : w.app, text, to: w.to ?? '' }))).state;
   } catch {
     state = 'failed';
   } finally {
     signal.removeEventListener('abort', halt);
   }
-  return { ok: state === 'done', said: told(state, w), text, copy: !['done', 'stopped'].includes(state) };
+  const ok = state === 'done' || state === 'pasted';
+  return { ok, said: told(state, w), text, copy: !ok && state !== 'stopped', state };
 }
 
 /** Puts it on the clipboard, for the card. */

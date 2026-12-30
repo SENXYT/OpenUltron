@@ -69,6 +69,8 @@ Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates me
 
 - **Verstehen und Sätze:** `lib/write.ts` (`parseWriting`, `write`), Karte `components/WriteCard.tsx`, Einbau in `respond` (`writing`).
 - **Schreiben:** `WritePlugin.kt`, `WriteRules.kt` (testbar), Abschnitt „writing where you ask“ in `PilotService.kt`.
+- **Empfänger:** „in WhatsApp an Mama …“ (`to`) schreibt nur, wenn „Mama“ als Titel über dem Feld steht (`WriteRules.inChat`), sonst `nochat`.
+- **„Das“, „deine Antwort“** (`last`) meint, was Ultron zuletzt gesagt hat. Läuft Pilot, gehen Chats und Knöpfe an ihn.
 - **Samsung Notes** bekommt den Text per Teilen. Was Notes daraus am Tablet macht (Auswahldialog, Titel doppelt?), ist nicht geprüft.
 
 ## Phase 5: wo was liegt
@@ -79,6 +81,7 @@ Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates me
 
 ## Bauen im Container
 
+- Startet der Workflow nach einem Push nicht von selbst (so am 30.12.), von Hand starten: `gh api -X POST repos/SENXYT/OpenUltron/actions/workflows/android.yml/dispatches -f ref=main`.
 - Android SDK (Plattform 37.0, NDK 27.2.12479018), `npm@11.19.0`, Rust-Ziel `aarch64-linux-android`.
 - `cd frontend && npm ci && npm test && npm run build:tauri`
 - `cd android && ../frontend/node_modules/.bin/tauri android build --apk --target aarch64`

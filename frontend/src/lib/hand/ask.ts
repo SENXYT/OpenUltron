@@ -16,6 +16,7 @@ export function handWish(said: string): { open: true } | { what: Writing } | nul
   if (OPEN.test(bare)) return { open: true };
   const first = text.match(FIRST);
   const last = first ? null : bare.match(LAST);
+  if (first && /^(?:auf|bitte|rein)$/i.test(first[2].replace(/[.!?]+$/, ''))) return { what: { app: 'notes', last: true } };
   const what = first ? parseWriting(`Schreib in Notes${first[1].includes(':') ? ':' : ''} ${first[2]}`) : last && parseWriting(`Schreib in Notes ${last[1]}`);
   return what ? { what } : null;
 }

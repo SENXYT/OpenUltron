@@ -86,6 +86,25 @@ class WriteRulesTest {
         assertFalse(WriteRules.arrived(listOf("" to true), list, asks = false))
     }
 
+    @Test fun aShortTextInAnOldNoteIsNoProof() {
+        assertFalse(WriteRules.arrived(listOf("Milch, Eier und Mehl vom Montag" to true), "Milch", asks = true))
+        assertFalse(WriteRules.arrived(listOf("Milch, Eier und Mehl vom Montag" to true, "Milch" to false), "Milch", asks = false))
+        assertTrue(WriteRules.arrived(listOf("Milch" to true), "Milch", asks = false))
+    }
+
+    @Test fun onlyTheChatWithThatName() {
+        val window = WriteRules.Place(0, 0, 2800, 1752)
+        val box = WriteRules.Place(1250, 1600, 2600, 1700)
+        fun open(vararg seen: Pair<String, WriteRules.Place>) = WriteRules.inChat("Mama", seen.toList(), box, window)
+        val title = WriteRules.Place(1300, 70, 1700, 130)
+        assertTrue(open("Mama" to title))
+        assertTrue(open("Mama ❤" to title))
+        assertFalse(open("Chef" to title))
+        assertFalse(open("Mamasita" to title))
+        assertFalse(open("Chef" to title, "Mama" to WriteRules.Place(150, 200, 400, 250))) // beside it in the list of chats
+        assertFalse(open("Chef" to title, "Sag Mama Bescheid" to WriteRules.Place(1300, 700, 1900, 760))) // in a message
+    }
+
     @Test fun findsTheButtonForANewNote() {
         for (l in listOf("Neue Notiz", "Neue Notiz erstellen", "Notiz erstellen", "Create note", "New note")) assertTrue(l, WriteRules.newNote(l, ""))
         assertTrue(WriteRules.newNote("", "fab"))

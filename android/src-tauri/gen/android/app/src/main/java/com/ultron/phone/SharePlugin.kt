@@ -133,13 +133,14 @@ object ShareRules {
     const val PNG = "image/png"
     const val PDF = "application/pdf"
     private const val MOST_FILES = 30
+    private const val MOST_EACH = 19_000_000 // the bridge to the page takes no longer text
     private const val MOST_CHARS = 60_000_000L // base64 of about 45 MB, all files together
 
     /** Why these files can't go out; null: they can. [files]: kind and length of the base64. */
     fun problem(files: List<Pair<String, Int>>): String? = when {
         files.isEmpty() || files.any { it.second == 0 } -> "Es gibt nichts zu speichern."
         files.any { it.first != PNG && it.first != PDF } || files.distinctBy { it.first }.size > 1 -> "Ich kann nur Bilder oder PDFs weitergeben."
-        files.size > MOST_FILES || files.sumOf { it.second.toLong() } > MOST_CHARS -> "Das ist zu viel auf einmal. Kürze den Text."
+        files.any { it.second > MOST_EACH } || files.size > MOST_FILES || files.sumOf { it.second.toLong() } > MOST_CHARS -> "Das ist zu viel auf einmal. Kürze den Text."
         else -> null
     }
 

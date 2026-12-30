@@ -51,11 +51,18 @@ export function hueColor(h: number): string {
   return `#${part(0)}${part(8)}${part(4)}`;
 }
 
+let before = ''; // the text a spoken one took the place of
 let draft = ''; // your text is still there when you close this page and come back
 
 export function Handwriting({ onClose, text }: { onClose: () => void; text?: string }) {
   const [samples, setSamples] = useState<Samples | null>(null);
-  const [words, setWords] = useState(() => (text?.trim() ? plain(text).trim().slice(0, LONGEST) : draft));
+  const [words, setWords] = useState(() => {
+    const said = plain(text ?? '').trim().slice(0, LONGEST);
+    if (!said) return draft;
+    if (draft.trim() && draft !== said) before = draft;
+    return said;
+  });
+  const [old, setOld] = useState(() => (before !== words ? before : ''));
   const [tab, setTab] = useState<'text' | 'chars'>('chars');
   const [round, setRound] = useState<{ chars: string[]; at: number } | null>(null); // the characters you are writing now
   const [asking, setAsking] = useState(false);
@@ -95,17 +102,28 @@ export function Handwriting({ onClose, text }: { onClose: () => void; text?: str
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  const newest = useRef(new Map<string, Variant[]>());
+  const unsaved = useRef(new Map<string, Variant[]>()); // the tablet refused them
   const save = (char: string, variants: Variant[]) => {
     setSamples((s) => {
       const { [char]: _, ...rest } = s ?? {};
       return variants.length ? { ...rest, [char]: variants } : rest;
     });
     setBroken((b) => b.filter((c) => c !== char));
-    saveSample(char, variants).then(() => setProblem(''), () => setProblem(`„${char}“ ist nicht gespeichert. Ist der Speicher voll? Mach Platz und schreib es dann noch mal.`));
+    newest.current.set(char, variants);
+    unsaved.current.delete(char);
+    const keep = (c: string, v: Variant[]) =>
+      saveSample(c, v).then(
+        () => (unsaved.current.get(c) === v && unsaved.current.delete(c), true),
+        () => (newest.current.get(c) === v && unsaved.current.set(c, v), false),
+      );
+    void keep(char, variants)
+      .then((ok) => (ok ? Promise.all([...unsaved.current].map(([c, v]) => keep(c, v))) : [])) // there is room again
+      .then(() => setProblem(unsaved.current.size ? `Noch nicht gespeichert: ${[...unsaved.current.keys()].join(' ')}. Ist der Speicher voll? Mach Platz und lass diese Seite offen. Beim nächsten Zeichen versuche ich es noch mal.` : ''));
   };
   const wipe = () =>
     void deleteSamples().then(
-      () => (setSamples({}), setBroken([]), setAsking(false), setProblem('')),
+      () => (unsaved.current.clear(), newest.current.clear(), setSamples({}), setBroken([]), setAsking(false), setProblem('')),
       () => (setAsking(false), setProblem('Das Löschen hat nicht geklappt. Deine Schriftproben sind noch da.')),
     );
 
@@ -128,7 +146,7 @@ export function Handwriting({ onClose, text }: { onClose: () => void; text?: str
       {samples && round ? (
         <WriteChars key={round.chars.join('')} {...round} samples={samples} onSave={save} onDone={() => setRound(null)} />
       ) : samples && tab === 'text' ? (
-        <WriteText samples={samples} words={words} onWords={setWords} none={!written.length} onWrite={(chars) => setRound({ chars, at: 0 })} onChars={() => setTab('chars')} />
+        <WriteText old={old} onOld={() => (setWords(old), (before = ''), setOld(''))} samples={samples} words={words} onWords={setWords} none={!written.length} onWrite={(chars) => setRound({ chars, at: 0 })} onChars={() => setTab('chars')} />
       ) : samples ? (
         <div className="hw-body" ref={body}>
           <Chars samples={samples} written={written.length} onOpen={(chars, at) => setRound({ chars, at })} />
@@ -260,8 +278,8 @@ function WriteChars({ chars, at, samples, onSave, onDone }: { chars: string[]; a
 const pad = (v: Variant[]) => [...v, ...Array.from({ length: Math.max(0, WANTED - v.length) }, () => [])];
 
 // ---------------------------------------------------------------- a text in your writing
-type TextProps = { samples: Samples; words: string; none: boolean; onWords: (t: string) => void; onWrite: (chars: string[]) => void; onChars: () => void };
-function WriteText({ samples, words, none, onWords, onWrite, onChars }: TextProps) {
+type TextProps = { samples: Samples; words: string; none: boolean; old: string; onOld: () => void; onWords: (t: string) => void; onWrite: (chars: string[]) => void; onChars: () => void };
+function WriteText({ samples, words, none, old, onOld, onWords, onWrite, onChars }: TextProps) {
   const [s, setS] = useState(() => readSettings(localStorage.getItem(KEY)));
   const [seed, setSeed] = useState(1);
   const [at, setAt] = useState(0);
@@ -329,6 +347,7 @@ function WriteText({ samples, words, none, onWords, onWrite, onChars }: TextProp
             Dein Text
             <textarea value={words} maxLength={LONGEST} onChange={(e) => onWords(e.target.value)} placeholder={'Schreib hier deinen Text.\n\n- Mit Strichen\n- wird es eine Liste'} rows={7} />
           </label>
+          {old && <button className="hw-btn" onClick={onOld}>Vorherigen Text zurückholen</button>}
           {words.length >= LONGEST && <p className="hw-note bad" role="status">Mehr als {LONGEST.toLocaleString('de')} Zeichen gehen nicht auf einmal. Der Rest fehlt hier.</p>}
           {none ? (
             <p className="hw-note bad">Du hast noch keine Zeichen geschrieben.<button className="hw-btn go" onClick={onChars}>Zeichen schreiben</button></p>
