@@ -35,6 +35,8 @@ import { awake as awakeRoutes, cloudNames, errorText, forgetPcKeys, gemmaState, 
 import { behind } from '../lib/behind';
 import { asksScreen, goodbye, needsThought, readScreen, tools as toolsFor, TOOLS_NOTE, useTool as doTool, voiceWish, type Mind } from '../lib/mind';
 import { pace } from '../lib/pace';
+import { parseWriting, write } from '../lib/write';
+import { WriteCard } from '../components/WriteCard';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
 import { dropReply, noticeAsk, noticeCommand, replyWaits } from '../lib/notices';
@@ -389,6 +391,7 @@ export function UltronPage() {
   camRef.current = cam;
   const [scan, setScan] = useState(false); // reading the PC's link code
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [writeText, setWriteText] = useState(''); // what it couldn't write for you: yours to copy
   // Phone: something covers the whole screen, so the orb or humanoid behind it stops drawing (GPU, battery).
   const covered = onPhone() && (vision || scan || showSettings || !!setup);
   const coveredRef = useRef(covered);
@@ -1205,7 +1208,7 @@ export function UltronPage() {
           const done = await runCommand(command);
           return tell(done ? done + unsure(command) : UNLOCK);
         }
-        const theirs = command || isSynced() || asksPrivate || flyingRef.current || visionRef.current || NEW_CHAT.test(text) || cameraCommand(text, camRef.current) || noticeAsk(text) || replyWaits() || parseTask(text, []) || memoryHits(text).length || /(?<!\p{L})(?:vergiss|merke? dir|routine|benachrichtigung\p{L}*|nachricht(?:en)?|kalender|termine?|erinnerungen|pilot|foto\p{L}*)(?!\p{L})/iu.test(text);
+        const theirs = command || isSynced() || asksPrivate || flyingRef.current || visionRef.current || NEW_CHAT.test(text) || cameraCommand(text, camRef.current) || noticeAsk(text) || replyWaits() || parseTask(text, []) || parseWriting(text) || memoryHits(text).length || /(?<!\p{L})(?:vergiss|merke? dir|routine|benachrichtigung\p{L}*|nachricht(?:en)?|kalender|termine?|erinnerungen|pilot|foto\p{L}*)(?!\p{L})/iu.test(text);
         if (theirs) return tell(UNLOCK);
       }
 
@@ -1234,6 +1237,29 @@ export function UltronPage() {
           abortRef.current = null;
           return go('idle');
         }
+      }
+      const writing = mine && !noticed && !task ? parseWriting(text.replace(/^\W*privat(?!\p{L})[\s:,.!]*/iu, '')) : null;
+      if (writing) {
+        offlineVoice.current = asksPrivate;
+        const done = await write(
+          writing,
+          async (ask) => {
+            const link = loadLink();
+            const ready = (await gemmaState()).state === 'ready';
+            const ais = asksPrivate ? (ready ? [{ name: 'Gemma' as const }] : []) : awakeRoutes(phoneRoutes(link, pcKeys(), [], null, ready, { temperature: 0.6, max_tokens: 1500 }, false, true));
+            let words = '';
+            for await (const said of race(ais, { ask: () => [{ role: 'user', content: ask }], image: null, signal: abort.signal, hedge: 5000, failed: () => undefined })) {
+              setBy(said.route.name);
+              setLocal(said.route.name === 'Gemma');
+              words += said.text;
+            }
+            return words;
+          },
+          abort.signal,
+        );
+        if (runId !== runIdRef.current) return;
+        if (done.copy) setWriteText(done.text);
+        return tell(done.said);
       }
       const newLook = onNativePhone() && !task && !noticed ? lookCommand(text) : null;
       if (newLook) setLook(newLook);
@@ -1931,7 +1957,7 @@ export function UltronPage() {
     window.addEventListener('offline', warm);
     return () => window.removeEventListener('offline', warm);
   }, [link, setup]);
-  const quiet = phase === 'idle' && !flying && !(pilotCard || support || vision || sheet || showSettings || scan || setup);
+  const quiet = phase === 'idle' && !flying && !(pilotCard || writeText || support || vision || sheet || showSettings || scan || setup);
   const [news, setNews] = useState<Notes | null>(null); // once after an update
   useEffect(() => {
     if (onNativePhone()) setNews(unseenNotes(APP_VERSION));
@@ -1939,8 +1965,8 @@ export function UltronPage() {
   const showNews = !!news && quiet;
   const closeNews = () => (notesSeen(APP_VERSION), setNews(null));
   const goSettings = (page: SettingsPage | null) => (page ? setSettingsPage(page) : setShowSettings(false));
-  useBack(onPhone() && (showNews || !!pilotCard || !!support || vision || !!sheet || showSettings || scan || !!setup), () =>
-    showNews ? closeNews() : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
+  useBack(onPhone() && (showNews || !!writeText || !!pilotCard || !!support || vision || !!sheet || showSettings || scan || !!setup), () =>
+    showNews ? closeNews() : writeText ? setWriteText('') : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
   );
 
   useEffect(() => {
@@ -2690,6 +2716,7 @@ export function UltronPage() {
       )}
 
       {tour !== null && <UltronTour key={tour} start={tour} onClose={closeTour} />}
+      {writeText && <WriteCard text={writeText} onClose={() => setWriteText('')} />}
       {pilotCard && (
         <PilotSheet
           state={pilotCard}

@@ -67,7 +67,7 @@ export async function useTool(c: Call, act: boolean, signal: AbortSignal, may: (
 /** For the online AIs, instead of HANDS_NOTE. */
 export const TOOLS_NOTE =
   ' Du hast Werkzeuge: Schau lieber nach, als zu raten, und tu, worum der Nutzer bittet, statt zu erklären, wie es geht. Behaupte nie, etwas getan zu haben, ohne das Werkzeug zu benutzen. ' +
-  'In anderen Apps tippen und schreiben kannst du hier nicht, das kann Pilot: Fadenkreuz neben dem Textfeld. Den Bildschirm siehst du nur, wenn der Nutzer ausdrücklich danach fragt. ' +
+  'Text in andere Apps schreibst du nur, wenn der Nutzer es so sagt: „Schreib in Notes …“, „Schreib in WhatsApp: …“ oder „Schreib hier: …“. Andere Apps bedienen kann Pilot: Fadenkreuz neben dem Textfeld. Den Bildschirm siehst du nur, wenn der Nutzer ausdrücklich danach fragt. ' +
   'Bittet er dich, zur Kugel oder zur Figur zu wechseln, antworte nur mit [look:orb] oder [look:humanoid], sonst schreib das nie. ' +
   'Denk mit: Beachte das bisherige Gespräch, verstehe auch halbe Sätze, komm gleich zum Punkt und nenne bei Aufgaben das Ergebnis zuerst.';
 

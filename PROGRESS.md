@@ -64,6 +64,12 @@ Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates me
 - **Werkzeuge der KI:** `lib/mind.ts`. Nur eine feste Liste harmloser Befehle; nach gelesenem fremden Text keine mehr.
 - **Messwerte:** `lib/pace.ts` (nur Zeiten), sichtbar unter Info und Hilfe.
 
+## Phase 4: wo was liegt
+
+- **Verstehen und Sätze:** `lib/write.ts` (`parseWriting`, `write`), Karte `components/WriteCard.tsx`, Einbau in `respond` (`writing`).
+- **Schreiben:** `WritePlugin.kt`, `WriteRules.kt` (testbar), Abschnitt „writing where you ask“ in `PilotService.kt`.
+- **Samsung Notes** bekommt den Text per Teilen. Was Notes daraus am Tablet macht (Auswahldialog, Titel doppelt?), ist nicht geprüft.
+
 ## Bauen im Container
 
 - Android SDK (Plattform 37.0, NDK 27.2.12479018), `npm@11.19.0`, Rust-Ziel `aarch64-linux-android`.

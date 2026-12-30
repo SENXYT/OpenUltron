@@ -58,6 +58,7 @@ const HELP: [title: string, text: string, say?: string][] = [
   ['Sprechen', 'Tippe auf die Kugel und sprich, oder schreib unten.', 'Wie wird das Wetter in Köln?'],
   ['Sofortbefehle', 'Wecker, Timer, Musik, Lautstärke und Apps öffnen gehen sofort und ohne KI.', 'Stell einen Timer auf 10 Minuten'],
   ['Im Hintergrund', 'Schalte unter Einstellungen, Hintergrund „Ultron läuft“ ein. Dann reicht sein Name, auch in anderen Apps. Sag ihn, warte kurz und stell dann deine Frage.', 'Ultron'],
+  ['Schreiben lassen', 'In Samsung Notes oder in eine andere App: „Schreib hier: …“ nimmt das Feld, in dem du bist. Gesendet wird nie etwas. Klappt es nicht, kannst du den Text kopieren.', 'Schreib in Notes eine Einkaufsliste mit Milch, Eiern und Brot'],
   ['Bildschirm lesen', 'Ultron liest die App, die gerade vorne ist, nur wenn du danach fragst. Der Text geht an die KI. Dafür muss Pilot erlaubt sein. Bank-Apps und Passwörter liest er nie.', 'Was siehst du auf meinem Bildschirm?'],
   ['Stimme ändern', 'Leiser, lauter, tiefer, höher, langsamer oder schneller.', 'Sprich etwas tiefer'],
   ['Aufhören', 'Danach wartet Ultron wieder auf seinen Namen. „Schalte dich aus“ beendet ihn ganz.', 'Ich brauche dich nicht mehr'],

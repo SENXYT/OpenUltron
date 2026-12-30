@@ -6,6 +6,13 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.5.0',
+    items: [
+      ['Schreiben auf Ansage', '„Schreib in Notes eine Einkaufsliste mit Milch, Eiern und Brot“. Auch in anderen Apps: „Schreib hier: …“. Gesendet wird nie etwas.'],
+      ['Klappt es nicht?', 'Dann sage ich es, und du kannst den Text kopieren.'],
+    ],
+  },
+  {
     version: '2.4.0',
     items: [
       ['Kein Hängen mehr im Hintergrund', 'Android hatte Ultron nach fünf Minuten eingefroren. Jetzt wacht er auf, sobald du ihn rufst.'],

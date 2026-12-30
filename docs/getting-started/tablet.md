@@ -43,6 +43,17 @@ Die App heißt **Mein Ultron** und läuft neben dem Original.
 „Was siehst du auf meinem Bildschirm?“ oder „Fass diese Seite zusammen“: Nur dann liest Ultron den Text der App, die vorne ist, und schickt ihn an die KI.
 Dafür muss **Pilot** in Android erlaubt sein. Bank- und Passwort-Apps, Passwortfelder und ein gesperrtes Tablet liest er nie. Bilder sieht er so nicht.
 
+## Schreiben auf Ansage
+
+- „Schreib in Notes eine Einkaufsliste mit Milch, Eiern und Brot“ legt eine neue Notiz in Samsung Notes an.
+- „Schreib hier: Ich komme später“ schreibt in das Feld, in dem du gerade bist. „Schreib in WhatsApp: …“ öffnet die App. Gibt es dort mehrere Felder, tippst du kurz in das richtige.
+- „Schreib in Notes einen kurzen Text über Katzen“: Den Text denkt sich die KI aus. Deine eigenen Worte gehen an keine KI,
+  außer bei einer Liste ohne Pausen, damit sie richtig getrennt wird.
+- Für Samsung Notes reicht die App. Ist **Pilot** in Android erlaubt, schaut Ultron zusätzlich nach, ob der Text angekommen ist. Für andere Apps braucht er Pilot.
+- Gesendet wird nie etwas. In Bank-Apps und Passwortfelder schreibt er nicht. Klappt es nicht, sagt er es und zeigt den Text zum Kopieren.
+- Seltene Apps erkennt er nur so: „Schreib in der App Obsidian …“ oder mit einer Pause nach dem Namen.
+- Es entsteht immer eine neue Notiz. Eine vorhandene Liste ergänzen kann er noch nicht.
+
 ## Stimme
 
 - „Sprich leiser“, „Sprich tiefer“, „Sprich langsamer“, „Sprich normal“. Oder die Regler unter **Einstellungen > Stimme und Sprache**.
