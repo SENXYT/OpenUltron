@@ -2,6 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isNo, isYes } from '../notices';
 import { onNativePhone } from '../phone';
+import { fullName, openHomework } from '../school/plan';
 import { school } from '../school/school';
 import { agenda, occurrences, parse } from './agenda';
 import { focusAlerts } from './focus';
@@ -9,7 +10,7 @@ import { KEPT } from './keep';
 import { readTasks, stamp, type Task } from './tasks';
 import type { Extra } from './types';
 import { HOUR, weekOn } from './week';
-import { day0, sayClock } from './when';
+import { day0, DAYS, sayClock } from './when';
 
 export type Alert = { id: string; at: number; title: string; text: string; page: 'calendar' | 'tasks' | 'homework' | 'focus' | 'week' };
 const AHEAD = 21; // days
@@ -65,7 +66,7 @@ export function alerts(now = new Date()): Alert[] {
     const d = parse(x.date);
     if (!d) continue;
     for (const [n, word] of [[7, 'in einer Woche'], [1, 'morgen']] as const)
-      out.push({ id: `x:${x.id}:${n}`, at: at(d, -n, EVE), title: `Klausur ${x.subject} ${word}`, text: [x.date.split('-').reverse().slice(0, 2).join('.') + '.', x.from && `${x.from} Uhr`, x.name].filter(Boolean).join(', '), page: 'calendar' });
+      out.push({ id: `x:${x.id}:${n}`, at: at(d, -n, EVE), title: `Klausur ${fullName(x.subject)} ${word}`, text: [x.date.split('-').reverse().slice(0, 2).join('.') + '.', x.from && `${x.from} Uhr`, x.name].filter(Boolean).join(', '), page: 'calendar' });
   }
   return out.filter((a) => a.at > now.getTime() && a.at < end.getTime()).sort((a, b) => a.at - b.at).slice(0, 150);
 }
@@ -75,6 +76,16 @@ function sundays(now = new Date()): Alert[] {
 }
 const daysTo = (a: Date, b: Date) => Math.round((day0(b).getTime() - day0(a).getTime()) / 86_400_000);
 
+/** For the widget on the home screen: "Do 8.1. Mathe: S. 42", the most urgent first. */
+export function openLines(): string[] {
+  const list = [...readTasks().filter((t) => !t.done).map((t) => ({ due: t.due ?? '', text: named(t) })),
+    ...openHomework().filter((h) => !readTasks().some((t) => t.untis === h.id)).map((h) => ({ due: h.due, text: `${fullName(h.subject)}: ${h.text}` }))];
+  return list.sort((a, b) => ((a.due || '9') < (b.due || '9') ? -1 : 1)).map(({ due, text }) => {
+    const d = parse(due);
+    return `${d ? `${DAYS[d.getDay()].slice(0, 2)} ${d.getDate()}.${d.getMonth() + 1}. ` : ''}${text.replace(/\s+/g, ' ').trim()}`.slice(0, 120);
+  });
+}
+
 export type May = { notes: boolean };
 export const mayNotify = (): Promise<boolean> => (onNativePhone() ? invoke<May>('plugin:ultronremind|state').then((m) => m.notes, () => true) : Promise.resolve(true));
 export const allowNotes = (): Promise<boolean> => invoke<May>('plugin:ultronremind|allow').then((m) => m.notes, () => false);
@@ -83,9 +94,10 @@ let sent = '';
 export async function plan(): Promise<May | null> {
   if (!onNativePhone()) return null;
   const all = [...focusAlerts(), ...(weekOn() ? sundays() : []), ...(alertsOn() ? alerts() : [])];
-  const text = JSON.stringify(all);
+  const open = openLines();
+  const text = JSON.stringify([all, open]);
   if (text === sent) return null;
-  const may = await invoke<May>('plugin:ultronremind|plan', { alerts: all }).catch(() => null);
+  const may = await invoke<May>('plugin:ultronremind|plan', { alerts: all, tasks: open.slice(0, 8), open: open.length }).catch(() => null);
   if (may) sent = text;
   return may;
 }

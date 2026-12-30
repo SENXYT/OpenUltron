@@ -304,6 +304,10 @@ object Remind {
     /** Only our own notification knows it: another app can't make Ultron read out your day. */
     private fun key(c: Context) = kept(c).run { getString("key", null) ?: UUID.randomUUID().toString().also { k -> edit { putString("key", k) } } }
 
+    /** Opens Ultron with one of his pages (remind.ts, PAGES). */
+    fun page(c: Context, name: String): PendingIntent =
+        PendingIntent.getActivity(c, "page:$name".hashCode(), Live.app(c).putExtra(ASK, "page:$name").putExtra(KEY, key(c)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
     /** You tapped the notification of the morning or the evening. */
     fun tapped(c: Context, intent: Intent?) {
         val id = intent?.getStringExtra(ASK) ?: return

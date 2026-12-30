@@ -37,6 +37,8 @@ class RemindArgs {
     var alerts: List<AlertArgs> = emptyList()
     var times: List<Long> = emptyList()
     var apps: List<String> = emptyList()
+    var tasks: List<String> = emptyList()
+    var open: Int = 0
 }
 
 @InvokeArg
@@ -189,11 +191,13 @@ class RemindPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(now())
     }
 
-    /** All notifications to come: the list from before goes. */
+    /** All notifications to come: the list from before goes. And what is open, for the widget. */
     @Command
     fun plan(invoke: Invoke) {
-        Remind.plan(activity, invoke.parseArgs(RemindArgs::class.java).alerts.filter { it.id.isNotEmpty() && it.at > 0 && it.title.isNotBlank() }.take(200)
+        val a = invoke.parseArgs(RemindArgs::class.java)
+        Remind.plan(activity, a.alerts.filter { it.id.isNotEmpty() && it.at > 0 && it.title.isNotBlank() }.take(200)
             .map { Remind.Alert(it.id, it.at, it.title.take(120), it.text.take(400), it.page) })
+        DayWidget.tasks(activity, a.tasks.take(8).map { it.take(120) }, a.open)
         invoke.resolve(now())
     }
 

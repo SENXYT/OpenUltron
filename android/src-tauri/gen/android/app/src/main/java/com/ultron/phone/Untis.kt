@@ -160,6 +160,7 @@ object Untis {
         file(c, "untis.json").delete()
         file(c, "untis-data.json").delete()
         arm(c)
+        DayWidget.draw(c)
     }
 
     // ------------------------------------------------------------------------ fetching
@@ -189,6 +190,7 @@ object Untis {
                 it.put("known", news.known).put("error", "")
                 if (!fast) it.put("at", now)
             }
+            DayWidget.draw(c)
             news?.plan?.let { tell(c, it, true) }
             news?.other?.let { tell(c, it, false) }
             visit.leave()
@@ -241,7 +243,7 @@ object Untis {
         val list = NotificationCompat.InboxStyle().also { l -> note.lines.take(7).forEach { l.addLine(it) }; if (note.lines.size > 7) l.setSummaryText("und ${note.lines.size - 7} weitere") }
         val id = (System.currentTimeMillis() / 1000).toInt() // the next news doesn't cover these
         val seen = base().setContentTitle(note.title).setContentText(note.text).setStyle(if (note.lines.isEmpty()) NotificationCompat.BigTextStyle().bigText(note.text) else list)
-            .setContentIntent(PendingIntent.getActivity(c, id, Live.app(c), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setContentIntent(Remind.page(c, "school"))
             .setAutoCancel(true).setPriority(if (now) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT).setDefaults(NotificationCompat.DEFAULT_SOUND)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(base().setContentTitle("Ultron").setContentText(if (now) "Dein Stundenplan hat sich geändert" else "Neues aus der Schule").build())
