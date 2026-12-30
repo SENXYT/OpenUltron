@@ -1563,11 +1563,13 @@ export function UltronPage() {
       const reasons: string[] = [];
       let first: number | undefined;
       let notes = ''; // what the AI looked up itself
+      let team = alone;
+      let yours = false; // it remembered something for you: that stays here
       for (let round = 0, act = canLook && !locked && !found; alone.length && round < 3; round++) {
         let calls: Call[] = [];
         const before = full;
         try {
-          for await (const said of race(alone, {
+          for await (const said of race(awakeRoutes(team), {
             // Gemma gets the short rules and no worked example: every word costs it time.
             ask: (route) =>
               route.name === 'Gemma'
@@ -1581,6 +1583,7 @@ export function UltronPage() {
           })) {
             if (runId !== runIdRef.current) return;
             const { name } = said.route;
+            if (team[0] !== said.route) team = [said.route, ...team.filter((r) => r !== said.route)]; // goes on with it after looking something up
             if (calls !== said.calls) {
               calls = said.calls;
               first ??= Date.now() - began;
@@ -1603,6 +1606,7 @@ export function UltronPage() {
         for (const c of calls.slice(0, 3)) {
           const did = await doTool(c, act, abort.signal, (command) => (now && !now.overlay && behind() && needsFront(command) ? NOT_BEHIND : '')).catch(() => ({ note: '' }));
           if (runId !== runIdRef.current) return;
+          if ('said' in did && did.yours && !loadLink().shareMemory) yours = offlineVoice.current = true;
           if ('said' in did) feed(`${full ? ' ' : ''}${did.said} `);
           else notes += did.note;
         }
@@ -1614,7 +1618,7 @@ export function UltronPage() {
       if (image && reasons.length && !secret && !loadLink().google) reasons.push('Für Fotos hilft ein kostenloser Google-Schlüssel: Einstellungen, KI und Schlüssel.');
       if (runId !== runIdRef.current) return; // stopped, or another chat was opened
       if (alone.length && !full)
-        setLog((l) => [...l.slice(0, -1), { role: 'system', text: [...new Set(reasons)].join(' ') }, l[l.length - 1]]);
+        setLog((l) => [...l.slice(0, -1), { role: 'system', text: [...new Set(reasons)].join(' ') || 'Darauf kam keine Antwort. Versuch es gleich noch einmal.' }, l[l.length - 1]]);
       if (!full && runId === runIdRef.current) {
         historyRef.current.pop();
         if (!online) setLog((l) => l.slice(0, -1)); // standalone: keep the note saying why
@@ -1632,7 +1636,7 @@ export function UltronPage() {
         }
       }
       // Saved before it is spoken: a reply you stop listening to stays in the chat.
-      const kept = secret || (author === 'Gemma auf dem Tablet' && !loadLink().shareMemory && !!memoryNote());
+      const kept = secret || yours || (author === 'Gemma auf dem Tablet' && !loadLink().shareMemory && !!memoryNote());
       if (full && kept) {
         const asked = historyRef.current[historyRef.current.length - 1];
         if (asked) asked.private = true;
@@ -1642,6 +1646,8 @@ export function UltronPage() {
         keepChats(() => saveTurn(chat, text, reply, kept));
         if (chat === MAIN && !kept) void logTurn(text, reply); // the PC shares this one; the others stay on the phone
       }
+      // Behind another app nobody sees why it is silent.
+      if (alone.length && !full && behind()) await playBrowser('Gerade antwortet mir keine KI. Versuch es gleich noch einmal.', runId);
       speak(pending);
       await playing;
 

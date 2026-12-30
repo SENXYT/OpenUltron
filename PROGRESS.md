@@ -62,6 +62,7 @@ Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates me
 - **Wettlauf der KIs:** `race` in `lib/brain.ts`. Die Reihenfolge des Nutzers bleibt.
 - **Klügere Modelle:** `smart` in `lib/models.ts`, entschieden von `needsThought` in `lib/mind.ts`.
 - **Werkzeuge der KI:** `lib/mind.ts`. Nur eine feste Liste harmloser Befehle; nach gelesenem fremden Text keine mehr.
+- **Bildschirm lesen** (`asksScreen`) nur bei eindeutigen Sätzen, im Zweifel nicht: Der Text geht an eine Online-KI.
 - **Messwerte:** `lib/pace.ts` (nur Zeiten), sichtbar unter Info und Hilfe.
 
 ## Phase 4: wo was liegt

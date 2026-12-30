@@ -133,7 +133,7 @@ export function awake<R extends Route>(all: R[], now = Date.now()): R[] {
 // --------------------------------------------------------------------- asking
 /** Something the AI wants done or looked up (lib/mind.ts). */
 export type Call = { name: string; args: Record<string, unknown> };
-type Delta = { content?: string; tool_calls?: { index?: number; function?: { name?: string; arguments?: string } }[] };
+type Delta = { content?: string; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] };
 
 /** One line of a streamed answer: its text, or null for anything else. Throws the service's error. */
 export const sseText = (line: string): string | null => sseDelta(line)?.content || null;
@@ -231,7 +231,7 @@ const PATIENCE = 20_000; // a cloud that says nothing for this long hands over t
 
 const handless = new Set<string>(); // models that refused a request with tools
 
-/** Its words as they come. With *hands* it may ask for tools: then *hands.calls* is filled at the end, and '' comes when the first one begins. */
+/** Its words as they come. With *hands* it may ask for tools: *hands.calls* is filled at the end, then '' comes. */
 export async function* answer(route: Route, messages: Msg[], image: string | null, signal: AbortSignal, hands?: { tools: object[]; calls: Call[] }): AsyncGenerator<string> {
   counted(route.name);
   if (!('url' in route)) return yield* native('gemma', gemmaArgs(messages, image), signal);
@@ -241,7 +241,7 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
   let timer = watch();
   const both = AbortSignal.any([signal, quiet.signal]);
   const armed = hands && hands.tools.length && !handless.has(route.id) ? hands : null;
-  const wanted: { name: string; args: string }[] = [];
+  const wanted: { at?: number; id?: string; name: string; args: string }[] = [];
   const body = JSON.stringify({ ...route.body, messages: withImage(messages, image), ...(armed && { tools: armed.tools }), stream: true });
   let spoke = false;
   try {
@@ -253,23 +253,32 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
       if (!delta?.content && !parts?.length) continue;
       clearTimeout(timer);
       timer = watch();
+      for (const p of parts ?? []) {
+        let w = [...wanted].reverse().find((x) => p.index === undefined || x.at === p.index);
+        // Some number every call 0, or none: a new name or id is a new call.
+        if (!w || (p.id ? !!w.id && p.id !== w.id : !!p.function?.name && !!w.name)) wanted.push((w = { at: p.index, name: '', args: '' }));
+        w.id ??= p.id;
+        w.name ||= p.function?.name ?? '';
+        w.args += p.function?.arguments ?? '';
+      }
+      if (!delta?.content) continue;
       if (!spoke) worked(route.id);
       spoke = true;
-      parts?.forEach((p, i) => {
-        const w = (wanted[p.index ?? i] ??= { name: '', args: '' });
-        if (p.function?.name) w.name = p.function.name;
-        w.args += p.function?.arguments ?? '';
-      });
-      yield delta?.content ?? '';
+      yield delta.content;
     }
     for (const w of wanted) {
-      if (!w?.name) continue;
+      if (!w.name) continue;
       try {
         const args: unknown = JSON.parse(w.args || '{}');
         if (args && typeof args === 'object') armed?.calls.push({ name: w.name, args: args as Record<string, unknown> });
       } catch {
         /* cut off in the middle: not done rather than guessed */
       }
+    }
+    // Only now it has said something: an AI whose call is broken hands over to the next one.
+    if (hands?.calls.length) {
+      if (!spoke) worked(route.id);
+      yield '';
     }
   } catch (e) {
     // Some models take no tools: then without, and from now on at once.
@@ -315,8 +324,9 @@ export async function* race(all: Route[], o: Race): AsyncGenerator<Said> {
     running.add(r);
   };
   const beside = () => {
-    const i = left.findIndex((x) => 'url' in x && ![...running].some((r) => r.route.name === x.name || !('url' in r.route)));
-    return running.size < 3 ? i : -1;
+    if (running.size > 2 || [...running].some((r) => !('url' in r.route))) return -1;
+    const other = left.findIndex((x) => 'url' in x && ![...running].some((r) => r.route.name === x.name));
+    return other < 0 ? left.findIndex((x) => 'url' in x) : other;
   };
   try {
     while (left.length || running.size) {
