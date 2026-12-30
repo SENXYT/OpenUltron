@@ -9,8 +9,14 @@ it('takes only settings it knows', () => {
   const usual = readSettings(null);
   expect(usual).toMatchObject({ paper: 'lined', ink: 'blue', cursive: false, as: 'pdf' });
   for (const bad of ['', 'null', '7', '{', '{"paper":"x","ink":"constructor","size":900,"pen":"1","lively":null,"cursive":1,"as":4}']) expect(readSettings(bad)).toEqual(usual);
-  const mine = { ...usual, paper: 'squared', ink: 'own', hue: 12, size: 14, cursive: true, as: 'png' };
+  const mine = { ...usual, paper: 'squared', ink: 'own', hue: 12, size: 14, cursive: true, as: 'png', words: 1.3, letters: 0.6, slant: -0.2, lines: 1.4 };
   expect(readSettings(JSON.stringify(mine))).toEqual(mine);
+});
+
+it('keeps settings saved before there was spacing and slant', () => {
+  const old = { paper: 'squared', ink: 'red', hue: 12, size: 14, pen: 0.7, lively: 0.8, cursive: true, as: 'png' };
+  expect(readSettings(JSON.stringify(old))).toEqual({ ...old, words: 1, letters: 1, slant: 0, lines: 1 });
+  expect(readSettings('{"words":9,"letters":0,"slant":"1","lines":null}')).toEqual(readSettings(null));
 });
 
 it('makes a dark ink of any hue', () => {
