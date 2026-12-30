@@ -47,6 +47,12 @@ it('a quick first one answers alone: nobody else is asked', async () => {
   expect(await run([cloud('A'), cloud('B')])).toMatchObject({ text: 'Hallo', who: 'A' });
   expect(countsToday()).toEqual({ A: 1 });
 });
+it('sends each one what it is asked now, not what the route was made with', async () => {
+  plans = { a: { say: ['ja'] } };
+  const made = { ...cloud('A'), body: { model: 'm', messages: [{ role: 'user', content: 'alt' }] } };
+  await run([made]);
+  expect(bodies[0].messages).toEqual([{ role: 'user', content: 'Hallo' }]);
+});
 it('a slow one gets company, the first to speak goes on alone, and the slow one rests a minute', async () => {
   plans = { a: { after: 5000, say: ['spät'] }, b: { say: ['schnell', ' da'] } };
   const r = await run([cloud('A'), cloud('B')]);

@@ -242,7 +242,7 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
   const both = AbortSignal.any([signal, quiet.signal]);
   const armed = hands && hands.tools.length && !handless.has(route.id) ? hands : null;
   const wanted: { name: string; args: string }[] = [];
-  const body = JSON.stringify({ ...route.body, ...(armed && { tools: armed.tools }), stream: true });
+  const body = JSON.stringify({ ...route.body, messages: withImage(messages, image), ...(armed && { tools: armed.tools }), stream: true });
   let spoke = false;
   try {
     for await (const line of NO_CORS.test(route.url)
