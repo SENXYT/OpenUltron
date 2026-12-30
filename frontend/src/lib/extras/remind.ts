@@ -2,7 +2,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isNo, isYes } from '../notices';
 import { onNativePhone } from '../phone';
-import { bare, type Answer, type Extra } from './types';
+import { bare, type Answer, type Extra, type PageId } from './types';
+
+const PAGES = new Set<string>(['calendar', 'tasks', 'homework', 'school']); // what a notification may open
 
 export type Rule = { id: string; text: string; name: string; place: boolean; leave: boolean; always: boolean };
 export type Kept = { rules: Rule[]; places: string[] };
@@ -193,6 +195,7 @@ export const remind: Extra = {
         const e = await call<{ kind?: string; text?: string; id?: string }>('next').catch(() => null);
         if (dead || !e || e.kind === 'gone') return;
         if (e.kind === 'reminder' && e.text) h.answer({ said: e.text, own: true });
+        if (e.kind === 'page' && PAGES.has(e.id ?? '')) h.show(e.id as PageId);
         if (e.kind === 'daily') h.ask(e.id === 'evening' ? 'Abend-Check' : 'Morgenbriefing');
       }
     })();

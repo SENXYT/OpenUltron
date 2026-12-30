@@ -3,6 +3,7 @@ import { CalendarDays, Plus, Trash2 } from 'lucide-react';
 import { addTasks, DUE, readTasks, sayDue, saveTasks, stamp, type Task } from '../../lib/extras/tasks';
 import type { PageProps } from './ExtraPage';
 import { Drop, Frame, Sure } from './Frame';
+import { MayNotify } from './MayNotify';
 
 /** The day, or the time of it, has passed. */
 export const overdue = (due: string, now = new Date()): boolean => (due.includes('T') ? due < stamp(now, true) : due < stamp(now, false));
@@ -62,6 +63,7 @@ export default function TasksPage({ onClose }: PageProps) {
   const done = list.filter((t) => t.done).sort((a, b) => b.done! - a.done!);
   return (
     <Frame title="Aufgaben" own onClose={onClose}>
+      <MayNotify />
       <form className="xp-line" onSubmit={add}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Neue Aufgabe" aria-label="Neue Aufgabe" maxLength={200} enterKeyHint="done" />
         <button className="xp-btn go" disabled={!text.trim()}><Plus size={20} aria-hidden />Dazu</button>

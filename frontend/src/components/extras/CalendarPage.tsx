@@ -7,6 +7,7 @@ import { readTasks, saveTasks, stamp } from '../../lib/extras/tasks';
 import { day0, DAYS, MONTHS } from '../../lib/extras/when';
 import type { PageProps } from './ExtraPage';
 import { Frame } from './Frame';
+import { MayNotify } from './MayNotify';
 
 type View = 'day' | 'week' | 'month';
 const HOUR = 72; // px in the time grid: a lesson of 40 minutes is still 48 px high
@@ -293,6 +294,7 @@ export default function CalendarPage({ arg, onClose }: PageProps) {
   const days = Array.from({ length: daysBetween(from, to) }, (_, i) => day0(from, i));
   return (
     <Frame title="Kalender" own onClose={onClose}>
+      <MayNotify />
       <style>{CSS}</style>
       {edit ? <Editor first={edit} onDone={(n) => (setEdit(null), setNote(n), setFresh((x) => x + 1))} /> : (
         <div className="xc">

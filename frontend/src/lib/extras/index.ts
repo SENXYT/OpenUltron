@@ -1,6 +1,7 @@
 import { parseCommand, runCommand } from '../commands';
 import { worksLocked } from '../locked';
 import { isNo, isYes } from '../notices';
+import { alarms } from './alerts';
 import { calendar } from './calendar';
 import { circle } from './circle';
 import { diary } from './diary';
@@ -13,7 +14,7 @@ import { bare, type Answer, type Ctx, type Extra, type Hooks } from './types';
 import { dock } from './dock';
 
 /** The first one that answers wins. */
-const EXTRAS: Extra[] = [remind, evening, morning, diary, calendar, circle, read, tasks, dock];
+const EXTRAS: Extra[] = [remind, evening, morning, diary, calendar, circle, read, tasks, dock, alarms];
 
 const PATIENCE = 3 * 60_000; // an answer that comes later belongs to something else
 const LATE = 10 * 60_000;

@@ -59,6 +59,12 @@ object RemindRules {
 
     fun again(firedAt: Long, now: Long) = firedAt == 0L || now - firedAt >= GAP || now < firedAt
 
+    const val MISSED = 12 * 3_600_000L // the tablet was off when it was due: older than this it is no news
+
+    /** What is due now, and when to ring again: null, nothing is left. [times]: of everything planned. */
+    fun due(times: List<Long>, now: Long): Pair<List<Int>, Long?> =
+        times.indices.filter { times[it] <= now + 1000 && times[it] > now - MISSED } to times.filter { it > now + 1000 }.minOrNull()
+
     /** The next time the clock shows that. */
     fun next(now: Long, hour: Int, minute: Int, zone: TimeZone = TimeZone.getDefault()): Long = Calendar.getInstance(zone).run {
         timeInMillis = now
@@ -85,6 +91,7 @@ object Remind {
     private const val ASK = "ultron.ask"
     private const val KEY = "ultron.key"
     const val DAILY = "com.ultron.phone.DAILY"
+    const val PLANNED = "com.ultron.phone.PLANNED"
 
     // ---------------------------------------------------------------- what is kept
     private fun kept(c: Context) = c.getSharedPreferences("remind", Context.MODE_PRIVATE)
@@ -211,7 +218,43 @@ object Remind {
         saveDailies(c, dailies(c).filter { it.id != id })
         c.getSystemService(AlarmManager::class.java).cancel(alarm(c, id))
     }
-    fun armAll(c: Context) = dailies(c).forEach { arm(c, it) }
+    fun armAll(c: Context) {
+        dailies(c).forEach { arm(c, it) }
+        planned(c)
+    }
+
+    // --------------------------------------------- appointments, tasks, exams (frontend/src/lib/extras/alerts.ts)
+    /** page: what a tap opens. */
+    class Alert(val id: String, val at: Long, val title: String, val text: String, val page: String)
+    @Synchronized private fun alerts(c: Context): List<Alert> = read(c, "alerts") { Alert(it.getString("id"), it.getLong("at"), it.getString("title"), it.optString("text"), it.optString("page")) }
+    @Synchronized private fun saveAlerts(c: Context, all: List<Alert>) =
+        write(c, "alerts", all.map { JSONObject().put("id", it.id).put("at", it.at).put("title", it.title).put("text", it.text).put("page", it.page) })
+
+    /** The page knows them all and sends the whole list each time. */
+    @Synchronized fun plan(c: Context, all: List<Alert>) {
+        // What is due this very moment stays: the page only sends what is still to come.
+        val now = System.currentTimeMillis()
+        val ids = all.map { it.id }.toSet()
+        saveAlerts(c, alerts(c).filter { it.at <= now && it.id !in ids } + all)
+        planned(c)
+    }
+
+    /** Shows what is due and sets the clock for the next one. Not out loud: you may be in class. */
+    @Synchronized fun planned(c: Context) {
+        val now = System.currentTimeMillis()
+        val all = alerts(c)
+        val (due, next) = RemindRules.due(all.map { it.at }, now)
+        if (due.isNotEmpty() || all.any { it.at <= now }) saveAlerts(c, all.filter { it.at > now + 1000 })
+        for (a in due.map { all[it] }) notify(c, a.id.hashCode(), a.title, a.text, Live.app(c).putExtra(ASK, "page:" + a.page).putExtra(KEY, key(c)))
+        val clock = c.getSystemService(AlarmManager::class.java)
+        val ring = PendingIntent.getBroadcast(c, 1, Intent(c, RemindReceiver::class.java).setAction(PLANNED), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        if (next == null) return clock.cancel(ring)
+        when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.M -> clock.setExact(AlarmManager.RTC_WAKEUP, next, ring)
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S || clock.canScheduleExactAlarms() -> clock.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, ring)
+            else -> clock.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, ring) // a few minutes late at most
+        }
+    }
 
     private fun alarm(c: Context, id: String) =
         PendingIntent.getBroadcast(c, id.hashCode(), Intent(c, RemindReceiver::class.java).setAction(DAILY).putExtra("id", id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -237,13 +280,17 @@ object Remind {
         val id = intent?.getStringExtra(ASK) ?: return
         val mine = intent.getStringExtra(KEY) == key(c)
         intent.removeExtra(ASK)
-        if (mine) Handler(Looper.getMainLooper()).post { tell(JSObject().put("kind", "daily").put("id", id)) }
+        if (mine) Handler(Looper.getMainLooper()).post { tell(if (id.startsWith("page:")) JSObject().put("kind", "page").put("id", id.removePrefix("page:")) else JSObject().put("kind", "daily").put("id", id)) }
     }
 }
 
 /** Rings every day, and puts the times back after a restart, an update or another time zone. */
 class RemindReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Remind.DAILY) Remind.rang(context, intent.getStringExtra("id") ?: return) else Remind.armAll(context)
+        when (intent.action) {
+            Remind.DAILY -> Remind.rang(context, intent.getStringExtra("id") ?: return)
+            Remind.PLANNED -> Remind.planned(context)
+            else -> Remind.armAll(context)
+        }
     }
 }

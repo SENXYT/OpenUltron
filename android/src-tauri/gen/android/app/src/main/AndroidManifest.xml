@@ -19,9 +19,8 @@
     <!-- "Wake me at 7": hands it to your clock app. Android grants this without asking. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
-    <!-- Your appointments (CalendarPlugin.kt): asked for the first time you ask about them or add one. -->
+    <!-- Your appointments (CalendarPlugin.kt): only read, and only once you allow it in the settings. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
     <!-- "Erinnere mich zu Hause an …" (Remind.kt): asked for when you save the first place. Only while Ultron runs, and
          the position never leaves the tablet. -->
@@ -31,6 +30,9 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- The notifications of the morning and the evening ring again after a restart. Granted without asking. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Your appointments, on the minute (Remind.kt). Meant for calendars; Android asks nothing for it. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
     <!-- Android 11+ hides other apps: let VoicePlugin find the speech services. -->
     <queries>

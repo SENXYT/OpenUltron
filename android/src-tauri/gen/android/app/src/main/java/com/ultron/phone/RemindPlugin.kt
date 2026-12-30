@@ -34,6 +34,16 @@ class RemindArgs {
     var hour: Int = 0
     var minute: Int = 0
     var title: String = ""
+    var alerts: List<AlertArgs> = emptyList()
+}
+
+@InvokeArg
+class AlertArgs {
+    var id: String = ""
+    var at: Long = 0
+    var title: String = ""
+    var text: String = ""
+    var page: String = ""
 }
 
 /** Reminders for an app, a place or a time (frontend/src/lib/extras/remind.ts, schedule.ts). The work is in Remind.kt. */
@@ -167,6 +177,14 @@ class RemindPlugin(private val activity: Activity) : Plugin(activity) {
         if (a.id.isEmpty() || a.hour !in 0..23 || a.minute !in 0..59) return answer(invoke, "failed")
         Remind.schedule(activity, Remind.Daily(a.id, a.hour, a.minute, a.title, a.text))
         answer(invoke, "done")
+    }
+
+    /** All notifications to come: the list from before goes. */
+    @Command
+    fun plan(invoke: Invoke) {
+        Remind.plan(activity, invoke.parseArgs(RemindArgs::class.java).alerts.filter { it.id.isNotEmpty() && it.at > 0 && it.title.isNotBlank() }.take(200)
+            .map { Remind.Alert(it.id, it.at, it.title.take(120), it.text.take(400), it.page) })
+        invoke.resolve(now())
     }
 
     @Command
