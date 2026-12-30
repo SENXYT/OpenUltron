@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/phone', async (real) => ({ ...(await real<object>()), onNativePhone: () => true }));
 import { counted } from '../lib/limits';
+import { clearSteps, step, stepFailed } from '../lib/steps';
 import { PhoneHud } from './PhoneHud';
 
 beforeEach(() => {
@@ -17,7 +18,7 @@ const hud = (more: object = {}) =>
     <PhoneHud
       linked={false} chats={{ open: 'main', clearedAt: 0, list: [{ id: 'main', title: 'Hauptchat', lines: [] }] }}
       onChat={nothing} onNewChat={nothing} onRenameChat={nothing} onDeleteChat={nothing} onPrivateChat={nothing}
-      phase="idle" by="" local={false} log={[]} heard="" callMe="Sam" look="orb" waking={false} vision={false} pilot={false} confirm={false}
+      phase="idle" by="" local={false} log={[]} heard="" callMe="Sam" name="Ultron" look="orb" waking={false} vision={false} pilot={false} confirm={false}
       onPilot={nothing} draft="" orb={null} activity={null} pc={null} sheet={null} onSheet={nothing} onLook={nothing} onVision={nothing}
       onSettings={nothing} onBrains={nothing} onCore={nothing} onDraft={nothing} onAsk={nothing}
       {...more}
@@ -44,4 +45,20 @@ it('a private chat says that nobody online answers', () => {
 
 it('asks before a reply is sent', () => {
   expect(hud({ confirm: true })).toMatch(/Senden.*Nicht senden/s);
+});
+
+it('shows what he is doing, with a stop button, only while he works', () => {
+  step('Ich frage Google');
+  stepFailed('Ich frage Google', 'Google antwortet nicht');
+  step('Ich frage Groq');
+  const page = hud({ phase: 'thinking', log: [{ role: 'user', text: 'Hallo' }, { role: 'ultron', text: '' }] });
+  expect(page).toMatch(/Google antwortet nicht.*Ich frage Groq.*Stopp/s);
+  expect(hud({ phase: 'idle' })).not.toContain('Ich frage Groq');
+  clearSteps();
+});
+
+it('wears the name you gave him', () => {
+  const page = hud({ name: 'Jarvis' });
+  expect(page).toContain('<b>JARVIS</b>');
+  expect(page).toContain('Frag Jarvis');
 });

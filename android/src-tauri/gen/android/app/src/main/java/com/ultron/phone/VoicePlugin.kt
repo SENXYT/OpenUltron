@@ -30,6 +30,7 @@ import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import com.google.zxing.BinaryBitmap
@@ -61,6 +62,12 @@ class SpeakArgs {
     var pitch: Float = 1f // lower or higher than it is
     var volume: Float = 1f // of what the tablet is set to
     var offline: Boolean = false // private: no voice that sends the text away
+    var voice: String = "" // the one you chose, or the best
+}
+
+@InvokeArg
+class VoicesArgs {
+    var lang: String = "de-DE"
 }
 
 @InvokeArg
@@ -311,11 +318,12 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /** The voice you chose in Settings. Where the phone has none, its usual one, lowered or raised. */
-    private fun choose(t: TextToSpeech, want: Locale, male: Boolean, offline: Boolean, pitch: Float): Boolean {
+    private fun choose(t: TextToSpeech, want: Locale, male: Boolean, offline: Boolean, pitch: Float, name: String): Boolean {
         // Without that language Android silently keeps the last one: English read by a Hindi voice.
         val locale = listOf(want, Locale.GERMANY).firstOrNull { t.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE } ?: Locale.US.also { t.language = it }
         val key = "$locale $male"
-        val voice = chosen[key] ?: find(t, locale, male, offline)?.also { if (!it.isNetworkConnectionRequired) chosen[key] = it }
+        val mine = if (name.isEmpty() || iso(locale) != iso(want)) null else runCatching { t.voices?.firstOrNull { it?.name == name && iso(it.locale) == iso(locale) && usable(it, offline) } }.getOrNull()
+        val voice = mine ?: chosen[key] ?: find(t, locale, male, offline)?.also { if (!it.isNetworkConnectionRequired) chosen[key] = it }
         using = voice?.takeIf { t.setVoice(it) == TextToSpeech.SUCCESS }
         val sex = if (using != null) male else runCatching { t.voice?.name }.getOrNull()?.let { VoiceRules.isMale(it) }
         t.setPitch((if (sex == male) 1f else if (male) 0.75f else 1.2f) * pitch.coerceIn(0.5f, 1.5f))
@@ -323,13 +331,15 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         return !offline || using != null || runCatching { t.voice }.getOrNull()?.isNetworkConnectionRequired == false
     }
 
+    private fun usable(v: Voice, offline: Boolean) = v.name !in broken && (!v.isNetworkConnectionRequired || (!offline && System.currentTimeMillis() > onlineAgain))
+
+    private fun info(v: Voice) = VoiceInfo(v.name, iso(v.locale), land(v.locale), v.quality, v.isNetworkConnectionRequired,
+        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in v.features.orEmpty())
+
     private fun find(t: TextToSpeech, locale: Locale, male: Boolean, offline: Boolean): Voice? {
         val all = runCatching { t.voices.orEmpty().filterNotNull() }.getOrDefault(emptyList())
-            .filter { it.name !in broken && (!it.isNetworkConnectionRequired || (!offline && System.currentTimeMillis() > onlineAgain)) }
-        val best = VoiceRules.pick(all.map {
-            VoiceInfo(it.name, iso(it.locale), land(it.locale), it.quality, it.isNetworkConnectionRequired,
-                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty())
-        }, iso(locale), land(locale), male)
+            .filter { usable(it, offline) }
+        val best = VoiceRules.pick(all.map(::info), iso(locale), land(locale), male)
         return all.firstOrNull { it.name == best?.name }
             ?: if (offline) all.firstOrNull { iso(it.locale) == iso(locale) && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() } else null
     }
@@ -339,7 +349,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         val t = tts ?: return finish(id)
         if (!speaking.containsKey(id)) return // stopped before its turn
         synchronized(speaking) {
-            if (!choose(t, Locale.forLanguageTag(args.lang), args.male, args.offline, args.pitch)) return finish(id) // it stays on the screen
+            if (!choose(t, Locale.forLanguageTag(args.lang), args.male, args.offline, args.pitch, args.voice)) return finish(id) // it stays on the screen
             t.setSpeechRate(args.rate.coerceIn(0.5f, 2f))
             sentences[id] = args to using
             val how = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, args.volume.coerceIn(0.05f, 1f)) }
@@ -399,6 +409,18 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         val id = UUID.randomUUID().toString()
         speaking[id] = invoke
         ready { if (ttsReady) say(id, args) else speaking.remove(id)?.reject("Die Sprachausgabe ist noch nicht bereit.") }
+    }
+
+    /** The voices to choose from in Settings. */
+    @Command
+    fun voices(invoke: Invoke) {
+        val want = Locale.forLanguageTag(invoke.parseArgs(VoicesArgs::class.java).lang)
+        ready {
+            val all = runCatching { tts?.voices.orEmpty().filterNotNull().map(::info) }.getOrDefault(emptyList())
+            val list = JSArray()
+            for (v in VoiceRules.choices(all, iso(want), land(want))) list.put(JSObject().put("name", v.name).put("online", v.network).apply { VoiceRules.isMale(v.name)?.let { put("male", it) } })
+            invoke.resolve(JSObject().put("voices", list))
+        }
     }
 
     @Command

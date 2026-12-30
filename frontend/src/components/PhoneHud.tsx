@@ -1,7 +1,8 @@
 import { onBackButtonPress } from '@tauri-apps/api/app';
 import '@fontsource-variable/geist';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Activity, ArrowUp, Camera, Crosshair, GraduationCap, Lock, LockOpen, Mic, Orbit, Pencil, PersonStanding, Play, Plus, Settings2, Square, Trash2, X } from 'lucide-react';
+import { Activity, ArrowUp, Camera, Check, Crosshair, GraduationCap, Loader, Lock, LockOpen, Mic, Orbit, Pencil, PersonStanding, Play, Plus, Settings2, Square, Trash2, X } from 'lucide-react';
+import { useSteps } from '../lib/steps';
 import { MAIN, type Chats } from '../lib/chats';
 import { onNativePhone } from '../lib/phone';
 import { countsToday } from '../lib/limits';
@@ -15,7 +16,7 @@ import { lessons, unlearn, type Lesson } from '../lib/teach';
  * Only the layout lives here: UltronPage keeps the brain, voice and state for PC and phone.
  */
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
-type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string };
+type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string; own?: boolean };
 export type Sheet = 'activity' | 'pc';
 
 const IDEAS = ['Plane meinen Tag', 'Was gibt es Neues in den Nachrichten?', 'Erklär mir etwas Spannendes'];
@@ -109,6 +110,7 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
   log: Line[];
   heard: string;
   callMe: string;
+  name: string; // Ultron, or what you call him
   look: 'orb' | 'humanoid';
   waking: boolean; // the humanoid is loading
   vision: boolean;
@@ -140,6 +142,7 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight });
   }, [log, p.heard, p.vision, p.chats.open]);
 
+  const doing = useSteps();
   const last = log[log.length - 1];
   const reply = [...log].reverse().find((l) => l.role === 'ultron' && l.text)?.text ?? '';
   const asked = [...log].reverse().find((l) => l.role === 'user')?.text ?? '';
@@ -169,7 +172,7 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
 
       <header className="ph-top">
         <div className="ph-id">
-          <b>ULTRON</b>
+          <b>{p.name.toUpperCase()}</b>
           {native && !p.linked ? (
             <button onClick={p.onBrains} aria-label="KI und Schlüssel öffnen">
               {p.by ? `${p.by} antwortet` : 'Bereit'}{counts && ` · heute: ${counts}`}
@@ -206,6 +209,19 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
       {(head || note || !p.vision) && (
         <section className="ph-say" aria-live="polite">
           <p className="ph-state">{state}</p>
+          {native && phase === 'thinking' && doing.length > 0 && (
+            <div className="ph-steps">
+              <ol>
+                {doing.slice(-4).map((s, i) => (
+                  <li key={`${i}${s.text}`} className={s.is}>
+                    {s.is === 'now' ? <Loader size={16} aria-label="Läuft" /> : s.is === 'done' ? <Check size={16} aria-label="Fertig" /> : <X size={16} aria-label="Ging nicht" />}
+                    {s.text}
+                  </li>
+                ))}
+              </ol>
+              <button onClick={p.onCore}><Square size={14} fill="currentColor" aria-hidden /> Stopp</button>
+            </div>
+          )}
           {head && <p className={`ph-head ph-${size} ${waiting ? 'ph-wait' : ''}`}>{head}</p>}
           {note && <p className="ph-note" role="status">{note}</p>}
         </section>
@@ -228,7 +244,7 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
           <div className="ph-body" ref={chatRef} role="log" tabIndex={0} aria-label="Verlauf">
             {log.length ? (
               log.map((l, i) => (
-                <div key={i} className={`ph-msg ph-${l.role}`}>
+                <div key={i} className={`ph-msg ph-${l.role}`} data-private={l.own}>
                   <p>{l.text || '···'}</p>
                   {l.meta && l.role === 'ultron' && <small>{l.meta}</small>}
                 </div>
@@ -256,8 +272,8 @@ export function PhoneHud(p: Parameters<typeof ChatBar>[0] & {
             <Crosshair size={22} />
           </button>
         )}
-        <label className="sr-only" htmlFor="ph-input">Nachricht an Ultron</label>
-        <input id="ph-input" value={p.draft} onChange={(e) => p.onDraft(e.target.value)} placeholder={p.pilot ? 'Was soll ich tun?' : p.vision ? 'Frag dazu etwas' : 'Frag Ultron'} autoComplete="off" enterKeyHint="send" />
+        <label className="sr-only" htmlFor="ph-input">Nachricht an {p.name}</label>
+        <input id="ph-input" value={p.draft} onChange={(e) => p.onDraft(e.target.value)} placeholder={p.pilot ? 'Was soll ich tun?' : p.vision ? 'Frag dazu etwas' : `Frag ${p.name}`} autoComplete="off" enterKeyHint="send" />
         {typed ? (
           <button type="submit" className="ph-go" aria-label="Senden"><ArrowUp size={24} /></button>
         ) : (
@@ -392,6 +408,12 @@ const CSS = `
 .ph-confirm{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:8px 14px 14px}
 .ph-confirm button{height:56px;border:1px solid var(--edge);border-radius:28px;background:var(--glass);color:var(--text);font:500 16px "Geist Variable",sans-serif}
 .ph-confirm .on{border:0;color:#fff;background:linear-gradient(150deg,color-mix(in srgb,var(--acc) 78%,var(--warm)),color-mix(in srgb,var(--acc) 72%,#000))}
+.ph-steps{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 18px;margin:0 0 10px}
+.ph-steps ol{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none;text-align:left}
+.ph-steps li{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}.ph-steps li.now{color:var(--text)}.ph-steps li.failed{opacity:.7}
+.ph-steps li.now svg{animation:ph-turn 1.2s linear infinite}@keyframes ph-turn{to{transform:rotate(360deg)}}
+.ph-steps button{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border:1px solid var(--edge);border-radius:22px;background:var(--glass);color:var(--text);font:500 15px "Geist Variable",sans-serif}
+@media (prefers-reduced-motion:reduce){.ph-steps li.now svg{animation:none}}
 .ph-ideas{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 16px 14px;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:16px}
 .ph-ideas button,.pv-asks button{flex:none;display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 18px;border:1px solid var(--edge);border-radius:24px;background:var(--glass);color:var(--text);font:400 15px "Geist Variable",sans-serif;scroll-snap-align:start}
 .ph-dock{flex:none;display:flex;align-items:center;gap:4px;margin:0 14px 6px;padding:7px;border-radius:36px;background:var(--glass);backdrop-filter:blur(22px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px var(--edge),0 12px 40px rgba(0,0,0,.5)}

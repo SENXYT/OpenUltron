@@ -7,6 +7,7 @@ import type { Call } from './brain';
 import { parseCommand, runCommand, type Command } from './commands';
 import { errorText } from './brain';
 import { lookUp, memoryCommand } from './skills';
+import { step } from './steps';
 
 /** auto: quick models for small talk, the clever ones when a question needs it. */
 export type Mind = 'auto' | 'fast' | 'smart';
@@ -56,6 +57,7 @@ export async function useTool(c: Call, act: boolean, signal: AbortSignal, may: (
     if (command && ALLOWED.has(command.action)) {
       const no = may(command);
       if (no) return { said: no };
+      step('Ich erledige das auf dem Tablet');
       const done = await runCommand(command);
       if (done) return { said: done };
     }
@@ -102,7 +104,7 @@ const clean = (said: string) => said.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, 
 export function goodbye(said: string): 'off' | 'rest' | null {
   const s = clean(said);
   if (/^(?:(?:schalte?|mach) dich (?:selbst )?(?:aus|ab)|(?:kannst|könntest) du dich (?:ausschalten|ausmachen|abschalten)|beende dich|dich (?:ausschalten|abschalten)|(?:geh|schalte) ganz aus|hör auf zuzuhören|(?:ausschalten|abschalten))$/.test(s)) return 'off';
-  if (/^(?:(?:alles (?:gut|klar) ?)?(?:(?:ich )?brauche? dich (?:gerade |heute )?(?:nicht(?: mehr)?|nicht länger)|das (?:war s|wars|war es|war alles)|(?:nein )?danke? (?:das war s|das wars|das war alles|nichts|nicht)|nichts(?: mehr)?|schon gut|vergiss es|egal|tschüss|bis später|gute nacht|geh schlafen|du kannst gehen)|alles gut(?: danke)?|(?:nein )?danke|nein danke)$/.test(s)) return 'rest';
+  if (/^(?:(?:alles (?:gut|klar) ?)?(?:(?:ich )?brauche? dich (?:gerade |heute )?(?:nicht(?: mehr)?|nicht länger)|das (?:war s|wars|war es|war alles)|(?:nein )?danke? (?:das war s|das wars|das war alles|nichts|nicht)|nichts(?: mehr)?|schon gut|vergiss es|egal|tschüss|bis später|gute nacht|geh schlafen|du kannst gehen|sei (?:still|ruhig)|halt den mund)|alles gut(?: danke)?|(?:nein )?danke|nein danke)$/.test(s)) return 'rest';
   return null;
 }
 

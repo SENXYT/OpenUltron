@@ -243,9 +243,13 @@ function atMost<T>(ms: number, work: Promise<T>): Promise<T | undefined> {
 }
 
 /** *offline*: only a voice that is on the tablet; Google's online voices would get the text. */
-export async function speakNative(text: string, lang: string, male: boolean, rate: number, offline = false, pitch = 1, volume = 1): Promise<void> {
-  await atMost(15_000 + (text.length * 160) / Math.max(rate, 0.5), invoke('plugin:ultronvoice|speak', { text, lang, male, rate, offline, pitch, volume }));
+export async function speakNative(text: string, lang: string, male: boolean, rate: number, offline = false, pitch = 1, volume = 1, voice = ''): Promise<void> {
+  await atMost(15_000 + (text.length * 160) / Math.max(rate, 0.5), invoke('plugin:ultronvoice|speak', { text, lang, male, rate, offline, pitch, volume, voice }));
 }
+
+export type NativeVoice = { name: string; male?: boolean; online: boolean };
+/** The voices the tablet has for that language. */
+export const nativeVoices = (lang: string): Promise<NativeVoice[]> => invoke<{ voices: NativeVoice[] }>('plugin:ultronvoice|voices', { lang }).then((r) => r.voices, () => []);
 
 export function stopNative(): void {
   void invoke('plugin:ultronvoice|stop').catch(() => undefined);

@@ -1,23 +1,27 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, Ear, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, PenLine, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, Ear, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, PenLine, Sparkles, Drama, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage, why } from '../lib/brain';
 import { onWebPhone, type PhoneLink } from '../lib/phone';
 import { paceLine, paces } from '../lib/pace';
 import { APP_VERSION, NOTES, type Notes } from '../lib/releaseNotes';
 import { candidates, isProven, testPilot } from '../lib/pilotTest';
 import { pilotRoutes } from '../lib/pilot';
+import { nameOf, TONES } from '../lib/character';
+import type { PageId } from '../lib/extras/types';
 import type { Settings } from '../pages/UltronPage';
 import type { Live } from '../lib/live';
 import { BackgroundSettings } from './BackgroundSettings';
 import { OtherAi, PhoneLinkSettings, WebLinkSettings } from './PhoneLink';
 import { EarsStep } from './EarsStep';
+import { CharacterSettings } from './CharacterSettings';
+import { ExtrasSettings } from './extras/ExtrasSettings';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
 
 /**
  * Settings on the phone, laid out like Android's own: a short menu with the current value under
  * each name, every topic on its own page, and "About and help" last. The PC keeps its drawer.
  */
-export type SettingsPage = 'menu' | 'ai' | 'gemma' | 'other' | 'pilot' | 'live' | 'pc' | 'voice' | 'talk' | 'look' | 'about' | 'help' | 'notes' | 'pace';
+export type SettingsPage = 'menu' | 'ai' | 'gemma' | 'other' | 'pilot' | 'live' | 'pc' | 'voice' | 'talk' | 'who' | 'look' | 'extras' | 'about' | 'help' | 'notes' | 'pace';
 const PARENT: Partial<Record<SettingsPage, SettingsPage>> = { gemma: 'ai', other: 'ai', help: 'about', notes: 'about', pace: 'about' };
 /** Where "back" goes; null closes Settings. */
 export const pageBefore = (page: SettingsPage): SettingsPage | null => (page === 'menu' ? null : PARENT[page] ?? 'menu');
@@ -32,7 +36,9 @@ const TITLES: Record<SettingsPage, string> = {
   pc: 'Dein PC',
   voice: 'Stimme und Sprache',
   talk: 'Gespräch',
+  who: 'Charakter',
   look: 'Aussehen',
+  extras: 'Alltag und Extras',
   about: 'Info und Hilfe',
   help: 'Was du sagen kannst',
   notes: 'Was ist neu',
@@ -62,6 +68,15 @@ const HELP: [title: string, text: string, say?: string][] = [
   ['Schreiben lassen', 'In Samsung Notes oder in eine andere App: „Schreib hier: …“ nimmt das Feld, in dem du bist. Gesendet wird nie etwas. Klappt es nicht, kannst du den Text kopieren.', 'Schreib in Notes eine Einkaufsliste mit Milch, Eiern und Brot'],
   ['Meine Handschrift', 'Schreib jedes Zeichen ein paar Mal mit dem S Pen. Danach schreibt Ultron Texte in deiner Schrift. Die Schriftproben bleiben auf dem Tablet.', 'Schreib in meiner Handschrift: Liebe Oma, danke für das Geschenk!'],
   ['Bildschirm lesen', 'Ultron liest die App, die gerade vorne ist, nur wenn du danach fragst. Der Text geht an die KI. Dafür muss Pilot erlaubt sein. Bank-Apps und Passwörter liest er nie.', 'Was siehst du auf meinem Bildschirm?'],
+  ['Tagebuch', 'Bleibt nur auf dem Tablet, ohne Online-KI. Lesen, sichern und löschen: Einstellungen, Alltag und Extras.', 'Tagebuch: Heute war ich im Schwimmbad'],
+  ['Morgen und Abend', '„Morgenbriefing“ nennt Termine, Aufgaben, Wetter und Nachrichten. Der Abend-Check fragt dich kurz nach deinem Tag.', 'Abend-Check'],
+  ['Kalender', 'Ultron liest deine Termine auf dem Tablet und trägt neue ein, wenn du Ja sagst. Ändern und löschen musst du in der Kalender-App.', 'Trag morgen um 15 Uhr Zahnarzt ein'],
+  ['Aufgaben', 'Eine Liste zum Abhaken. „Hak Milch ab“ geht auch.', 'Setz Milch auf die Liste'],
+  ['Stift-Kreis', 'Kreise in irgendeiner App etwas ein, dann lass es erklären, übersetzen oder ausrechnen. Nur dieser Ausschnitt geht an die KI. Dafür muss Pilot erlaubt sein.', 'Stift-Kreis'],
+  ['Handschrift lesen', 'Schreib mit dem S Pen oder nimm ein Foto. Daraus wird Text, eine Aufgabe oder ein Termin.', 'Lies meine Handschrift'],
+  ['Erinnern in Apps und an Orten', 'Bei Apps muss Pilot erlaubt sein, bei Orten muss Ultron im Hintergrund laufen. Orte bleiben auf dem Tablet.', 'Erinnere mich an die Hausaufgaben, wenn ich YouTube öffne'],
+  ['Ladegerät-Modus', 'Uhr, Wetter, Termine und die Kugel als Vollbild. Auf Wunsch von selbst beim Laden.', 'Ladegerät-Modus'],
+  ['Charakter', 'Gib ihm einen anderen Namen, einen anderen Ton oder eine andere Farbe. Einstellungen, Charakter.', 'Sei witziger'],
   ['Stimme ändern', 'Leiser, lauter, tiefer, höher, langsamer oder schneller.', 'Sprich etwas tiefer'],
   ['Aufhören', 'Danach wartet Ultron wieder auf seinen Namen. „Schalte dich aus“ beendet ihn ganz.', 'Ich brauche dich nicht mehr'],
   ['Etwas zeigen', 'Tippe auf die Kamera, halte sie auf eine Speisekarte, eine Pflanze oder eine Seite und frag.', 'Übersetze das'],
@@ -79,6 +94,7 @@ type Props = {
   settings: Settings;
   update: (patch: Partial<Settings>) => void;
   onHand: () => void; // the page with your handwriting
+  onExtra: (id: PageId) => void; // the diary, your tasks …
   onTry: () => void; // hear the voice
   onReset: () => void;
   onLook: (look: Settings['look'], orb: Settings['orb']) => void;
@@ -130,10 +146,12 @@ export function PhoneSettings(p: Props) {
               <Row icon={Monitor} name="Dein PC" now={!web && link.standalone ? 'Nicht benutzt' : p.linked ? 'Verbunden' : (web || link.address) && link.key ? 'Antwortet nicht' : 'Nicht verbunden'} onClick={() => go('pc')} />
             </Card>
             <Card>
+              {!web && <Row icon={Drama} name="Charakter" now={`${nameOf(s)}, ${TONES[s.tone].name}`} onClick={() => go('who')} />}
               <Row icon={AudioLines} name="Stimme und Sprache" now={`${voiceName}, ${LANGS[s.lang]}`} onClick={() => go('voice')} />
               <Row icon={MessageSquareText} name="Gespräch" now={`${s.replyStyle === 'short' ? 'Kurze' : 'Ausführliche'} Antworten${s.callMe ? `, nennt dich ${s.callMe}` : ''}`} onClick={() => go('talk')} />
               <Row icon={Palette} name="Aussehen" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
               {!web && <Row icon={PenLine} name="Meine Handschrift" now="Texte in deiner eigenen Schrift" onClick={p.onHand} />}
+              {!web && <Row icon={Sparkles} name="Alltag und Extras" now="Tagebuch, Aufgaben, Kalender, Erinnerungen, Ladegerät-Modus" onClick={() => go('extras')} />}
             </Card>
             <Card>
               <Row icon={CircleHelp} name="Info und Hilfe" now={web ? 'Was du sagen kannst, Datenschutz' : `Version ${APP_VERSION}`} onClick={() => go('about')} />
@@ -197,7 +215,7 @@ export function PhoneSettings(p: Props) {
               </label>
             )}
             {!p.linked && !web ? (
-              <Pick name="Stimme" now={male ? 'bm_george' : 'bf_emma'} from={[['bm_george', 'Männlich'], ['bf_emma', 'Weiblich']]} onPick={(v) => update({ kokoroVoice: v })} />
+              <Pick name="Stimme" now={male ? 'bm_george' : 'bf_emma'} from={[['bm_george', 'Männlich'], ['bf_emma', 'Weiblich']]} onPick={(v) => update({ kokoroVoice: v, voiceName: '' })} />
             ) : s.engine === 'browser' ? (
               <label>
                 Stimme
@@ -258,6 +276,7 @@ export function PhoneSettings(p: Props) {
           </>
         )}
 
+        {page === 'who' && <CharacterSettings settings={s} update={update} accents={p.accents} onTry={p.onTry} />}
         {page === 'look' && (
           <>
             <fieldset>
@@ -272,17 +291,11 @@ export function PhoneSettings(p: Props) {
               </Card>
             </fieldset>
             {!web && <p className="jv-hint">Oben im Bild kannst du es zwischendurch wechseln.</p>}
-            <fieldset>
-              <legend>Farbe <output>{p.accents[s.accent].label}</output></legend>
-              <div className="jv-swatches">
-                {(Object.keys(p.accents) as Settings['accent'][]).map((k) => (
-                  <button key={k} className={s.accent === k ? 'on' : ''} style={{ '--sw': p.accents[k].c } as CSSProperties} onClick={() => update({ accent: k })} aria-label={p.accents[k].label} aria-pressed={s.accent === k} />
-                ))}
-              </div>
-            </fieldset>
+            <Colours s={s} accents={p.accents} update={update} />
           </>
         )}
 
+        {page === 'extras' && <ExtrasSettings onExtra={p.onExtra} />}
         {page === 'about' && (
           <>
             <Card>
@@ -356,6 +369,19 @@ export function Switch({ name, now, on, onFlip }: { name: string; now: string; o
       <span><b>{name}</b><small>{now}</small></span>
       <input type="checkbox" role="switch" checked={on} onChange={(e) => onFlip(e.target.checked)} />
     </label>
+  );
+}
+
+export function Colours({ s, accents, update }: { s: Settings; accents: Props['accents']; update: Props['update'] }) {
+  return (
+    <fieldset>
+      <legend>Farbe <output>{accents[s.accent].label}</output></legend>
+      <div className="jv-swatches">
+        {(Object.keys(accents) as Settings['accent'][]).map((k) => (
+          <button key={k} className={s.accent === k ? 'on' : ''} style={{ '--sw': accents[k].c } as CSSProperties} onClick={() => update({ accent: k })} aria-label={accents[k].label} aria-pressed={s.accent === k} />
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

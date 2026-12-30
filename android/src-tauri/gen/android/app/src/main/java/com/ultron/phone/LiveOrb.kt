@@ -171,7 +171,7 @@ class LiveOrb(service: Context, private val tapped: () -> Unit, private val chos
             background = GradientDrawable().apply { setColor(Color.parseColor("#F0170808")); cornerRadius = 24 * density; setStroke(px(1), Color.parseColor("#FF3A3A")) }
             setOnTouchListener { _, m -> if (m.action == MotionEvent.ACTION_OUTSIDE) closeMenu(); false }
         }
-        for (choice in listOf(OPEN, HIDE, OFF)) box.addView(Button(context).apply {
+        for (choice in listOf(OPEN, CIRCLE, HIDE, OFF)) box.addView(Button(context).apply {
             text = choice
             isAllCaps = false
             textSize = 16f
@@ -263,6 +263,7 @@ class LiveOrb(service: Context, private val tapped: () -> Unit, private val chos
 
     companion object {
         const val OPEN = "Öffnen"
+        const val CIRCLE = "Stift-Kreis"
         const val HIDE = "Kugel ausblenden"
         const val OFF = "Ultron ausschalten"
         private const val RED = 0xFFFF2A1F.toInt()

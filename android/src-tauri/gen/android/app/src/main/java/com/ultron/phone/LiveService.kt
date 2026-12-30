@@ -1,5 +1,6 @@
 package com.ultron.phone
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,7 +12,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Color
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -38,6 +43,8 @@ class LiveService : Service() {
     private var away = false // the page has the microphone, or may take it any moment
     private var pageAt = 0L // it last said so
     private var taken = false // another app has the microphone
+    private var veiled = false // the pen circle takes a picture: without the orb
+    private var asked = false // the pen circle has a question for you
     private var note = ""
     var broken = false // the wake word gave up
         private set
@@ -76,6 +83,7 @@ class LiveService : Service() {
         orb = LiveOrb(this, { event("orb") }) { choice ->
             when (choice) {
                 LiveOrb.OPEN -> openApp()
+                LiveOrb.CIRCLE -> PenCircle.begin(this, false)
                 LiveOrb.HIDE -> { Live.choose(this, false, null); refresh() }
                 LiveOrb.OFF -> { Live.want(this, false); end() }
             }
@@ -86,6 +94,7 @@ class LiveService : Service() {
         Live.fresh()
         Live.want(this, true)
         keep(true)
+        places()
         refresh()
         Live.starting?.invoke(null)
     }
@@ -100,6 +109,7 @@ class LiveService : Service() {
         ear.close()
         orb.hide()
         Live.awake = false
+        dropPlaces()
         keep(false)
         manager().cancel(HINT)
         Live.post("stop")
@@ -117,9 +127,44 @@ class LiveService : Service() {
         MainActivity.current?.liveChanged()
     }
 
+    // ------------------------------------------------- reminders for a place (Remind.kt)
+    private val moved = object : LocationListener {
+        override fun onLocationChanged(location: Location) = Remind.at(this@LiveService, location)
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+        @Deprecated("Android before 11 calls it") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+    }
+    private var watching = false
+
+    /** Looks where you are every two minutes, but only while a reminder waits for a place. */
+    @SuppressLint("MissingPermission") // wantsPlaces asks
+    fun places() {
+        if (on !== this) return
+        if (!Remind.wantsPlaces(this)) return dropPlaces()
+        if (watching) return
+        try {
+            // Android wants to know that the service uses it. It allows that only while you see the app.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                ServiceCompat.startForeground(this, RUNNING, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            val m = getSystemService(LocationManager::class.java)
+            val from = providers(m)
+            from.forEach { m.requestLocationUpdates(it, 120_000, 0f, moved, mainLooper) }
+            watching = from.isNotEmpty()
+        } catch (_: SecurityException) {
+        } catch (_: IllegalStateException) {}
+    }
+
+    private fun dropPlaces() {
+        if (!watching) return
+        watching = false
+        getSystemService(LocationManager::class.java).removeUpdates(moved)
+    }
+
     // ------------------------------------------------------- what the page says
-    fun set(look: String?) {
+    fun set(look: String?, step: String?) {
         if (look != null) this.look = look
+        if (step != null) this.step = step.take(80)
+        if (look == "listen") asked = false // it listens already
         if (away) hold()
         refresh()
     }
@@ -134,10 +179,12 @@ class LiveService : Service() {
     }
 
     fun ready() {
+        if (asked && MainActivity.current != null && !Live.locked(this)) return event("orb") // it has asked: now you, as if you had tapped the orb
         away = false
         letSleep()
         main.removeCallbacks(patience)
         look = "idle"
+        step = ""
         MainActivity.current?.work(false)
         refresh()
     }
@@ -155,7 +202,19 @@ class LiveService : Service() {
     /** The page has just been hidden: while it works for you it stays awake. */
     fun nudge() { if (away) MainActivity.current?.work(true) }
 
-    private val patience = Runnable { ready() }
+    private val patience = Runnable { asked = false; ready() }
+
+    /** The pen circle, or a reminder: the page gets work, maybe over another app. It says ready itself. */
+    fun think() {
+        look = "think"
+        hold()
+        refresh()
+    }
+
+    /** The page is about to ask you something: once it is done, it listens. */
+    fun listenNext() { asked = true }
+
+    fun veil(on: Boolean) { veiled = on; refresh() }
 
     // With the screen off nothing else keeps the processor awake between your question and the answer.
     private val cpu by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ultron:answer").apply { setReferenceCounted(false) } }
@@ -163,6 +222,7 @@ class LiveService : Service() {
 
     // --------------------------------------------------- what the page is told
     private fun event(by: String) {
+        asked = false
         hold()
         look = "listen" // you see at once that it heard you
         refresh()
@@ -203,7 +263,7 @@ class LiveService : Service() {
         val locked = Live.locked(this)
         val bright = getSystemService(PowerManager::class.java).isInteractive
         MainActivity.current?.stayOn(Live.awake && !locked)
-        if (Live.orb(this) && !locked && bright && MainActivity.current?.shown != true && Settings.canDrawOverlays(this)) orb.show(look, Live.awake) else orb.hide()
+        if (Live.orb(this) && !veiled && !locked && bright && MainActivity.current?.shown != true && Settings.canDrawOverlays(this)) orb.show(look, Live.awake) else orb.hide()
         if (MainActivity.current?.shown == true) manager().cancel(HINT)
         val line = line()
         if (line != note) {
@@ -212,7 +272,8 @@ class LiveService : Service() {
         }
     }
 
-    private fun line() = LiveRules.note(Live.word(this), taken, broken)
+    private var step = ""
+    private fun line() = if (look == "think" && step.isNotEmpty()) step else LiveRules.note(Live.word(this), taken, broken)
 
     private fun manager() = getSystemService(NotificationManager::class.java)
 
@@ -265,6 +326,15 @@ class LiveService : Service() {
         private const val HINT = 2
         private const val QUIET = "live"
         private const val LOUD = "heard"
+        /** Where a position comes from: the tablet's own mix of all, else Wi-Fi. GPS only if there is nothing else, it costs battery. */
+        fun providers(m: LocationManager): List<String> = m.allProviders.let { all ->
+            when {
+                "fused" in all -> listOf("fused")
+                LocationManager.NETWORK_PROVIDER in all -> listOf(LocationManager.NETWORK_PROVIDER)
+                else -> listOf(LocationManager.GPS_PROVIDER).filter { it in all }
+            }
+        }
+
         var on: LiveService? = null // main thread only
             private set
     }

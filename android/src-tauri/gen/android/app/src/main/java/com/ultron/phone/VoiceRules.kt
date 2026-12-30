@@ -23,6 +23,13 @@ object VoiceRules {
         }
     }
 
+    /** Every speaker of that language once: the one on the tablet, otherwise its online twin. */
+    fun choices(voices: List<VoiceInfo>, lang: String, country: String): List<VoiceInfo> =
+        voices.filter { it.lang == lang && (it.installed || it.network) }
+            .sortedWith(compareBy({ it.country != country }, { it.network }, { -it.quality }, { it.name }))
+            .distinctBy { it.name.replace(Regex("-(local|network|language)$"), "") }
+            .take(24)
+
     /**
      * The best voice of that language and sex: the same country first, then offline, then quality.
      * An offline voice still to be downloaded stays silent; its online twin speaks meanwhile.

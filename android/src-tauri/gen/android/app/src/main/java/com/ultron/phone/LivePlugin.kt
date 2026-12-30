@@ -32,6 +32,7 @@ class LiveArgs { // what is left out stays as it is
     var orb: Boolean? = null
     var word: Boolean? = null
     var look: String? = null
+    var step: String? = null // what it is doing, '' when it is done
 }
 
 @InvokeArg
@@ -178,7 +179,7 @@ class LivePlugin(private val activity: Activity) : Plugin(activity) {
     fun set(invoke: Invoke) {
         val args = invoke.parseArgs(LiveArgs::class.java)
         Live.choose(activity, args.orb, args.word)
-        LiveService.on?.set(args.look)
+        LiveService.on?.set(args.look, args.step)
         invoke.resolve()
     }
 

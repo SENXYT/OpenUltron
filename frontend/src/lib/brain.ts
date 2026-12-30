@@ -304,6 +304,7 @@ type Race = {
   signal: AbortSignal;
   hedge: number; // ms until the next one is asked too
   tools?: object[];
+  asked?: (r: Route) => void;
   failed: (r: Route, e: unknown) => void; // null: it said nothing
 };
 /**
@@ -316,6 +317,7 @@ export async function* race(all: Route[], o: Race): AsyncGenerator<Said> {
   const running = new Set<Runner>();
   const start = (i: number) => {
     const [route] = left.splice(i, 1);
+    o.asked?.(route);
     const stop = new AbortController();
     const calls: Call[] = [];
     const it = answer(route, o.ask(route), o.image, AbortSignal.any([o.signal, stop.signal]), o.tools?.length ? { tools: o.tools, calls } : undefined);

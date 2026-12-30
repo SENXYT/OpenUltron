@@ -6,6 +6,19 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '3.0.0',
+    items: [
+      ['Alltag', 'Tagebuch per Sprache, ein kurzer Abend-Check und ein Morgenbriefing mit Terminen und Aufgaben. Das Tagebuch bleibt auf dem Tablet.'],
+      ['Kalender und Aufgaben', '„Was steht morgen an?“, „Trag morgen um 15 Uhr Zahnarzt ein“, „Setz Milch auf die Liste“. Eingetragen wird erst nach deinem Ja.'],
+      ['Stift-Kreis', 'Kreise in irgendeiner App etwas ein: erklären, übersetzen, rechnen oder abschreiben. Nur dieser Ausschnitt geht an die KI.'],
+      ['Handschrift lesen', 'Aus dem, was du schreibst, wird Text, eine Aufgabe oder ein Termin.'],
+      ['Erinnerungen', '„Erinnere mich an die Wäsche, wenn ich nach Hause komme“ oder „… wenn ich YouTube öffne“.'],
+      ['Charakter und Schritte', 'Name, Stimme, Farbe und Ton kannst du einstellen. Du siehst, was ich gerade tue, und kannst es stoppen.'],
+      ['Ladegerät-Modus', 'Uhr, Wetter, Termine und die Kugel als Vollbild.'],
+      ['Alles an einem Ort', 'Einstellungen, Alltag und Extras. Sätze zum Ausprobieren stehen unter Info und Hilfe.'],
+    ],
+  },
+  {
     version: '2.7.0',
     items: [
       ['Er schreibt in Notes', 'Notes beginnt oft mit dem Stift. Jetzt schalte ich selbst auf die Tastatur um und tippe wie sie: „Öffne Notes und schreib …“. Ist eine Notiz schon offen, reicht „Schreib …“.'],
