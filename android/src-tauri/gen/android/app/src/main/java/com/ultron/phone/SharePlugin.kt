@@ -16,6 +16,8 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 import java.util.concurrent.Executors
 
 @InvokeArg
@@ -32,7 +34,7 @@ class ShareArgs {
 }
 
 /**
- * Pages in your handwriting (frontend/src/lib/hand/share.ts): into the gallery or the downloads, or to another app.
+ * Pages in your handwriting (frontend/src/lib/hand/share.ts) and the diary's text file: into the gallery or the downloads, or to another app.
  * Only when you tap it. What is in them is never logged.
  */
 @TauriPlugin
@@ -132,6 +134,7 @@ class SharePlugin(private val activity: Activity) : Plugin(activity) {
 object ShareRules {
     const val PNG = "image/png"
     const val PDF = "application/pdf"
+    const val TEXT = "text/plain"
     private const val MOST_FILES = 30
     private const val MOST_EACH = 19_000_000 // the bridge to the page takes no longer text
     private const val MOST_CHARS = 60_000_000L // base64 of about 45 MB, all files together
@@ -139,19 +142,28 @@ object ShareRules {
     /** Why these files can't go out; null: they can. [files]: kind and length of the base64. */
     fun problem(files: List<Pair<String, Int>>): String? = when {
         files.isEmpty() || files.any { it.second == 0 } -> "Es gibt nichts zu speichern."
-        files.any { it.first != PNG && it.first != PDF } || files.distinctBy { it.first }.size > 1 -> "Ich kann nur Bilder oder PDFs weitergeben."
+        files.any { it.first != PNG && it.first != PDF && it.first != TEXT } || files.distinctBy { it.first }.size > 1 -> "Ich kann nur Bilder, PDFs oder Text weitergeben."
         files.any { it.second > MOST_EACH } || files.size > MOST_FILES || files.sumOf { it.second.toLong() } > MOST_CHARS -> "Das ist zu viel auf einmal. Kürze den Text."
         else -> null
     }
 
     fun isReally(mime: String, bytes: ByteArray): Boolean {
+        // Text: UTF-8 and nothing binary.
+        if (mime == TEXT) return bytes.isNotEmpty() && 0.toByte() !in bytes && try {
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes))
+            true
+        } catch (_: CharacterCodingException) { false }
         val start = if (mime == PNG) byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) else "%PDF-".toByteArray()
         return bytes.size > start.size && start.indices.all { bytes[it] == start[it] }
     }
 
     /** Only a name: no folder, nothing a file system stumbles over, and always the right ending. */
     fun name(raw: String, mime: String): String {
-        val end = if (mime == PNG) ".png" else ".pdf"
+        val end = when (mime) {
+            PNG -> ".png"
+            TEXT -> ".txt"
+            else -> ".pdf"
+        }
         val clean = raw.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("""[\p{Cc}\p{Cf}<>:"|?*%]"""), "")
             .let { if (it.endsWith(end, ignoreCase = true)) it.dropLast(end.length) else it }

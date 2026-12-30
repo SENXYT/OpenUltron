@@ -39,6 +39,18 @@ class ShareRulesTest {
         for (m in listOf("", "text/html", "image/svg+xml", "application/vnd.android.package-archive", "IMAGE/PNG")) assertNotNull(m, ShareRules.problem(listOf(m to 9)))
     }
 
+    @Test fun letsTheDiaryOutAsText() {
+        val text = ShareRules.TEXT
+        assertNull(ShareRules.problem(listOf(text to 100)))
+        assertNotNull(ShareRules.problem(listOf(text to 9, pdf to 9)))
+        assertEquals("Tagebuch 2026-12-30.txt", ShareRules.name("Tagebuch 2026-12-30.txt", text))
+        assertEquals("x.pdf.txt", ShareRules.name("../x.pdf", text))
+        assertTrue(ShareRules.isReally(text, "Schön war’s.\n".toByteArray()))
+        assertFalse(ShareRules.isReally(text, ByteArray(0)))
+        assertFalse(ShareRules.isReally(text, byteArrayOf(65, 0, 66)))
+        assertFalse(ShareRules.isReally(text, byteArrayOf(0xC3.toByte(), 0x28)))
+    }
+
     @Test fun looksAtWhatIsInside() {
         val picture = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0)
         assertTrue(ShareRules.isReally(png, picture))

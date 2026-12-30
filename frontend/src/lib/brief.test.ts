@@ -12,6 +12,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   },
 }));
 
+import { brief as morning } from './brief';
 import { parseCommand, runCommand } from './commands';
 import { routineCommand } from './routines';
 
@@ -96,6 +97,17 @@ it('still gives what it could get', async () => {
   expect(await brief()).toMatch(/In Pune sind es 18 Grad.*Ich konnte die Nachrichten nicht abrufen\.$/);
   online = false;
   expect(await brief()).toBe('Guten Morgen. Heute ist Montag, 28. Dezember. Für Wetter und Nachrichten habe ich das Internet nicht erreicht.');
+});
+
+it('leaves out what you switched off, and puts your own things before the weather', async () => {
+  kept.set('ultron.phone.brief', JSON.stringify({ weather: false }));
+  expect(await brief()).toMatch(/Dezember\. Aus den Nachrichten/);
+  kept.set('ultron.phone.brief', JSON.stringify({ news: false }));
+  expect(await brief()).toMatch(/In Pune.*Grad\.$/);
+  expect(await brief()).not.toContain('Nachrichten');
+  expect(phone.ran.filter((x) => x === 'news')).toHaveLength(1);
+  kept.set('ultron.phone.brief', 'kaputt');
+  expect(await morning('', ['Termine.', 'Aufgaben.'])).toMatch(/Dezember\. Termine\. Aufgaben\. In Pune.*Aus den Nachrichten/);
 });
 
 it('is a step in a routine, with the app opened last', async () => {
