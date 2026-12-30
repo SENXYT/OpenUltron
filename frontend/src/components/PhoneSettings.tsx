@@ -10,6 +10,7 @@ import type { Settings } from '../pages/UltronPage';
 import type { Live } from '../lib/live';
 import { BackgroundSettings } from './BackgroundSettings';
 import { OtherAi, PhoneLinkSettings, WebLinkSettings } from './PhoneLink';
+import { EarsStep } from './EarsStep';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
 
 /**
@@ -178,6 +179,7 @@ export function PhoneSettings(p: Props) {
 
         {page === 'voice' && (
           <>
+            {!web && !p.linked && <EarsStep />}
             <label>
               Sprache, die du sprichst
               <select value={s.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>
@@ -229,7 +231,7 @@ export function PhoneSettings(p: Props) {
                 <button className="jv-reset" onClick={p.onTry}>Probe hören</button>
                 <p className="jv-hint">Du kannst es auch sagen: „Sprich leiser“, „Sprich tiefer“ oder „Sprich normal“.</p>
                 <Card>
-                  <Switch name="Nur auf dem Tablet zuhören" now="Kein Ton geht an Google. Dafür versteht Ultron dich vielleicht etwas schlechter" on={s.earsOffline} onFlip={(on) => update({ earsOffline: on })} />
+                  <Switch name="Nur auf dem Tablet zuhören" now="Kein Ton geht an Google. Mit eigenen Ohren ist das immer so" on={s.earsOffline} onFlip={(on) => update({ earsOffline: on })} />
                 </Card>
               </>
             )}

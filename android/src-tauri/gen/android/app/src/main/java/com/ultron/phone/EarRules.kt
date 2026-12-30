@@ -10,6 +10,7 @@ object EarRules {
     const val RESULT = 2_500L // you are done, but no result comes: take what it understood on the way
     const val NOISE = 15_000L // something is there, but no word of it
 
+    const val LONGEST = 10_000L // after this it asks nobody else, but tells you
     const val SWITCH = 100L // before asking another recognizer
     const val GOOD = 10 * 60_000L // how long the other one stays the first
 
@@ -41,6 +42,6 @@ object EarRules {
         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> "Die Spracherkennung erreicht das Internet nicht."
         in LANGUAGE -> "Das Sprachpaket fehlt noch auf dem Tablet. Ich habe Android gebeten, es zu laden. Versuch es in ein paar Minuten noch einmal, oder schalte „Nur auf dem Tablet zuhören“ aus."
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Ich darf das Mikrofon nicht benutzen. Erlaube es in den Android-Einstellungen."
-        else -> "Androids Spracherkennung antwortet nicht. Starte das Tablet einmal neu, dann geht es meistens wieder. Schreiben kannst du mir trotzdem."
+        else -> "Androids Spracherkennung antwortet nicht. Lade in den Einstellungen unter „Stimme und Sprache“ meine eigenen Ohren, dann brauche ich sie nicht mehr."
     }
 }
