@@ -8,12 +8,13 @@ import { evening } from './evening';
 import { morning } from './morning';
 import { read } from './read';
 import { remind } from './remind';
+import { schoolExtra } from './school';
 import { tasks } from './tasks';
 import { bare, type Answer, type Ctx, type Extra, type Hooks } from './types';
 import { dock } from './dock';
 
 /** The first one that answers wins. */
-const EXTRAS: Extra[] = [remind, evening, morning, diary, calendar, circle, read, tasks, dock];
+const EXTRAS: Extra[] = [remind, evening, morning, diary, schoolExtra, calendar, circle, read, tasks, dock];
 
 const PATIENCE = 3 * 60_000; // an answer that comes later belongs to something else
 const LATE = 10 * 60_000;

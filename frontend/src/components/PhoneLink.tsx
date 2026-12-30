@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScanLine, X } from 'lucide-react';
 import { cloudNames, pcKeys } from '../lib/brain';
 import { readQr, setupLink, type PhoneLink } from '../lib/phone';
@@ -163,14 +163,13 @@ export function OtherAi({ link, onChange, onSave }: { link: PhoneLink; onChange:
   );
 }
 
-/** On the phone: point the back camera at the PC's code. Links only after you say yes. */
-export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; key: string }) => void; onExit: () => void }) {
+/** The back camera, looking for a QR code. onText: true when it is the one; it stops then, and *children* say what comes next. */
+export function QrScanner({ title, label, wrong, stuck, onText, onExit, children }: { title: string; label: string; wrong: string; stuck: string; onText: (text: string) => boolean; onExit: () => void; children?: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [found, setFound] = useState<{ address: string; key: string } | null>(null);
+  const take = useRef(onText);
   const [note, setNote] = useState('');
 
   useEffect(() => {
-    if (found) return;
     let dead = false;
     let stream: MediaStream | null = null;
     void (async () => {
@@ -184,32 +183,51 @@ export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; k
         while (!dead) {
           const text = await readQr(v);
           if (dead) return;
-          if (text) {
-            const l = readLinkCode(text);
-            if (l) return setFound(l);
-            setNote('Das ist kein Ultron-Code. Auf deinem PC: „Settings“, „Phone“, „Pair my phone“.');
-          }
+          if (text && take.current(text)) return s.getTracks().forEach((t) => t.stop());
+          if (text) setNote(wrong);
           await new Promise((r) => setTimeout(r, 250));
         }
       } catch (e) {
-        if (!dead) setNote((e as Error).name === 'NotAllowedError' ? 'Ultron braucht die Kamera. Erlaube sie in den Android-Einstellungen unter Apps, Mein Ultron, Berechtigungen.' : 'Der Scanner ist nicht gestartet. Wähle „Lieber eintippen“.');
+        if (!dead) setNote((e as Error).name === 'NotAllowedError' ? 'Ultron braucht die Kamera. Erlaube sie in den Android-Einstellungen unter Apps, Mein Ultron, Berechtigungen.' : stuck);
       }
     })();
     return () => {
       dead = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [found]);
+  }, [wrong, stuck]);
 
   return (
-    <div className="pv pl-scan" role="dialog" aria-label="Scanne den Code auf deinem PC">
+    <div className="pv pl-scan" role="dialog" aria-label={label}>
       <video ref={video} className="pv-cam" muted playsInline />
       <div className="pv-frame" aria-hidden><i /><i /><i /><i /></div>
       <header className="pv-top">
         <button className="ph-ico" onClick={onExit} aria-label="Scanner schließen"><X size={24} /></button>
-        <b>Scanne den Code deines PCs</b>
+        <b>{title}</b>
       </header>
-      {found ? (
+      {children ?? (note && <p className="pv-note" role="status">{note}</p>)}
+      <style>{CAM_CSS + CSS}</style>
+    </div>
+  );
+}
+
+/** On the phone: point the back camera at the PC's code. Links only after you say yes. */
+export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; key: string }) => void; onExit: () => void }) {
+  const [found, setFound] = useState<{ address: string; key: string } | null>(null);
+  return (
+    <QrScanner
+      title="Scanne den Code deines PCs"
+      label="Scanne den Code auf deinem PC"
+      wrong="Das ist kein Ultron-Code. Auf deinem PC: „Settings“, „Phone“, „Pair my phone“."
+      stuck="Der Scanner ist nicht gestartet. Wähle „Lieber eintippen“."
+      onText={(text) => {
+        const l = readLinkCode(text);
+        if (l) setFound(l);
+        return !!l;
+      }}
+      onExit={onExit}
+    >
+      {found && (
         <section className="pl-ask" role="alertdialog" aria-label="Dieses Tablet verbinden?">
           <h3>Mit diesem PC verbinden?</h3>
           <p>{found.address.replace('https://', '')}</p>
@@ -217,11 +235,8 @@ export function PhoneScan({ onLink, onExit }: { onLink: (l: { address: string; k
           <button className="jv-reset jv-go" onClick={() => onLink(found)}>Ja, verbinden</button>
           <button className="jv-reset" onClick={onExit}>Nein</button>
         </section>
-      ) : (
-        note && <p className="pv-note" role="status">{note}</p>
       )}
-      <style>{CAM_CSS + CSS}</style>
-    </div>
+    </QrScanner>
   );
 }
 

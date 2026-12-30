@@ -136,6 +136,17 @@ fn dock<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// Your timetable, homework and exams from WebUntis.
+fn untis<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultronuntis")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "UntisPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 /// What happens to the app when its window goes (you swipe it away) while LiveService keeps running.
 #[cfg(target_os = "android")]
 mod outlive {
@@ -193,6 +204,7 @@ pub fn run() {
         .plugin(remind())
         .plugin(pen())
         .plugin(dock())
+        .plugin(untis())
         .build(tauri::generate_context!())
         .expect("error while running Ultron")
         .run(|_app, _event| {

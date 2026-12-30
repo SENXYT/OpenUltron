@@ -10,8 +10,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import app.tauri.annotation.Command
@@ -32,14 +30,9 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
@@ -383,20 +376,6 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     private val vaultPrefs by lazy { activity.getSharedPreferences("ultron_vault", Context.MODE_PRIVATE) }
     private val vaultLock = Any()
 
-    private fun vaultKey(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(VAULT_ALIAS, null) as? SecretKey)?.let { return it }
-        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        gen.init(
-            KeyGenParameterSpec.Builder(VAULT_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-        )
-        return gen.generateKey()
-    }
-
     @Command
     fun vaultget(invoke: Invoke) {
         work.execute {
@@ -408,11 +387,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                     if (ivB64.isNullOrEmpty() || ctB64.isNullOrEmpty()) {
                         out.put("data", "")
                     } else {
-                        val iv = Base64.decode(ivB64, Base64.NO_WRAP)
-                        val ct = Base64.decode(ctB64, Base64.NO_WRAP)
-                        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                        cipher.init(Cipher.DECRYPT_MODE, vaultKey(), GCMParameterSpec(128, iv))
-                        out.put("data", String(cipher.doFinal(ct), Charsets.UTF_8))
+                        out.put("data", Vault.open(Vault.Sealed(ivB64, ctB64)))
                     }
                     invoke.resolve(out)
                 } catch (e: Exception) {
@@ -433,13 +408,8 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                     if (args.data.isEmpty()) {
                         vaultPrefs.edit().clear().commit()
                     } else {
-                        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                        cipher.init(Cipher.ENCRYPT_MODE, vaultKey())
-                        val ct = cipher.doFinal(args.data.toByteArray(Charsets.UTF_8))
-                        vaultPrefs.edit()
-                            .putString(VAULT_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-                            .putString(VAULT_CT, Base64.encodeToString(ct, Base64.NO_WRAP))
-                            .commit()
+                        val sealed = Vault.seal(args.data)
+                        vaultPrefs.edit().putString(VAULT_IV, sealed.iv).putString(VAULT_CT, sealed.data).commit()
                     }
                     invoke.resolve()
                 } catch (e: Exception) {
@@ -479,7 +449,6 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
         const val ID = "download"
         const val FAILED = "failed"
         const val GPU_STRIKES = "gpu_strikes"
-        const val VAULT_ALIAS = "com.ultron.phone.vault"
         const val VAULT_IV = "iv"
         const val VAULT_CT = "ct"
     }
