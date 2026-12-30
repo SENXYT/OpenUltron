@@ -301,7 +301,10 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         val (args, voice) = sentences.remove(id) ?: (null to null)
         val call = speaking.remove(id) ?: return
         if (voice?.isNetworkConnectionRequired == true) onlineAgain = System.currentTimeMillis() + 60_000
-        if (args == null || id.startsWith(AGAIN)) return call.resolve()
+        if (args == null || id.startsWith(AGAIN)) {
+            runCatching { tts?.stop() } // or it says it later, while you speak
+            return call.resolve()
+        }
         val next = AGAIN + id // the old connection may still report the old one
         speaking[next] = call
         ttsReady = false

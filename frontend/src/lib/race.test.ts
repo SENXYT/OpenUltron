@@ -84,6 +84,26 @@ it('collects a tool call that arrives in pieces', async () => {
   plans = { a: { lines: [part({ name: 'wetter', arguments: '' }), part({ arguments: '{"ort":' }), part({ arguments: '"Köln"}' })] } };
   expect(await run([cloud('A')], { tools: [{}] })).toMatchObject({ text: '', calls: [{ name: 'wetter', args: { ort: 'Köln' } }] });
 });
+it('keeps two calls apart, also when both are number 0 or have none', async () => {
+  const call = (index: number | undefined, name: string, args: string) => ({ choices: [{ delta: { tool_calls: [{ index, function: { name, arguments: args } }] } }] });
+  const calls = [{ name: 'web_suche', args: { frage: 'a' } }, { name: 'wetter', args: { ort: 'Köln' } }];
+  for (const at of [0, undefined]) {
+    plans = { a: { lines: [call(at, 'web_suche', '{"frage":"a"}'), call(at, 'wetter', '{"ort":"Köln"}')] } };
+    expect(await run([cloud('A')], { tools: [{}] })).toMatchObject({ calls });
+  }
+});
+it('a broken call is no answer: the next one is asked', async () => {
+  plans = { a: { lines: [{ choices: [{ delta: { tool_calls: [{ index: 0, function: { name: 'wetter', arguments: '{"or' } }] } }] }] }, b: { say: ['ja'] } };
+  expect(await run([cloud('A'), cloud('B')], { tools: [{}], hedge: 5000 })).toMatchObject({ text: 'ja', who: 'B', failed: ['A nichts'] });
+});
+it('with one provider only, its next model helps out', async () => {
+  plans = { a: { after: 5000 } };
+  const second = { ...cloud('B'), name: 'A' };
+  plans.b = { say: ['ich'] };
+  const r = await run([cloud('A'), second]);
+  expect(r.text).toBe('ich');
+  expect(r.ms).toBeLessThan(1000);
+});
 it('asks again without tools when a model takes none, and remembers it', async () => {
   plans = { d: { status: 400, say: ['ohne'] } };
   expect(await run([cloud('D')], { tools: [{}] })).toMatchObject({ text: 'ohne' });

@@ -41,8 +41,8 @@ export const tools = (act: boolean): object[] => (act ? [...LOOK, ACT] : LOOK);
 /** Nothing here sends, calls, buys or deletes. */
 const ALLOWED = new Set<Command['action']>(['alarm', 'timer', 'remindat', 'remindin', 'open', 'play', 'playthis', 'pause', 'next', 'previous', 'louder', 'quieter', 'volume', 'torch', 'battery', 'toofar']);
 
-export type Did = { note: string } | { said: string };
-/** Does what the AI asked for. note: goes back to it. said: that is the answer. */
+export type Did = { note: string } | { said: string; yours?: boolean };
+/** Does what the AI asked for. note: goes back to it. said: that is the answer; yours: something you had it remember. */
 export async function useTool(c: Call, act: boolean, signal: AbortSignal, may: (c: Command) => string = () => ''): Promise<Did> {
   const arg = (k: string) => (typeof c.args[k] === 'string' ? (c.args[k] as string).trim().slice(0, 200) : '');
   if (c.name === 'web_suche' && arg('frage')) return { note: await lookUp({ kind: 'web', query: arg('frage') }, signal) };
@@ -51,7 +51,7 @@ export async function useTool(c: Call, act: boolean, signal: AbortSignal, may: (
   if (c.name === 'tablet' && act) {
     const satz = arg('satz').replace(/[„“"]/g, '');
     const kept = /^merke? dir/i.test(satz) ? memoryCommand(satz) : null;
-    if (kept) return { said: kept };
+    if (kept) return { said: kept, yours: true };
     const command = parseCommand(satz);
     if (command && ALLOWED.has(command.action)) {
       const no = may(command);
@@ -72,10 +72,17 @@ export const TOOLS_NOTE =
   'Denk mit: Beachte das bisherige Gespräch, verstehe auch halbe Sätze, komm gleich zum Punkt und nenne bei Aufgaben das Ergebnis zuerst.';
 
 // ------------------------------------------------------------------- screen
-const SCREEN =
-  /(?<!\p{L})(?:(?:auf|von|an) (?:meine[mn]|de[mnr]|diese[mnr]) (?:aktuellen )?(?:bildschirm|display|screen|seite)|(?:meinen|den|diesen) (?:bildschirm|screen)|was (?:steht|siehst du|ist) (?:da|hier)|diese[nrsm]? (?:seite|artikel|text|nachricht|mail|e-mail|chat|beitrag)(?: hier)?|das (?:da|hier) (?:auf|vor|zusammen|übersetzen)|was (?:sehe ich|ist das) (?:hier|gerade))(?!\p{L})/iu;
-/** "Was siehst du auf meinem Bildschirm?", "Fass diese Seite zusammen": only then the screen is read. */
-export const asksScreen = (said: string): boolean => SCREEN.test(said) && !/(?<!\p{L})(?:bildschirm|display|screen) (?:heller|dunkler|aus|an|sperren)/iu.test(said);
+const LOOKS = String.raw`(?:siehst|sehe|sieht|steht|stehen|zeigt?|lies|lese|liest|fass|fasse|zusammenfassen|erklär\p{L}*|übersetz\p{L}*|vorlesen|schau|guck|los|zu sehen)`;
+const MY_SCREEN = /(?<!\p{L})(?:(?:auf|von|an) (?:meinem|dem|diesem) (?:aktuellen )?(?:bildschirm|display|screen)|(?:lies|lese|fass|fasse|erklär|erkläre|übersetz|übersetze|siehst du) (?:(?:mir|mal|bitte|gerade|jetzt) )*(?:meinen|den|diesen) (?:bildschirm|screen))(?!\p{L})/iu;
+const LOOKING = new RegExp(String.raw`(?<!\p{L})${LOOKS}(?!\p{L})|^(?:(?:ultron|hey|bitte|und) )*was ist (?:das |da |hier |gerade )*(?:auf|an) `, 'iu');
+// The whole sentence, or it is about something else: "Übersetze diesen Text: Guten Morgen", "Was ist hier in Köln los?"
+const THIS_PAGE = /^(?:(?:ultron|hey|bitte|kannst du|könntest du|kannst du mir) )*(?:(?:fasse?|erkläre?|übersetze?|lies|lese) (?:(?:mir|mal|bitte|kurz) )*(?:die|den|diese|diesen) (?:web)?(?:seite|artikel)(?: hier| da)?(?: (?:kurz|bitte|mal|mir))*(?: (?:zusammen|vor|auf deutsch|ins deutsche))?|(?:mir )?(?:die|den|diese|diesen) (?:web)?(?:seite|artikel)(?: hier)? (?:kurz )?(?:zusammenfassen|erklären|übersetzen|vorlesen)|worum geht(?: es|s) (?:hier|auf dieser seite|in diesem artikel)|was (?:steht|siehst du) (?:hier|da)(?: gerade| geschrieben)?|was siehst du(?: gerade| jetzt)*)(?: bitte)?$/iu;
+/** "Was siehst du auf meinem Bildschirm?", "Fass diese Seite zusammen": only then the screen is read, and when in doubt not. */
+export function asksScreen(said: string): boolean {
+  if (/:\s*\S/.test(said)) return false; // your own words follow
+  const s = said.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return (MY_SCREEN.test(s) && LOOKING.test(s)) || THIS_PAGE.test(s);
+}
 
 /** What the app in front shows, for the AI, or a sentence for you. */
 export async function readScreen(): Promise<{ text: string } | { why: string }> {
@@ -104,8 +111,9 @@ const between = (x: number, lo: number, hi: number) => Math.round(Math.min(hi, M
 /** "Sprich leiser", "deine Stimme soll tiefer sein": what changes, and the answer, already in the new voice. */
 export function voiceWish(said: string, now: Voice): { change: Partial<Voice>; said: string } | null {
   const s = clean(said);
-  const m = s.match(/^(?:(?:kannst|könntest|würdest) du |(?:sprich|rede|red|sag das) |(?:mach |stell )?(?:deine|die) stimme (?:soll |auf )?)(?:deine stimme |(?:ein )?(?:bisschen|wenig|etwas|viel|noch|zu|ganz) )*(leiser|lauter|tiefer|höher|langsamer|schneller|normal)(?: (?:sprechen|reden|sein|machen|stellen))?$/);
-  if (!m) return null;
+  const m = s.match(/^(?:(?:kannst|könntest|würdest) du |(?:sprich|rede|red) |(?:mach |stell )?(?:deine|die) stimme (?:soll |auf )?)(?:deine stimme |(?:ein )?(?:bisschen|wenig|etwas|viel|noch|zu|ganz) )*(leiser|lauter|tiefer|höher|langsamer|schneller|normal)(?: (?:sprechen|reden|sein|machen|stellen))?$/);
+  // "Kannst du lauter machen" is about the tablet.
+  if (!m || (/^(?:kannst|könntest|würdest)/.test(s) && !/(?:sprechen|reden)$|stimme/.test(s))) return null;
   const step = /(?<!\p{L})viel(?!\p{L})/u.test(s) ? 2 : 1;
   switch (m[1]) {
     case 'leiser': return { change: { volume: between(now.volume - 0.2 * step, 0.1, 1) }, said: 'Okay, ich spreche leiser.' };
