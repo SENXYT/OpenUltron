@@ -1,5 +1,6 @@
 package com.ultron.phone
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,7 +12,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Color
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -86,6 +91,7 @@ class LiveService : Service() {
         Live.fresh()
         Live.want(this, true)
         keep(true)
+        places()
         refresh()
         Live.starting?.invoke(null)
     }
@@ -100,6 +106,7 @@ class LiveService : Service() {
         ear.close()
         orb.hide()
         Live.awake = false
+        dropPlaces()
         keep(false)
         manager().cancel(HINT)
         Live.post("stop")
@@ -115,6 +122,39 @@ class LiveService : Service() {
     private fun keep(on: Boolean) {
         try { LiveNative.keep(on) } catch (_: UnsatisfiedLinkError) {}
         MainActivity.current?.liveChanged()
+    }
+
+    // ------------------------------------------------- reminders for a place (Remind.kt)
+    private val moved = object : LocationListener {
+        override fun onLocationChanged(location: Location) = Remind.at(this@LiveService, location)
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+        @Deprecated("Android before 11 calls it") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+    }
+    private var watching = false
+
+    /** Looks where you are every two minutes, but only while a reminder waits for a place. */
+    @SuppressLint("MissingPermission") // wantsPlaces asks
+    fun places() {
+        if (on !== this) return
+        if (!Remind.wantsPlaces(this)) return dropPlaces()
+        if (watching) return
+        try {
+            // Android wants to know that the service uses it. It allows that only while you see the app.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                ServiceCompat.startForeground(this, RUNNING, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            val m = getSystemService(LocationManager::class.java)
+            val from = providers(m)
+            from.forEach { m.requestLocationUpdates(it, 120_000, 0f, moved, mainLooper) }
+            watching = from.isNotEmpty()
+        } catch (_: SecurityException) {
+        } catch (_: IllegalStateException) {}
+    }
+
+    private fun dropPlaces() {
+        if (!watching) return
+        watching = false
+        getSystemService(LocationManager::class.java).removeUpdates(moved)
     }
 
     // ------------------------------------------------------- what the page says
@@ -158,6 +198,13 @@ class LiveService : Service() {
     fun nudge() { if (away) MainActivity.current?.work(true) }
 
     private val patience = Runnable { ready() }
+
+    /** The page gets work, maybe over another app. It says ready itself. */
+    fun think() {
+        look = "think"
+        hold()
+        refresh()
+    }
 
     // With the screen off nothing else keeps the processor awake between your question and the answer.
     private val cpu by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ultron:answer").apply { setReferenceCounted(false) } }
@@ -268,6 +315,15 @@ class LiveService : Service() {
         private const val HINT = 2
         private const val QUIET = "live"
         private const val LOUD = "heard"
+        /** Where a position comes from: the tablet's own mix of all, else Wi-Fi. GPS only if there is nothing else, it costs battery. */
+        fun providers(m: LocationManager): List<String> = m.allProviders.let { all ->
+            when {
+                "fused" in all -> listOf("fused")
+                LocationManager.NETWORK_PROVIDER in all -> listOf(LocationManager.NETWORK_PROVIDER)
+                else -> listOf(LocationManager.GPS_PROVIDER).filter { it in all }
+            }
+        }
+
         var on: LiveService? = null // main thread only
             private set
     }

@@ -87,6 +87,8 @@ class PilotService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         lastEvent = SystemClock.uptimeMillis()
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName != packageName) openedPage = lastEvent
+        // "Erinnere mich, wenn ich YouTube öffne": only the app's name is looked at. Not while Pilot itself opens apps.
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !running) event.packageName?.let { Remind.opened(this, it.toString()) }
         if (learning && event != null) AccessibilityEvent.obtain(event).let { e -> hand.post { if (learning) watch(e) } } // Android reuses the event
     }
 

@@ -31,11 +31,13 @@ class MainActivity : TauriActivity() {
       view.setPadding(0, 0, 0, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
       insets
     }
+    if (savedInstanceState == null) Remind.tapped(this, intent)
     LiveService.on?.knocked(intent)
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    Remind.tapped(this, intent)
     LiveService.on?.knocked(intent)
   }
 
@@ -66,7 +68,7 @@ class MainActivity : TauriActivity() {
     super.onStart()
     shown = true
     tell()
-    LiveService.on?.refresh()
+    LiveService.on?.run { places(); refresh() }
   }
 
   override fun onStop() {

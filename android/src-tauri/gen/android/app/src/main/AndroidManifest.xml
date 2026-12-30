@@ -23,6 +23,15 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
+    <!-- "Erinnere mich zu Hause an …" (Remind.kt): asked for when you save the first place. Only while Ultron runs, and
+         the position never leaves the tablet. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- The notifications of the morning and the evening ring again after a restart. Granted without asking. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Android 11+ hides other apps: let VoicePlugin find the speech services. -->
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
@@ -63,7 +72,7 @@
         <service
             android:name=".LiveService"
             android:exported="false"
-            android:foregroundServiceType="microphone"
+            android:foregroundServiceType="microphone|location"
             android:stopWithTask="false" />
 
         <!-- Pilot: off until you switch it on in Android's Accessibility settings. Only Android can start it. -->
@@ -75,6 +84,16 @@
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/pilot" />
         </service>
+
+        <!-- The daily notifications (Remind.kt). Only Android can send it these. -->
+        <receiver android:name=".RemindReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
 
         <!-- "Read my notifications": off until you allow it on Android's own page. Only Android can start it. -->
         <service
