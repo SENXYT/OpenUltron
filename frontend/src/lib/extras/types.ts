@@ -39,6 +39,8 @@ export type Hooks = {
   ask(said: string): void;
   /** Shows and says an answer that was made without a sentence of yours. */
   answer(a: Answer): void;
+  /** Is a question open, or are you two talking? Then what can wait should wait. */
+  busy(): boolean;
   ctx(): Ctx;
 };
 

@@ -3,6 +3,7 @@
  * nothing is lost when you stop. No AI is involved.
  */
 import { items } from './agenda';
+import { sayBag } from './bag';
 import { noCalendar, sayDay } from './calendar';
 import { entryText, newEntry, NOT_SAVED } from './diary';
 import { putEntry, type Entry } from './diaryStore';
@@ -122,9 +123,10 @@ async function end(c: Check, note: string): Promise<Answer> {
   const now = new Date();
   const [from, to] = [day0(now, 1), day0(now, 2)];
   const list = await items(from, to, { tasks: false });
+  const pack = sayBag(from, now);
   const next = list.length || !(await noCalendar()) ? `${sayDay(list, from, to, 'morgen')} ` : '';
   const saved = c.kept ? 'Der Abend-Check steht in deinem Tagebuch. ' : c.lines.length ? 'Ins Tagebuch konnte ich ihn nicht speichern. ' : '';
-  return own(`${note}${next}${saved}Schlaf gut.`);
+  return own(`${note}${next}${pack && `${pack} `}${saved}Schlaf gut.`);
 }
 
 export const evening: Extra = {

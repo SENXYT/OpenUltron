@@ -196,6 +196,7 @@ export const remind: Extra = {
         if (dead || !e || e.kind === 'gone') return;
         if (e.kind === 'reminder' && e.text) h.answer({ said: e.text, own: true });
         if (e.kind === 'page' && PAGES.has(e.id ?? '')) h.show(e.id as PageId);
+        if (e.kind === 'page' && e.id === 'week') h.ask('Wochenrückblick');
         if (e.kind === 'daily') h.ask(e.id === 'evening' ? 'Abend-Check' : 'Morgenbriefing');
       }
     })();

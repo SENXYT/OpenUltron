@@ -1800,7 +1800,7 @@ export function UltronPage() {
         await announceRef.current(a.said);
       }).catch(() => undefined);
     };
-    const stop = listenExtras({ announce: (text) => answer({ said: text }), show: (id, arg) => (id === 'dock' && coveredRef.current ? undefined : showExtra(id, arg)), ask: (said) => askRef.current(said), answer, ctx: () => extraCtx(!!openChat().private, new AbortController().signal) });
+    const stop = listenExtras({ announce: (text) => answer({ said: text }), show: (id, arg) => (id === 'dock' && coveredRef.current ? undefined : showExtra(id, arg)), ask: (said) => askRef.current(said), answer, busy: () => extraWaits() || !quiet(), ctx: () => extraCtx(!!openChat().private, new AbortController().signal) });
     return () => ((over = true), stop());
   }, [extraCtx, showExtra]);
 

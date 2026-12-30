@@ -6,11 +6,12 @@ import { school } from '../school/school';
 import { agenda, occurrences, parse } from './agenda';
 import { focusAlerts } from './focus';
 import { KEPT } from './keep';
-import { readTasks, type Task } from './tasks';
+import { readTasks, stamp, type Task } from './tasks';
 import type { Extra } from './types';
+import { HOUR, weekOn } from './week';
 import { day0, sayClock } from './when';
 
-export type Alert = { id: string; at: number; title: string; text: string; page: 'calendar' | 'tasks' | 'homework' | 'focus' };
+export type Alert = { id: string; at: number; title: string; text: string; page: 'calendar' | 'tasks' | 'homework' | 'focus' | 'week' };
 const AHEAD = 21; // days
 const EVE = 17; // o'clock, the day before
 const LAST = 20; // and once more, when homework is still open
@@ -68,6 +69,10 @@ export function alerts(now = new Date()): Alert[] {
   }
   return out.filter((a) => a.at > now.getTime() && a.at < end.getTime()).sort((a, b) => a.at - b.at).slice(0, 150);
 }
+/** The look back at the week: the next three Sundays, in case you don't open the app. */
+function sundays(now = new Date()): Alert[] {
+  return [0, 7, 14, 21].map((n) => day0(now, ((7 - now.getDay()) % 7) + n)).map((d): Alert => ({ id: `w:${stamp(d, false)}`, at: at(d, 0, HOUR), title: 'Deine Woche', text: 'Tippe hier für den Wochenrückblick.', page: 'week' })).filter((a) => a.at > now.getTime());
+}
 const daysTo = (a: Date, b: Date) => Math.round((day0(b).getTime() - day0(a).getTime()) / 86_400_000);
 
 export type May = { notes: boolean };
@@ -77,7 +82,7 @@ let sent = '';
 /** Hands Android the whole list, if it is a new one. */
 export async function plan(): Promise<May | null> {
   if (!onNativePhone()) return null;
-  const all = [...focusAlerts(), ...(alertsOn() ? alerts() : [])];
+  const all = [...focusAlerts(), ...(weekOn() ? sundays() : []), ...(alertsOn() ? alerts() : [])];
   const text = JSON.stringify(all);
   if (text === sent) return null;
   const may = await invoke<May>('plugin:ultronremind|plan', { alerts: all }).catch(() => null);
