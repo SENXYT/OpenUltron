@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, Ear, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, PenLine, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, Ear, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, PenLine, Sparkles, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage, why } from '../lib/brain';
 import { onWebPhone, type PhoneLink } from '../lib/phone';
 import { paceLine, paces } from '../lib/pace';
 import { APP_VERSION, NOTES, type Notes } from '../lib/releaseNotes';
 import { candidates, isProven, testPilot } from '../lib/pilotTest';
 import { pilotRoutes } from '../lib/pilot';
+import type { PageId } from '../lib/extras/types';
 import type { Settings } from '../pages/UltronPage';
 import type { Live } from '../lib/live';
 import { BackgroundSettings } from './BackgroundSettings';
 import { OtherAi, PhoneLinkSettings, WebLinkSettings } from './PhoneLink';
 import { EarsStep } from './EarsStep';
+import { ExtrasSettings } from './extras/ExtrasSettings';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
 
 /**
  * Settings on the phone, laid out like Android's own: a short menu with the current value under
  * each name, every topic on its own page, and "About and help" last. The PC keeps its drawer.
  */
-export type SettingsPage = 'menu' | 'ai' | 'gemma' | 'other' | 'pilot' | 'live' | 'pc' | 'voice' | 'talk' | 'look' | 'about' | 'help' | 'notes' | 'pace';
+export type SettingsPage = 'menu' | 'ai' | 'gemma' | 'other' | 'pilot' | 'live' | 'pc' | 'voice' | 'talk' | 'look' | 'extras' | 'about' | 'help' | 'notes' | 'pace';
 const PARENT: Partial<Record<SettingsPage, SettingsPage>> = { gemma: 'ai', other: 'ai', help: 'about', notes: 'about', pace: 'about' };
 /** Where "back" goes; null closes Settings. */
 export const pageBefore = (page: SettingsPage): SettingsPage | null => (page === 'menu' ? null : PARENT[page] ?? 'menu');
@@ -33,6 +35,7 @@ const TITLES: Record<SettingsPage, string> = {
   voice: 'Stimme und Sprache',
   talk: 'Gespräch',
   look: 'Aussehen',
+  extras: 'Alltag und Extras',
   about: 'Info und Hilfe',
   help: 'Was du sagen kannst',
   notes: 'Was ist neu',
@@ -79,6 +82,7 @@ type Props = {
   settings: Settings;
   update: (patch: Partial<Settings>) => void;
   onHand: () => void; // the page with your handwriting
+  onExtra: (id: PageId) => void; // the diary, your tasks …
   onTry: () => void; // hear the voice
   onReset: () => void;
   onLook: (look: Settings['look'], orb: Settings['orb']) => void;
@@ -134,6 +138,7 @@ export function PhoneSettings(p: Props) {
               <Row icon={MessageSquareText} name="Gespräch" now={`${s.replyStyle === 'short' ? 'Kurze' : 'Ausführliche'} Antworten${s.callMe ? `, nennt dich ${s.callMe}` : ''}`} onClick={() => go('talk')} />
               <Row icon={Palette} name="Aussehen" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
               {!web && <Row icon={PenLine} name="Meine Handschrift" now="Texte in deiner eigenen Schrift" onClick={p.onHand} />}
+              {!web && <Row icon={Sparkles} name="Alltag und Extras" now="Tagebuch, Aufgaben, Kalender, Erinnerungen, Ladegerät-Modus" onClick={() => go('extras')} />}
             </Card>
             <Card>
               <Row icon={CircleHelp} name="Info und Hilfe" now={web ? 'Was du sagen kannst, Datenschutz' : `Version ${APP_VERSION}`} onClick={() => go('about')} />
@@ -283,6 +288,7 @@ export function PhoneSettings(p: Props) {
           </>
         )}
 
+        {page === 'extras' && <ExtrasSettings onExtra={p.onExtra} />}
         {page === 'about' && (
           <>
             <Card>

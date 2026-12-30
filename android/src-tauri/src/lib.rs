@@ -92,6 +92,50 @@ fn share<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// The calendar on the tablet: reads it, and adds what you said yes to.
+fn calendar<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultroncalendar")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "CalendarPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
+/// Reminders when you open an app, are somewhere, or at a time.
+fn remind<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultronremind")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "RemindPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
+/// Something you circle with the S Pen: only that piece of the screen.
+fn pen<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultronpen")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "PenPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
+/// Is the tablet charging?
+fn dock<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultrondock")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "DockPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 /// What happens to the app when its window goes (you swipe it away) while LiveService keeps running.
 #[cfg(target_os = "android")]
 mod outlive {
@@ -145,6 +189,10 @@ pub fn run() {
         .plugin(write())
         .plugin(live())
         .plugin(share())
+        .plugin(calendar())
+        .plugin(remind())
+        .plugin(pen())
+        .plugin(dock())
         .build(tauri::generate_context!())
         .expect("error while running Ultron")
         .run(|_app, _event| {
