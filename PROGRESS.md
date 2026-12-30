@@ -11,7 +11,7 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 | 2 Deutsch, Tablet, KI | fertig, geprüft, Funde behoben (2.2.0) |
 | 3 Hintergrund | fertig, vom Nutzer am Tablet bestätigt (2.3.0). Der Akku-Test ist verschoben |
 | 2.4 Hänger, Tempo, Klugheit, Stimme | fertig. Wartet auf den Test am Tablet |
-| 4 Schreiben, 5 Handschrift | fertig (2.5.0). Wartet auf den Test am Tablet |
+| 4 Schreiben, 5 Handschrift | fertig, geprüft, Funde behoben (2.5.0). Noch nicht veröffentlicht, siehe „Bauen im Container“ |
 | 6 Extras | einzeln, erst nach dem OK des Nutzers |
 
 ## Signaturschlüssel
@@ -81,7 +81,8 @@ Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates me
 
 ## Bauen im Container
 
-- Startet der Workflow nach einem Push nicht von selbst (so am 30.12.), von Hand starten: `gh api -X POST repos/SENXYT/OpenUltron/actions/workflows/android.yml/dispatches -f ref=main`.
+- **Offen (30.12.):** GitHub meldet „Actions has been disabled for this repository“. Der Nutzer muss es unter *Settings > Actions > General* wieder erlauben.
+  Danach den Bau von Hand starten: `gh api -X POST repos/SENXYT/OpenUltron/actions/workflows/android.yml/dispatches -f ref=main`. Erst dann gibt es das Release 2.5.0.
 - Android SDK (Plattform 37.0, NDK 27.2.12479018), `npm@11.19.0`, Rust-Ziel `aarch64-linux-android`.
 - `cd frontend && npm ci && npm test && npm run build:tauri`
 - `cd android && ../frontend/node_modules/.bin/tauri android build --apk --target aarch64`
