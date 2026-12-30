@@ -1,5 +1,5 @@
 /** Settings, "Alltag und Extras": the pages of the extras, and what each lets you choose (their own files). */
-import { BellRing, BookHeart, CalendarDays, Clock, ListTodo, RefreshCw, ScanText } from 'lucide-react';
+import { BellRing, BookHeart, CalendarDays, Clock, GraduationCap, ListTodo, RefreshCw, ScanText } from 'lucide-react';
 import type { PageId } from '../../lib/extras/types';
 import { Card, Row } from '../PhoneSettings';
 import { BriefSettings } from './BriefSettings';
@@ -14,6 +14,7 @@ export function ExtrasSettings({ onExtra }: { onExtra: (id: PageId) => void }) {
         <Row icon={BookHeart} name="Tagebuch" now="Nur auf dem Tablet. Lesen, sichern, löschen" onClick={() => onExtra('diary')} />
         <Row icon={CalendarDays} name="Kalender" now="Termine, Stundenplan und Fälliges" onClick={() => onExtra('calendar')} />
         <Row icon={ListTodo} name="Aufgaben" now="Deine Liste zum Abhaken" onClick={() => onExtra('tasks')} />
+        <Row icon={GraduationCap} name="Noten" now="Schnitt, Punkte und eine Schätzung fürs Abi" onClick={() => onExtra('grades')} />
         <Row icon={ScanText} name="Handschrift lesen" now="Schreib mit dem Stift, Ultron macht Text daraus" onClick={() => onExtra('read')} />
         <Row icon={BellRing} name="Erinnerungen" now="Wenn du eine App öffnest oder an einem Ort bist" onClick={() => onExtra('reminders')} />
         <Row icon={RefreshCw} name="Geräte abgleichen" now="Handy und Tablet auf demselben Stand" onClick={() => onExtra('sync')} />

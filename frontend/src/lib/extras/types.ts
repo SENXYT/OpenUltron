@@ -2,7 +2,7 @@
  * The extras (phase 6): each is a module of its own in this folder, listed in index.ts. An extra hears a sentence, does its job on the
  * tablet and answers in one or two short German sentences. It can ask back: then it gets your next sentence as well.
  */
-export type PageId = 'diary' | 'tasks' | 'read' | 'reminders' | 'dock' | 'calendar' | 'sync';
+export type PageId = 'diary' | 'tasks' | 'read' | 'reminders' | 'dock' | 'calendar' | 'sync' | 'grades';
 
 export type Ctx = {
   /** You said "privat", or this chat is private: only Gemma may see it, and nothing goes online. */

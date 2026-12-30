@@ -3,6 +3,7 @@
  * No AI is asked here to decide that: it would cost the time it is meant to save.
  */
 import { fromAi } from './extras/calendar';
+import { kindOf, readGrade, tellGrade } from './extras/grades';
 import { added } from './extras/tasks';
 import { invoke } from '@tauri-apps/api/core';
 import type { Call } from './brain';
@@ -50,13 +51,19 @@ const CALENDAR = tool(
   },
   ['titel', 'start'],
 );
+const GRADE = tool(
+  'note',
+  'Trägt eine Schulnote des Nutzers ein, wenn er erzählt, dass er sie bekommen hat. Nur Noten, die er selbst genannt hat.',
+  { fach: 'Schulfach', note: 'Punkte von 0 bis 15, zum Beispiel 11 Punkte, oder eine Note, zum Beispiel 2+', art: 'Klausur, mündlich oder Test' },
+  ['fach', 'note'],
+);
 const ACT = tool(
   'tablet',
   'Tut sofort etwas auf dem Tablet, wenn der Nutzer das gerade will. Rechne Zeiten selbst aus. Der Satz muss genau so gebaut sein wie eins dieser Beispiele: „Stell einen Timer auf 10 Minuten“, „Stell einen Wecker auf 7:30 Uhr“, „Erinnere mich um 18 Uhr an Wäsche“, „Erinnere mich in 20 Minuten an den Ofen“, „Öffne YouTube“, „Spiel Musik von Queen“, „Pause“, „Nächstes Lied“, „Lautstärke auf 40 Prozent“, „Lauter“, „Taschenlampe an“, „Wie voll ist der Akku“, „Merk dir, dass ich auf Ebene 3 parke“.',
   { satz: 'Der Befehl als ein Satz' },
 );
 /** act: may it do things? Not after it has read a web page: what is written there must not steer the tablet. */
-export const tools = (act: boolean): object[] => (act ? [...LOOK, TASKS, CALENDAR, ACT] : LOOK);
+export const tools = (act: boolean): object[] => (act ? [...LOOK, TASKS, CALENDAR, GRADE, ACT] : LOOK);
 
 /** Nothing here sends, calls, buys or deletes. */
 const ALLOWED = new Set<Command['action']>(['alarm', 'timer', 'remindat', 'remindin', 'open', 'play', 'playthis', 'pause', 'next', 'previous', 'louder', 'quieter', 'volume', 'torch', 'battery', 'toofar']);
@@ -76,6 +83,10 @@ export async function useTool(c: Call, act: boolean, signal: AbortSignal, may: (
   if (c.name === 'kalender' && act) {
     const got = await fromAi({ titel: arg('titel'), start: arg('start'), ende: arg('ende'), ort: arg('ort'), wiederholung: arg('wiederholung') });
     return 'said' in got ? got : { note: ` Der Termin wurde nicht eingetragen. ${got.why} Sag das dem Nutzer oder frag nach.` };
+  }
+  if (c.name === 'note' && act) {
+    const told = readGrade(`Neue Note: ${arg('note')} in ${arg('fach')}`);
+    return told ? { said: tellGrade({ ...told, kind: kindOf(arg('art')) }).said, yours: true } : { note: ' Die Note habe ich nicht verstanden. Frag den Nutzer nach Fach und Note.' };
   }
   if (c.name === 'tablet' && act) {
     const satz = arg('satz').replace(/[„“"]/g, '');
