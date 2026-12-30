@@ -15,7 +15,7 @@ Wichtig ist nur die Android-App (`android/`, `frontend/`). Eine neue Sitzung lie
 | 2.5.1 Spracherkennung antwortet nicht | Android-Erkennung hing (Video 30.12., vermutlich noch mit 2.3.0). Jetzt fragt `VoicePlugin.sources` nach 4 s eine andere. Nicht am Tablet geprüft |
 | 2.6.0 Eigene Ohren | 2.5.1 half am Tablet nicht (Video 30.12., 13:10): Androids Erkennung blieb 28 s stumm, auch die Ersatz-Erkenner. Jetzt `Speech.kt`/`OwnEars.kt`: Parakeet Ultra (CC BY 4.0, 670 MB, Download in Einstellungen, Stimme und Sprache) mit ONNX Runtime 1.28.0. Vor jedem Satz hört das Modell einen deutschen Satz (`assets/wake/deutsch.pcm`), sonst hält es kurze Befehle für Englisch oder Russisch (48 statt 34 von 48 Zuschnitten richtig). Test mit echtem Modell: `ULTRON_EARS=<Ordner>` (SpeechTest), im GitHub-Bau ohne Modell übersprungen. Geprüft vom pruefer, Funde behoben. Auf dem Tablet noch ungetestet: Tempo, Speicher, kurze Wörter (Ja, Stopp). Groq-Erkennung nur, wenn das nicht hilft (Wunsch des Nutzers) |
 | 2.7.0 Notes und Handschrift | 2.6.0 vom Nutzer bestätigt (er antwortet wieder). In Samsung Notes tippte er nichts: Dessen Schreibfläche ist vermutlich kein Textfeld. `Keys.kt` schreibt jetzt als Tastatur der Bedienungshilfe (`flagInputMethodEditor`, ab Android 13), `PilotService.typeNote` schaltet vorher vom Stift auf die Tastatur. Findet er keinen Weg, zeigt die Karte die Knöpfe, die Notes anbietet: Danach `WriteRules.toKeys` anpassen. Handschrift: 5 Proben, Wort-/Buchstaben-/Zeilenabstand, Neigung. Am Tablet ungeprüft |
-| 6 Extras | einzeln, erst nach dem OK des Nutzers |
+| 6 Extras (3.0.0) | alle acht gebaut, das OK dafür kam am 30.12. Am Tablet noch ungeprüft |
 
 ## Signaturschlüssel
 
@@ -81,6 +81,19 @@ Er muss den Wert sicher aufheben: Geht er verloren, lassen sich keine Updates me
 - **Seite:** `components/Handwriting.tsx`, Logik in `lib/hand/` (Proben `store.ts` in IndexedDB, Satz `layout.ts`, Ausgabe `page.ts` und `pdf.ts`,
   Sprachbefehle `ask.ts`). **Speichern und Teilen:** `SharePlugin.kt`.
 - Geprüft mit künstlichen Strichbuchstaben und simuliertem Stift, nicht mit echter Handschrift und nicht mit dem S Pen.
+
+## Phase 6: wo was liegt
+
+- **Gerüst:** `lib/extras/` (`types.ts`, `index.ts`). Jedes Extra hört einen Satz (`hears`), antwortet (`answer`) und kann zurückfragen (`next`).
+  `listen` meldet, was vom Tablet selbst kommt. Seiten in `components/extras/` (Rahmen `Frame.tsx`), Schalter unter „Alltag und Extras“.
+- **Alltag:** `diary.ts`, `diaryStore.ts` (IndexedDB), `evening.ts`, `morning.ts` mit `lib/brief.ts`, `tasks.ts`. Tägliche Uhrzeit: `schedule.ts`.
+- **Kalender:** `calendar.ts`, `when.ts` (Datum und Uhrzeit aus Sätzen), `CalendarPlugin.kt`. Nur lesen und nach einem Ja anlegen.
+- **Stift-Kreis:** `circle.ts`, `PenCircle.kt` (gehört zu Pilot), `PenRules.kt`. Außerhalb der Linie wird das Bild weiß. Sperrliste wie bei Pilot.
+- **Handschrift lesen:** `read.ts`, `ReadPage.tsx`. **Schritte:** `lib/steps.ts`. **Charakter:** `lib/character.ts`.
+- **Ladegerät:** `dock.ts`, `DockPage.tsx`, `DockPlugin.kt`.
+- **Erinnerungen:** `remind.ts`, `Remind.kt`, `RemindPlugin.kt`. Apps sieht der Pilot-Dienst, Orte nur der laufende Hintergrunddienst
+  (alle zwei Minuten, nur wenn eine Erinnerung darauf wartet). Kein Standort im Hintergrund ohne ihn.
+- Persönliche Seiten tragen `data-private`: Der Stift-Kreis gibt sie nur Gemma.
 
 ## Bauen im Container
 

@@ -1210,8 +1210,8 @@ export function UltronPage() {
       const began = Date.now();
       const heard = heardMs.current;
       heardMs.current = undefined;
-      if (onNativePhone() && !flyingRef.current && !replyWaits() && !extraWaits()) {
-        const bye = goodbye(text);
+      if (onNativePhone() && !flyingRef.current && !replyWaits()) {
+        const bye = extraWaits() ? null : goodbye(text);
         if (bye) {
           const off = bye === 'off' && !!now?.on;
           await tell(off ? 'Okay, ich schalte mich aus. Öffne die App, wenn du mich wieder brauchst.' : 'Okay.', false);
