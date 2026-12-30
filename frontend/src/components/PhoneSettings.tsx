@@ -179,7 +179,7 @@ export function PhoneSettings(p: Props) {
 
         {page === 'voice' && (
           <>
-            {!web && !p.linked && <EarsStep />}
+            {!web && <EarsStep />}
             <label>
               Sprache, die du sprichst
               <select value={s.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>

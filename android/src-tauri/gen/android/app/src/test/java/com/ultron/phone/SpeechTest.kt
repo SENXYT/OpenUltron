@@ -89,11 +89,28 @@ class SpeechTest {
         }
     }
 
+    /** A download that isn't exactly the published one is never put in place, not even partly. */
+    @Test fun wrongFilesStayOut() {
+        val from = java.nio.file.Files.createTempDirectory("ears").toFile()
+        val to = File(from, "ears")
+        val at = SpeechFiles.PARTS.associate { p -> p.name to File(from, p.name + "-1").apply { writeText("x") } }
+        assertFalse(SpeechFiles.settle(at, to))
+        assertFalse(SpeechFiles.settle(emptyMap(), to))
+        assertFalse(to.exists())
+        assertFalse(SpeechFiles.ready(to))
+        from.deleteRecursively()
+    }
+
     /** With the real model (670 MB, not in the repository): ULTRON_EARS=folder with SpeechFiles.PARTS, and *.pcm with *.txt beside them. */
     @Test fun writesDownWhatWasSaid() {
         val dir = System.getenv("ULTRON_EARS")?.let(::File)
         assumeTrue("no model here", SpeechFiles.ready(dir))
-        Speech(dir!!, Speech.samples(File("src/main/assets/wake/deutsch.pcm").readBytes())).use { speech ->
+        // Right files under any name are moved: hard links, the originals stay.
+        val from = java.nio.file.Files.createTempDirectory(dir!!.toPath(), "dl").toFile()
+        val at = SpeechFiles.PARTS.associate { p -> p.name to File(from, p.name + "-1").also { java.nio.file.Files.createLink(it.toPath(), File(dir, p.name).toPath()) } }
+        assertTrue(SpeechFiles.settle(at, File(from, "ears")) && SpeechFiles.ready(File(from, "ears")))
+        from.deleteRecursively()
+        Speech(dir, Speech.samples(File("src/main/assets/wake/deutsch.pcm").readBytes())).use { speech ->
             assertEquals("", speech.text(FloatArray(100)))
             val clips = dir.listFiles { f -> f.extension == "pcm" }!!.sorted()
             assertTrue(clips.isNotEmpty())

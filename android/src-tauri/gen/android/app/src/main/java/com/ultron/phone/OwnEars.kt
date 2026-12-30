@@ -10,16 +10,19 @@ import android.os.Handler
 import android.os.Looper
 import java.io.File
 import java.util.concurrent.Callable
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
 
 /**
  * Ultron's own ears: records one sentence and writes it down on the tablet (Speech.kt). Android's recognizer isn't
- * asked, and no sound leaves the tablet or is stored. listen, stop and close: main thread only, the answer comes there too.
+ * asked, and no sound leaves the tablet or is stored. listen and stop: main thread only, the answer comes there too.
+ * Its threads end by themselves when there is nothing to do: the window can go and come back while this stays.
  */
 class OwnEars(private val context: Context) {
     class Deaf(message: String) : Exception(message)
@@ -27,15 +30,17 @@ class OwnEars(private val context: Context) {
     private class Turn(val done: (Result<String>) -> Unit) {
         @Volatile var live = true
         @Volatile var mic: AudioRecord? = null
+        @Volatile var sound = false // the microphone gives some
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private val ears = Executors.newSingleThreadExecutor { Thread(it, "ultron-listen") }
-    private val mind = Executors.newSingleThreadScheduledExecutor { Thread(it, "ultron-write") }
+    private var ears = thread()
+    private val mind = ScheduledThreadPoolExecutor(1) { Thread(it, "ultron-write") }.apply { setKeepAliveTime(30, TimeUnit.SECONDS); allowCoreThreadTimeOut(true) }
     private var turn: Turn? = null
     private var speech: Speech? = null // on mind
     private var forget: ScheduledFuture<*>? = null // on mind
-    private var voice: Voice32? = null // on ears
+
+    private fun thread() = ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { Thread(it, "ultron-listen") }.apply { allowCoreThreadTimeOut(true) }
 
     val folder: File? get() = context.getExternalFilesDir(null)?.let { File(it, "ears") }
     fun ready() = SpeechFiles.ready(folder)
@@ -46,7 +51,13 @@ class OwnEars(private val context: Context) {
         val t = Turn(done)
         turn = t
         val loaded = mind.submit(Callable { load() }) // while you talk
-        main.postDelayed({ if (turn === t) end(t, Result.failure(Deaf("Das Mikrofon antwortet nicht."))) }, LATEST)
+        main.postDelayed({
+            if (turn === t && !t.sound) {
+                ears = thread() // that one may hang for good
+                end(t, Result.failure(Deaf("Das Mikrofon antwortet nicht. Versuch es noch einmal.")))
+            }
+        }, FIRST)
+        main.postDelayed({ if (turn === t) end(t, Result.failure(Deaf("Ich habe nur Geräusche gehört. Sag es noch einmal."))) }, LATEST)
         ears.execute {
             val r = runCatching { hear(t, loaded, german) }
             main.post { end(t, r) }
@@ -66,14 +77,6 @@ class OwnEars(private val context: Context) {
     /** The model leaves the memory again. Deleted files need that first: [then]. */
     fun rest(then: () -> Unit = {}) { mind.execute { unload(); then() } }
 
-    fun close() {
-        stop()
-        ears.execute { runCatching { voice?.close() }; voice = null }
-        rest()
-        ears.shutdown()
-        mind.shutdown()
-    }
-
     private fun unload() {
         forget?.cancel(false)
         runCatching { speech?.close() }
@@ -91,9 +94,7 @@ class OwnEars(private val context: Context) {
 
     /** Records until you are done, then writes it down. A noise that is no word doesn't count. */
     @SuppressLint("MissingPermission") // VoicePlugin asked
-    private fun hear(t: Turn, loaded: Future<Speech>, german: Boolean): String {
-        val v = voice ?: Voice32(asset("silence.onnx")).also { voice = it }
-        v.reset()
+    private fun hear(t: Turn, loaded: Future<Speech>, german: Boolean): String = Voice32(asset("silence.onnx")).use { v ->
         val mono = AudioFormat.CHANNEL_IN_MONO
         val pcm16 = AudioFormat.ENCODING_PCM_16BIT
         val room = max(AudioRecord.getMinBufferSize(SpeechRules.RATE, mono, pcm16), SpeechRules.RATE * 2 * 2) // two seconds
@@ -103,7 +104,7 @@ class OwnEars(private val context: Context) {
         try {
             if (mic.state != AudioRecord.STATE_INITIALIZED) throw Deaf("Android gibt mir das Mikrofon nicht.")
             t.mic = mic
-            if (!t.live) return ""
+            if (!t.live) return@use ""
             mic.startRecording()
             if (mic.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw Deaf("Android gibt mir das Mikrofon nicht.")
             val pcm = ShortArray(SpeechRules.STEP)
@@ -113,8 +114,9 @@ class OwnEars(private val context: Context) {
                 var got = 0
                 while (got < pcm.size) {
                     val n = mic.read(pcm, got, pcm.size - got)
-                    if (n <= 0) { if (t.live) throw Deaf("Das Mikrofon ist ausgefallen.") else return "" }
+                    if (n <= 0) { if (t.live) throw Deaf("Das Mikrofon ist ausgefallen.") else return@use "" }
                     got += n
+                    t.sound = true
                 }
                 for (i in pcm.indices) step[i] = pcm[i] / 32768f
                 step.copyInto(sound, count)
@@ -123,20 +125,20 @@ class OwnEars(private val context: Context) {
                     Sentence.Is.NOBODY -> {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && mic.activeRecordingConfiguration?.isClientSilenced == true)
                             throw Deaf("Eine andere App benutzt gerade das Mikrofon.")
-                        return ""
+                        return@use ""
                     }
                     Sentence.Is.DONE -> {
                         val from = sentence.from * SpeechRules.STEP
                         val said = sound.copyOfRange(min(from, count), count)
                         val text = mind.submit(Callable { loaded.get().text(said, german) }).get(WRITE, TimeUnit.SECONDS)
                         said.fill(0f)
-                        if (text.any { it.isLetterOrDigit() }) return text
+                        if (text.any { it.isLetterOrDigit() }) return@use text
                         sentence.again()
                     }
                     else -> {}
                 }
             }
-            return ""
+            return@use ""
         } finally {
             t.mic = null
             sound.fill(0f)
@@ -146,7 +148,8 @@ class OwnEars(private val context: Context) {
     }
 
     private companion object {
+        const val FIRST = 4_000L // until the microphone gives the first sound
         const val LATEST = 50_000L // the page gives up after 60 seconds
-        const val WRITE = 12L // seconds
+        const val WRITE = 20L // seconds, with loading the model
     }
 }

@@ -9,6 +9,7 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 import java.nio.LongBuffer
+import java.security.MessageDigest
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -191,6 +192,22 @@ object SpeechFiles {
         Part(PIECES, 93_939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
     )
     val SIZE = PARTS.sumOf { it.size }
+
+    /** Checks the downloaded files ([at]: where each one is), then moves them to [to]. Nothing is moved before all are right. */
+    fun settle(at: Map<String, File>, to: File): Boolean {
+        val open = PARTS.filter { File(to, it.name).length() != it.size } // moved before, when the app was closed in between
+        if (!open.all { p -> at[p.name]?.let { it.length() == p.size && sha256(it) == p.sha256 } == true }) return false
+        return (to.isDirectory || to.mkdirs()) && open.all { at.getValue(it.name).renameTo(File(to, it.name)) }
+    }
+
+    private fun sha256(f: File): String {
+        val sha = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { s ->
+            val buf = ByteArray(1 shl 20)
+            while (true) { val n = s.read(buf); if (n < 0) break; sha.update(buf, 0, n) }
+        }
+        return sha.digest().joinToString("") { "%02x".format(it) }
+    }
 
     /** All there. They only get these names after their checksum was right. */
     fun ready(dir: File?) = dir != null && PARTS.all { File(dir, it.name).length() == it.size }

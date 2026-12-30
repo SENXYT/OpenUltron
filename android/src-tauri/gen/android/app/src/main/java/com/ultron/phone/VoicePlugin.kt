@@ -22,6 +22,7 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Base64
 import android.webkit.WebView
+import androidx.appcompat.app.AppCompatActivity
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -37,7 +38,6 @@ import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import java.io.File
-import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -101,7 +101,10 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private val waiting = ConcurrentLinkedQueue<() -> Unit>() // to do once the voice is there, or isn't
     private var connecting: Any? = null // on mouth
 
-    override fun load(webView: WebView) = mouth.execute { connect() }
+    override fun load(webView: WebView) {
+        mouth.execute { connect() }
+        progress()
+    }
 
     /** Connects to Android's voice, also again after it died. On mouth. */
     private fun connect() {
@@ -151,18 +154,21 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private fun startListening(invoke: Invoke) {
         val args = invoke.parseArgs(ListenArgs::class.java)
         activity.runOnUiThread {
-            if (!own.ready() || !SpeechRules.knows(args.lang)) return@runOnUiThread android(invoke, args)
+            val ears = progress().first // a finished download is put in its place here too, Settings may be long closed
+            if (ears == "checking") return@runOnUiThread invoke.reject("Meine eigenen Ohren sind gleich fertig. Versuch es in ein paar Sekunden noch einmal.")
+            if (ears != "ready" || !SpeechRules.knows(args.lang)) return@runOnUiThread android(invoke, args)
+            runCatching { recognizer?.cancel() }
             turn?.end("") // a newer listen replaces it
             own.listen(args.lang.startsWith("de")) { r ->
                 r.onSuccess { invoke.resolve(JSObject().apply { put("text", it) }) }.onFailure {
-                    val why = (it as? OwnEars.Deaf)?.message ?: "Meine eigenen Ohren haben nicht funktioniert."
-                    if (args.offline) invoke.reject(why) else android(invoke, args)
+                    // Never on to Android's recognizer: with its own ears no sound goes to Google.
+                    invoke.reject((it as? OwnEars.Deaf)?.message ?: "Meine eigenen Ohren haben gerade nicht funktioniert. Versuch es noch einmal.")
                 }
             }
         }
     }
 
-    /** With Android's recognizer: until its own ears are loaded, or when they fail. Main thread. */
+    /** With Android's recognizer: until its own ears are loaded. Main thread. */
     private fun android(invoke: Invoke, args: ListenArgs) {
         own.stop()
         if (args.offline && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)))
@@ -447,7 +453,8 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         val dir = parts() ?: return invoke.reject("Dieses Tablet hat dafür keinen Speicher.")
         if (checking || own.ready()) return invoke.resolve()
         giveUp(false)
-        if (dir.parentFile!!.usableSpace < SpeechFiles.SIZE + 500_000_000) return invoke.reject("Dafür brauche ich gut 1 GB freien Speicher. Mach etwas Platz und versuch es noch einmal.")
+        dir.mkdirs()
+        if (dir.usableSpace < SpeechFiles.SIZE + 500_000_000) return invoke.reject("Dafür brauche ich gut 1 GB freien Speicher. Mach etwas Platz und versuch es noch einmal.")
         val ids = SpeechFiles.PARTS.map {
             downloads.enqueue(DownloadManager.Request(Uri.parse(SpeechFiles.FROM + it.name))
                 .setTitle("Ohren für Ultron")
@@ -461,47 +468,43 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     /** Settings ask this once a second while they show it. */
     @Command
     fun earsstatus(invoke: Invoke) {
-        val out = JSObject()
-        out.put("done", 0)
-        out.put("state", when {
-            own.ready() -> "ready"
-            checking -> "checking"
-            ids().isEmpty() -> if (kept.getBoolean("failed", false)) "failed" else "none"
-            else -> downloads.query(DownloadManager.Query().setFilterById(*ids())).use { q ->
-                var done = 0L
-                val states = ArrayList<Int>()
+        val (state, done) = progress()
+        invoke.resolve(JSObject().apply { put("state", state); put("done", done) })
+    }
+
+    /** How far the download is. A finished one is checked and put in its place. Main thread. */
+    private fun progress(): Pair<String, Double> {
+        if (checking) return "checking" to 1.0
+        val ids = ids()
+        if (ids.isEmpty()) return (if (own.ready()) "ready" else if (kept.getBoolean("failed", false)) "failed" else "none") to 0.0
+        var done = 0L
+        val states = ArrayList<Int>()
+        val at = HashMap<String, File>() // Android may have given a file another name
+        runCatching {
+            downloads.query(DownloadManager.Query().setFilterById(*ids)).use { q ->
+                fun text(column: String) = q.getString(q.getColumnIndexOrThrow(column))
                 while (q.moveToNext()) {
                     done += q.getLong(q.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                     states.add(q.getInt(q.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)))
-                }
-                out.put("done", done.toDouble() / SpeechFiles.SIZE)
-                when {
-                    states.size < SpeechFiles.PARTS.size || DownloadManager.STATUS_FAILED in states -> { giveUp(true); "failed" }
-                    states.all { it == DownloadManager.STATUS_SUCCESSFUL } -> { check(); "checking" }
-                    DownloadManager.STATUS_RUNNING in states -> "loading"
-                    else -> "waiting"
+                    Uri.parse(text(DownloadManager.COLUMN_LOCAL_URI).orEmpty()).path?.let { at[text(DownloadManager.COLUMN_URI).substringAfterLast('/')] = File(it) }
                 }
             }
-        })
-        invoke.resolve(out)
+        }.onFailure { return "waiting" to 0.0 }
+        val state = when {
+            states.size < SpeechFiles.PARTS.size || DownloadManager.STATUS_FAILED in states -> { giveUp(true); "failed" }
+            states.all { it == DownloadManager.STATUS_SUCCESSFUL } -> { check(at); "checking" }
+            DownloadManager.STATUS_RUNNING in states -> "loading"
+            else -> "waiting"
+        }
+        return state to done.toDouble() / SpeechFiles.SIZE
     }
 
-    /** Only the exact published files are ever loaded: they get their place and name after that. */
-    private fun check() {
+    /** Only the exact published files are ever loaded: once all are right they get their place and name. */
+    private fun check(at: Map<String, File>) {
         checking = true
         files.execute {
-            val from = parts()
-            val to = own.folder
-            val ok = try {
-                from != null && to != null && (to.isDirectory || to.mkdirs()) && SpeechFiles.PARTS.all { p ->
-                    val sha = MessageDigest.getInstance("SHA-256")
-                    File(from, p.name).inputStream().use { f ->
-                        val buf = ByteArray(1 shl 20)
-                        while (true) { val n = f.read(buf); if (n < 0) break; sha.update(buf, 0, n) }
-                    }
-                    sha.digest().joinToString("") { "%02x".format(it) } == p.sha256 && File(from, p.name).renameTo(File(to, p.name))
-                }
-            } catch (_: Exception) { false }
+            val ok = runCatching { SpeechFiles.settle(at, own.folder!!) }.getOrDefault(false)
+            if (!ok) own.folder?.deleteRecursively()
             giveUp(!ok)
             checking = false
         }
@@ -524,11 +527,19 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         const val AGAIN = "again-"
     }
 
-    override fun onDestroy() {
-        recognizer?.destroy()
-        own.close()
-        tts?.let { t -> mouth.execute { runCatching { t.shutdown() } } }
-        mouth.shutdown()
-        super.onDestroy()
+    /** The window is gone. If Android builds it anew, this plugin stays: so nothing here ends for good. */
+    override fun onDestroy(activity: AppCompatActivity) {
+        if (activity === this.activity) {
+            turn?.end("")
+            drop()
+            own.stop()
+            own.rest()
+            mouth.execute {
+                ttsReady = false // connects again when there is something to say
+                runCatching { tts?.shutdown() }
+                tts = null
+            }
+        }
+        super.onDestroy(activity)
     }
 }
