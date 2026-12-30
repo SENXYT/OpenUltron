@@ -5,6 +5,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isNo, isYes } from '../notices';
 import { onNativePhone } from '../phone';
+import { memoryHits } from '../skills';
 import { bare, type Answer, type Extra } from './types';
 import { DAYS, day0, parseDay, readWhen, sayClock, sayWhen } from './when';
 
@@ -217,10 +218,10 @@ function understand(said: string): Ask | null {
 }
 
 /** Reads, or explains why it can't. */
-async function read(from: Date, to: Date, then: (list: Event[]) => Answer): Promise<Answer> {
+async function read<A extends Answer | null>(from: Date, to: Date, then: (list: Event[]) => A): Promise<Answer | A> {
   const list = await events(from, to);
   if (list === 'none') return own(NONE);
-  if (list === 'ask') return permit(() => read(from, to, then));
+  if (list === 'ask') return permit(async () => (await read(from, to, then)) ?? own('Dazu finde ich nichts.'));
   return then(list);
 }
 const at = (e: Event) => `${sayWhen(new Date(e.start), e.allDay)}${e.place ? `, ${clean(e.place)}` : ''}`;
@@ -258,6 +259,7 @@ export const calendar: Extra = {
         const text = `${e.title} ${e.place ?? ''}`.toLowerCase();
         return want.every((w) => text.includes(w));
       });
+      if (!found.length && memoryHits(said).length) return null; // you told Ultron himself once
       if (!found.length) return own(`${upper(clean(ask.what))} finde ich im kommenden Jahr nicht in deinem Kalender.`);
       return own(`${clean(found[0].title)}: ${at(found[0])}.`);
     });

@@ -6,7 +6,7 @@ import { cleanRead, eventsIn, linesOf, READ_ASK, type Aim, type Found } from '..
 import { addTasks } from '../../lib/extras/tasks';
 import type { Answer } from '../../lib/extras/types';
 import { sayWhen } from '../../lib/extras/when';
-import { copyText } from '../../lib/write';
+import { copyText, write } from '../../lib/write';
 import type { PageProps } from './ExtraPage';
 import { Frame } from './Frame';
 import { PenPad, picture, type Line } from './PenPad';
@@ -24,7 +24,7 @@ async function photo(file: File): Promise<string> {
   return c.toDataURL('image/jpeg', 0.88);
 }
 
-export default function ReadPage({ arg, onClose, ai, gemma, show, ask }: PageProps) {
+export default function ReadPage({ arg, onClose, ai, gemma, show }: PageProps) {
   const [lines, setLines] = useState(kept.lines);
   const [shot, setShot] = useState('');
   const [text, setText] = useState(kept.text);
@@ -103,7 +103,7 @@ export default function ReadPage({ arg, onClose, ai, gemma, show, ask }: PagePro
           {aim === 'text' && (
             <div className="xp-line">
               <button className="xp-btn go" onClick={() => void copyText(text).then((ok) => setNote(ok ? 'Kopiert.' : 'Kopieren ging nicht.'))}><Copy size={20} aria-hidden />Kopieren</button>
-              <button className="xp-btn" onClick={() => (onClose(), ask(`Schreib in Notes: ${text}`))}><FileText size={20} aria-hidden />In Notes schreiben</button>
+              <button className="xp-btn" disabled={busy} onClick={() => { setBusy(true); void write({ app: 'notes', text }, async () => '', new AbortController().signal).then((r) => (setBusy(false), setNote(r.said))); }}><FileText size={20} aria-hidden />In Notes schreiben</button>
             </div>
           )}
           {aim === 'tasks' && (todo.length ? (

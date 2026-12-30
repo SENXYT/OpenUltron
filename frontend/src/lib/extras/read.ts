@@ -7,7 +7,7 @@ export type Aim = 'text' | 'tasks' | 'events';
 const WRITING = String.raw`(?:(?:meine|die|diese|eine) )?(?:hand(?:geschriebene[nrs]?|schriftlichen?) (?:notiz(?:en)?|text|zettel|liste)|handschrift(?!proben))`;
 const NOTE = String.raw`(?:(?:den|meinen|diesen|einen) (?:notiz)?zettel|(?:die|meine) mitschrift)`;
 const READ = [
-  new RegExp(String.raw`^(?:lies|lese|erkenne?|entziffere?) (?:mir )?(?:mal )?(?:${WRITING}|${NOTE})(?: (?:ab|vor|bitte))*$`, 'iu'),
+  new RegExp(String.raw`^(?:lies|lese|erkenne?|entziffere?) (?:(?:mir|mal|bitte) )*(?:${WRITING}|${NOTE})(?: (?:ab|vor|bitte))*$`, 'iu'),
   new RegExp(String.raw`^${WRITING} (?:lesen|erkennen|entziffern|umwandeln|abtippen)$`, 'iu'),
   new RegExp(String.raw`^(?:kannst du|könntest du|ich will|ich möchte) (?:bitte |mal )?(?:${WRITING}|${NOTE})(?: in (?:text|aufgaben|termine))? (?:lesen|erkennen|entziffern|umwandeln|abtippen)$`, 'iu'),
   new RegExp(String.raw`^(?:wandle|wandel|verwandle|mach|mache|tipp|tippe) (?:bitte |mal )?(?:aus )?(?:${WRITING}|${NOTE})(?: (?:in|zu))?(?: (?:einen |eine )?(?:text|aufgaben?|termine?|liste))?(?: (?:um|ab))?$`, 'iu'),
