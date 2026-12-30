@@ -38,7 +38,7 @@ fn main() {
                 "ultronlive",
                 plugin(&["state", "start", "stop", "set", "awake", "woken", "ready", "busy", "allowOrb", "front"]),
             )
-            .plugin("ultronshare", plugin(&["save", "share"]))
+            .plugin("ultronshare", plugin(&["save", "share", "file", "folder", "letgo", "shots"]))
             .plugin("ultroncalendar", plugin(&["state", "allow", "events", "calendars", "add"]))
             .plugin("ultronremind", plugin(&["state", "allow", "list", "put", "remove", "next", "here", "schedule", "unschedule"]))
             .plugin("ultronpen", plugin(&["circle", "next", "halt", "show", "listen"]))

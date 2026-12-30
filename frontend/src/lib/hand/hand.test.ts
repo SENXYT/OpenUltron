@@ -323,6 +323,18 @@ describe('cursive', () => {
 });
 
 describe('pdf', () => {
+  it('can end with photos, each with an entry in the index', async () => {
+    const jpeg = Uint8Array.from([255, 216, 1, 2, 3, 255, 217]);
+    const file = await pdf(3, (i) => (i ? { jpeg, w: 400, h: 300, margin: 10 } : ''));
+    const text = Array.from(file, (b) => String.fromCharCode(b)).join('');
+    const at = Number(/startxref\n(\d+)\n/.exec(text)![1]);
+    const rows = [...text.slice(at).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+    expect(rows).toHaveLength(2 + 3 * 2 + 2);
+    rows.forEach((pos, i) => expect(text.slice(pos).startsWith(`${i + 1} 0 obj\n`)).toBe(true));
+    expect(text).toContain(`/Size ${rows.length + 1} `);
+    expect(text.match(/\/XObject << \/P (\d+) 0 R >>/g)).toEqual(['/XObject << /P 9 0 R >>', '/XObject << /P 10 0 R >>']);
+    expect(text.split('/Filter /DCTDecode /Length 7 >>')).toHaveLength(3);
+  });
   it('has a page for each page, and an index that finds every object', async () => {
     const out = go('Hallo Welt\n'.repeat(40));
     const file = await pdf(out.pages.length, (i) => commands(out.pages[i], { paper: 'squared', color: '#1c3f94', pen: 0.5 }));

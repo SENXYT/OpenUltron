@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CalendarDays, Plus, Trash2 } from 'lucide-react';
+import { BookOpenCheck, CalendarDays, Plus, Trash2 } from 'lucide-react';
 import { addTasks, DUE, readTasks, sayDue, saveTasks, stamp, type Task } from '../../lib/extras/tasks';
 import type { PageProps } from './ExtraPage';
 import { Drop, Frame, Sure } from './Frame';
@@ -23,7 +23,7 @@ function Due({ task, onSet }: { task: Task; onSet: (due?: string) => void }) {
   );
 }
 
-export default function TasksPage({ onClose }: PageProps) {
+export default function TasksPage({ onClose, show }: PageProps) {
   const [list, setList] = useState(readTasks);
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
@@ -52,6 +52,7 @@ export default function TasksPage({ onClose }: PageProps) {
             )}
           </span>
         </label>
+        {!t.done && t.subject && <button className="xp-ico" onClick={() => show('homework', t.id)} aria-label={`Hausaufgabe „${t.text}“ öffnen`}><BookOpenCheck size={20} /></button>}
         {!t.done && <button className="xp-ico" onClick={() => setDating(dating === t.id ? '' : t.id)} aria-expanded={dating === t.id} aria-label={`Datum für „${t.text}“`}><CalendarDays size={20} /></button>}
         <Drop name={t.text} onYes={() => keep(readTasks().filter((x) => x.id !== t.id))} />
       </div>

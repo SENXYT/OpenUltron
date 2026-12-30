@@ -358,9 +358,12 @@ export const LOOK_SAID = { orb: 'Zurück zur Kugel.', humanoid: 'Ich wechsle in 
 
 type Msg = { role: string; content: string };
 /** Standalone phone: put the camera picture into the last question (OpenAI image format). */
-export function withImage(messages: Msg[], image: string | null): object[] {
-  if (!image || !messages.length) return messages;
+/** One picture is what the camera sees. A list is what the question itself says it is: pages of a book, a board. */
+export type Pictures = string | string[] | null;
+export function withImage(messages: Msg[], image: Pictures): object[] {
+  if (!image?.length || !messages.length) return messages;
   const last = messages[messages.length - 1];
+  if (Array.isArray(image)) return [...messages.slice(0, -1), { role: last.role, content: [{ type: 'text', text: last.content }, ...image.map((url) => ({ type: 'image_url', image_url: { url } }))] }];
   const text =
     `${last.content}\n\n(This picture is what my phone camera sees right now. Answer from it. Name things exactly, ` +
     'read any text, and say so if you cannot tell. If two pictures are side by side, they are my back and front cameras.)';

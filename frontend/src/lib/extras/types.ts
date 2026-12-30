@@ -2,14 +2,15 @@
  * The extras (phase 6): each is a module of its own in this folder, listed in index.ts. An extra hears a sentence, does its job on the
  * tablet and answers in one or two short German sentences. It can ask back: then it gets your next sentence as well.
  */
-export type PageId = 'diary' | 'tasks' | 'read' | 'reminders' | 'dock' | 'calendar';
+export type PageId = 'diary' | 'tasks' | 'read' | 'reminders' | 'dock' | 'calendar' | 'homework' | 'board';
 
 export type Ctx = {
   /** You said "privat", or this chat is private: only Gemma may see it, and nothing goes online. */
   own: boolean;
   signal: AbortSignal;
-  /** Asks an AI for plain text; '' when none answered. own: only Gemma on the tablet. image: a data URL. Never throws. */
-  ai(ask: string, o?: { own?: boolean; image?: string }): Promise<string>;
+  /** Asks an AI for plain text; '' when none answered. own: only Gemma on the tablet. image: a data URL, or up to 5.
+   * smart: the clever models, with time to think. failed: why there was nothing. Never throws. */
+  ai(ask: string, o?: { own?: boolean; image?: string | string[]; smart?: boolean; signal?: AbortSignal; failed?: (why: string) => void }): Promise<string>;
   /** What you two said last, one line each; without what is private, unless only Gemma gets to see it. */
   talk?(): string;
   /** Is Gemma on the tablet and ready? */

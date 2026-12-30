@@ -7,7 +7,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { isTauri } from './api';
 import { AiError, counted, pause, restsUntil, worked } from './limits';
 import { CLOUDS, FREE, orderOf, type Provider } from './models';
-import { withImage, type PhoneLink } from './phone';
+import { withImage, type PhoneLink, type Pictures } from './phone';
 import { clearVaultPcKeys, readVaultPcKeys, writeVaultPcKeys, type VaultPcKeys } from './vault';
 
 export { FREE, type Provider };
@@ -93,11 +93,17 @@ export const setProven = (id: string, ok: boolean): void =>
 /** Is Gemma the first one asked? */
 export const gemmaFirst = (link: PhoneLink): boolean => orderOf(link.order)[0] === 'gemma';
 
+/** Those that see, the clever ones first. */
+const cleverest = (c: { sees: string[]; smart?: string[] }) => {
+  const rank = (m: string) => (c.smart?.includes(m) ? c.smart.indexOf(m) : 99);
+  return [...c.sees].sort((a, b) => rank(a) - rank(b));
+};
+
 /**
  * Everything that may answer, in your order. Your own key wins over the PC's. Never a paid AI you didn't switch on.
  * pilot: only those that steer apps reliably, and never Gemma. smart: the clever models first, with more thinking.
  */
-export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: string | null, gemma: boolean, extra: object = {}, pilot = false, smart = false): Route[] {
+export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: Pictures, gemma: boolean, extra: object = {}, pilot = false, smart = false): Route[] {
   const proven = pilot ? provenPilots() : [];
   const make = (name: string, o: Other, more: object = {}): CloudRoute => {
     const body: Record<string, unknown> = { ...extra, ...more, model: o.model, messages: withImage(messages, image) };
@@ -113,7 +119,7 @@ export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: stri
     const c = CLOUDS[p];
     const key = link[p] || pc[p];
     if (!key) return [];
-    const models = pilot ? [...new Set([...(c.drives ?? []), ...c.text.filter((m) => proven.includes(`${c.name} ${m}`))])] : image ? c.sees : (smart && c.smart) || c.text;
+    const models = pilot ? [...new Set([...(c.drives ?? []), ...c.text.filter((m) => proven.includes(`${c.name} ${m}`))])] : image?.length ? (smart && Array.isArray(image) ? cleverest(c) : c.sees) : (smart && c.smart) || c.text;
     return models.map((model) => make(c.name, { base: c.base, key, model }, { ...c.more, ...(smart && c.smartMore), ...c.tune?.[model], ...(smart && c.smartTune?.[model]) }));
   };
   const other = link.cloudKey ? make('Deine KI', { base: link.cloudBase, key: link.cloudKey, model: link.cloudModel }) : pc.other && make('KI vom PC', pc.other);
@@ -217,7 +223,8 @@ async function* web(url: string, key: string, body: string, signal: AbortSignal)
 }
 
 /** Gemma's request: the rules, the talk so far (its memory is small: the last 8 lines), the question. */
-export function gemmaArgs(messages: Msg[], image: string | null) {
+export function gemmaArgs(messages: Msg[], pictures: Pictures) {
+  const image = Array.isArray(pictures) ? pictures[0] : pictures; // it sees one at a time
   const talk = messages.filter((m) => m.role !== 'system');
   return {
     system: messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n'),
@@ -232,12 +239,12 @@ const PATIENCE = 20_000; // a cloud that says nothing for this long hands over t
 const handless = new Set<string>(); // models that refused a request with tools
 
 /** Its words as they come. With *hands* it may ask for tools: *hands.calls* is filled at the end, then '' comes. */
-export async function* answer(route: Route, messages: Msg[], image: string | null, signal: AbortSignal, hands?: { tools: object[]; calls: Call[] }): AsyncGenerator<string> {
+export async function* answer(route: Route, messages: Msg[], image: Pictures, signal: AbortSignal, hands?: { tools: object[]; calls: Call[] }, patience = PATIENCE): AsyncGenerator<string> {
   counted(route.name);
   if (!('url' in route)) return yield* native('gemma', gemmaArgs(messages, image), signal);
   const quiet = new AbortController();
   // Until the first word, and between two words: a stream that stands still would hang here for good.
-  const watch = () => setTimeout(() => quiet.abort(new Error('slow')), PATIENCE);
+  const watch = () => setTimeout(() => quiet.abort(new Error('slow')), patience);
   let timer = watch();
   const both = AbortSignal.any([signal, quiet.signal]);
   const armed = hands && hands.tools.length && !handless.has(route.id) ? hands : null;
@@ -284,7 +291,7 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
     // Some models take no tools: then without, and from now on at once.
     if (armed && !spoke && !signal.aborted && e instanceof AiError && (e.status === 400 || e.status === 404 || e.status === 422)) {
       clearTimeout(timer);
-      yield* answer(route, messages, image, signal);
+      yield* answer(route, messages, image, signal, undefined, patience);
       handless.add(route.id);
       return;
     }
@@ -300,9 +307,10 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
 export type Said = { route: Route; text: string; calls: Call[] };
 type Race = {
   ask: (r: Route) => Msg[];
-  image: string | null;
+  image: Pictures;
   signal: AbortSignal;
   hedge: number; // ms until the next one is asked too
+  patience?: number; // ms of silence until it counts as gone
   tools?: object[];
   asked?: (r: Route) => void;
   failed: (r: Route, e: unknown) => void; // null: it said nothing
@@ -320,7 +328,7 @@ export async function* race(all: Route[], o: Race): AsyncGenerator<Said> {
     o.asked?.(route);
     const stop = new AbortController();
     const calls: Call[] = [];
-    const it = answer(route, o.ask(route), o.image, AbortSignal.any([o.signal, stop.signal]), o.tools?.length ? { tools: o.tools, calls } : undefined);
+    const it = answer(route, o.ask(route), o.image, AbortSignal.any([o.signal, stop.signal]), o.tools?.length ? { tools: o.tools, calls } : undefined, o.patience);
     const r = { route, stop, calls, it } as Runner;
     r.first = it.next().then((got) => ({ r, got }), (e: unknown) => ({ r, e }));
     running.add(r);
