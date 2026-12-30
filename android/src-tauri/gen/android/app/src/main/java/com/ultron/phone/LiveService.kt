@@ -38,6 +38,8 @@ class LiveService : Service() {
     private var away = false // the page has the microphone, or may take it any moment
     private var pageAt = 0L // it last said so
     private var taken = false // another app has the microphone
+    private var veiled = false // the pen circle takes a picture: without the orb
+    private var asked = false // the pen circle has a question for you
     private var note = ""
     var broken = false // the wake word gave up
         private set
@@ -76,6 +78,7 @@ class LiveService : Service() {
         orb = LiveOrb(this, { event("orb") }) { choice ->
             when (choice) {
                 LiveOrb.OPEN -> openApp()
+                LiveOrb.CIRCLE -> PenCircle.begin(this, false)
                 LiveOrb.HIDE -> { Live.choose(this, false, null); refresh() }
                 LiveOrb.OFF -> { Live.want(this, false); end() }
             }
@@ -120,6 +123,7 @@ class LiveService : Service() {
     // ------------------------------------------------------- what the page says
     fun set(look: String?) {
         if (look != null) this.look = look
+        if (look == "listen") asked = false // it listens already
         if (away) hold()
         refresh()
     }
@@ -134,6 +138,7 @@ class LiveService : Service() {
     }
 
     fun ready() {
+        if (asked && MainActivity.current != null && !Live.locked(this)) return event("orb") // it has asked: now you, as if you had tapped the orb
         away = false
         letSleep()
         main.removeCallbacks(patience)
@@ -155,7 +160,19 @@ class LiveService : Service() {
     /** The page has just been hidden: while it works for you it stays awake. */
     fun nudge() { if (away) MainActivity.current?.work(true) }
 
-    private val patience = Runnable { ready() }
+    private val patience = Runnable { asked = false; ready() }
+
+    /** The pen circle: the page gets work, maybe over another app. It says ready itself. */
+    fun think() {
+        look = "think"
+        hold()
+        refresh()
+    }
+
+    /** The page is about to ask you something: once it is done, it listens. */
+    fun listenNext() { asked = true }
+
+    fun veil(on: Boolean) { veiled = on; refresh() }
 
     // With the screen off nothing else keeps the processor awake between your question and the answer.
     private val cpu by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ultron:answer").apply { setReferenceCounted(false) } }
@@ -163,6 +180,7 @@ class LiveService : Service() {
 
     // --------------------------------------------------- what the page is told
     private fun event(by: String) {
+        asked = false
         hold()
         look = "listen" // you see at once that it heard you
         refresh()
@@ -203,7 +221,7 @@ class LiveService : Service() {
         val locked = Live.locked(this)
         val bright = getSystemService(PowerManager::class.java).isInteractive
         MainActivity.current?.stayOn(Live.awake && !locked)
-        if (Live.orb(this) && !locked && bright && MainActivity.current?.shown != true && Settings.canDrawOverlays(this)) orb.show(look, Live.awake) else orb.hide()
+        if (Live.orb(this) && !veiled && !locked && bright && MainActivity.current?.shown != true && Settings.canDrawOverlays(this)) orb.show(look, Live.awake) else orb.hide()
         if (MainActivity.current?.shown == true) manager().cancel(HINT)
         val line = line()
         if (line != note) {
