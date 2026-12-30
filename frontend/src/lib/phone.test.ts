@@ -127,6 +127,11 @@ describe('withImage', () => {
     expect(out[1].content).toMatchObject([{ type: 'text' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,x' } }]);
     expect(msgs[1].content).toBe('What is this?');
   });
+  it('sends a list of pictures in their order, with your words alone', () => {
+    const out = withImage(msgs, ['data:1', 'data:2']) as { content: unknown }[];
+    expect(out[1].content).toEqual([{ type: 'text', text: 'What is this?' }, { type: 'image_url', image_url: { url: 'data:1' } }, { type: 'image_url', image_url: { url: 'data:2' } }]);
+    expect(withImage(msgs, [])).toBe(msgs);
+  });
   it('sends plain text without a picture', () => expect(withImage(msgs, null)).toBe(msgs));
 });
 

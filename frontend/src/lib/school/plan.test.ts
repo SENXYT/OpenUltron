@@ -110,3 +110,12 @@ describe('the note for an AI', () => {
     expect(schoolNote()).toBe('');
   });
 });
+
+it('homework you deleted from your list is not open any more', async () => {
+  const { readTasks, saveTasks } = await import('../extras/tasks');
+  const s = { at: 1, lessons: [], exams: [], notes: [], homework: [{ id: '7', subject: 'M', due: '2099-01-08', given: '', text: 'S. 42', done: false }] } as unknown as Parameters<typeof openHomework>[1];
+  expect(openHomework(new Date(), s)).toHaveLength(1);
+  saveTasks([...readTasks(), { id: 'untis-7', text: 'S. 42', at: 1, subject: 'Mathematik', untis: '7' }]);
+  saveTasks(readTasks().filter((t) => t.id !== 'untis-7'));
+  expect(openHomework(new Date(), s)).toHaveLength(0);
+});

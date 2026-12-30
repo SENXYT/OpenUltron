@@ -39,12 +39,12 @@ const and = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join
 /** "Du hast noch 3 Aufgaben: …" For the morning brief too. '' when nothing is open. */
 export function sayTasks(list = openTasks()): string {
   if (!list.length) return '';
-  const some = list.slice(0, 6).map((t) => t.text);
+  const some = list.slice(0, 6).map((t) => (t.text.length > 90 ? `${t.text.slice(0, 90).replace(/\s+\S*$/, '')} …` : t.text)); // homework can be long
   return `${list.length === 1 ? 'Auf deiner Liste steht noch' : `Auf deiner Liste stehen noch ${list.length} Sachen`}: ${and(some)}${list.length > 6 ? ' und mehr' : ''}.`;
 }
 
 /** "bis morgen", "bis Freitag, 8. Januar um 18 Uhr" */
-export const sayDue = (due: string): string => `bis ${sayWhen(new Date(due.includes('T') ? due : `${due}T00:00`), !due.includes('T'))}`;
+export const sayDue = (due: string): string => `bis ${sayWhen(new Date(due.includes('T') ? due : `${due}T00:00`), !due.includes('T')).replace(/^am /, '')}`;
 
 const LIST = String.raw`(?:(?:die|der|den|meine[rn]?|unsere[r]?|deine[r]?) )?(?:(?:aufgaben|einkaufs|erledigungs|to[- ]?do[- ]?|merk)[- ]?liste|liste|einkaufszettel|aufgaben|to[- ]?dos?)`;
 const ADD = [

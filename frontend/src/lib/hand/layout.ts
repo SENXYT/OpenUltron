@@ -65,6 +65,39 @@ const SAME = 'cosuvwxz'; // these capitals look like the small letter, only bigg
 const BIGGER = (LINES.base - LINES.top) / (LINES.base - LINES.mid);
 export const DASH = '–'; // made from your hyphen
 
+/** Signs of a calculation that you never wrote: small and high (or low) from your own digits, the rest drawn from lines. */
+const RAISED: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁺': '+', '⁻': '-', '⁽': '(', '⁾': ')', 'ⁿ': 'n' };
+const LOWERED: Record<string, string> = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9' };
+/** What you have to write for it. */
+const origin = (c: string) => RAISED[c] ?? LOWERED[c] ?? (c === '·' ? '.' : c);
+type XY = [x: number, y: number];
+const arc = (n: number, f: (t: number) => XY): XY[] => Array.from({ length: n + 1 }, (_, i) => f((i / n) * 2 * Math.PI));
+const wave = (y: number): XY[] => arc(8, (t) => [0.2 * (t / 6.283), y - 0.025 * Math.sin(t)]);
+const SIGNS: Record<string, XY[][]> = {
+  '×': [[[0, -0.22], [0.15, -0.06]], [[0.15, -0.22], [0, -0.06]]],
+  '<': [[[0.18, -0.27], [0, -0.15], [0.18, -0.03]]],
+  '>': [[[0, -0.27], [0.18, -0.15], [0, -0.03]]],
+  '≤': [[[0.18, -0.32], [0, -0.21], [0.18, -0.1]], [[0, -0.02], [0.18, -0.02]]],
+  '≥': [[[0, -0.32], [0.18, -0.21], [0, -0.1]], [[0, -0.02], [0.18, -0.02]]],
+  '≠': [[[0, -0.19], [0.2, -0.19]], [[0, -0.1], [0.2, -0.1]], [[0.15, -0.29], [0.05, 0]]],
+  '≈': [wave(-0.19), wave(-0.1)],
+  '±': [[[0.09, -0.29], [0.09, -0.09]], [[0, -0.19], [0.18, -0.19]], [[0, -0.02], [0.18, -0.02]]],
+  '→': [[[0, -0.15], [0.32, -0.15]], [[0.22, -0.22], [0.32, -0.15], [0.22, -0.08]]],
+  '⇒': [[[0, -0.18], [0.27, -0.18]], [[0, -0.1], [0.27, -0.1]], [[0.2, -0.25], [0.33, -0.14], [0.2, -0.03]]],
+  '√': [[[0, -0.16], [0.04, -0.2], [0.1, 0], [0.2, -0.46], [0.34, -0.46]]],
+  '°': [arc(12, (t) => [0.04 + 0.04 * Math.cos(t), -0.42 + 0.04 * Math.sin(t)])],
+  'π': [[[0, -0.27], [0.25, -0.27]], [[0.08, -0.27], [0.05, 0]], [[0.17, -0.27], [0.17, -0.04], [0.21, 0]]],
+  '∞': [arc(24, (t) => [0.15 + (0.15 * Math.cos(t)) / (1 + Math.sin(t) ** 2), -0.14 + (0.2 * Math.sin(t) * Math.cos(t)) / (1 + Math.sin(t) ** 2)])],
+  '^': [[[0, -0.36], [0.06, -0.46], [0.12, -0.36]]],
+};
+/** Points close enough together to be bent like ink. */
+const drawn = (lines: XY[][]): Shape =>
+  shape(lines.map((l) => l.flatMap(([x, y], i) => {
+    const [a, b] = l[i - 1] ?? [x, y];
+    const n = i ? Math.max(1, Math.round(Math.hypot(x - a, y - b) / 0.02)) : 1;
+    return Array.from({ length: n }, (_, j) => ({ x: a + ((x - a) * (j + 1)) / n, y: b + ((y - b) * (j + 1)) / n, k: 0.9 }));
+  })));
+
 export type Entry = { shapes: Shape[]; as?: string }; // as: what stands in for a character you haven't written
 export type Font = { get(c: string): Entry | null; space: number };
 
@@ -84,6 +117,10 @@ export function makeFont(samples: Samples): Font {
   };
   const make = (c: string): Entry | null => {
     const small = c.toLowerCase();
+    if (RAISED[c]) return from(RAISED[c], '', (s) => lift(scale(s, 0.6), 0.24));
+    if (LOWERED[c]) return from(LOWERED[c], '', (s) => lift(scale(s, 0.6), -0.08));
+    if (c === '·') return from('.', '', (s) => lift(s, 0.14));
+    if (SIGNS[c]) return { shapes: [drawn(SIGNS[c])] };
     if (c === DASH) return from('-', '', (s) => change(s, (p) => ({ ...p, x: p.x * (s.w < 0.16 ? 2 : 1.5) })));
     if (c === '-') return { shapes: [shape([Array.from({ length: 9 }, (_, i) => ({ x: i * 0.018, y: -0.13 - Math.sin(i / 3) * 0.004, k: 0.9 }))])], as: 'einen geraden Strich' };
     if (c === 'ß') return from('s', 'ss', (s) => beside(s, s, 0.09));
@@ -261,7 +298,8 @@ export function write(text: string, font: Font, look: Look): Written {
       const loose = 1 + much * (0.13 * looser(n) + 0.09 * noise());
       const from = before ? ends(before) + room(loose) : 0;
       if (!entry) {
-        (ALL.includes(char) ? missing : unknown).add(char);
+        const need = origin(char);
+        (ALL.includes(need) ? missing : unknown).add(need);
         const gap: Gap = { char, x: from, y: 0, w: size * (char === char.toLowerCase() ? 0.28 : 0.38) };
         glyphs.push(gap);
         before = gap;

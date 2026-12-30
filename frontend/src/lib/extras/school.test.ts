@@ -99,7 +99,7 @@ describe('answers', () => {
     ['Wann schreibe ich Mathe?', 'Deine nächste Klausur ist Mathematik am Mittwoch, 20. Januar.'],
     ['Welche Klausuren stehen an?', '2 Klausuren stehen an: Deutsch am Freitag, 15. Januar, um 8 Uhr. Mathematik am Mittwoch, 20. Januar.'],
     ['Schreibe ich morgen eine Klausur?', 'Morgen steht keine Klausur in WebUntis.'],
-    ['Welche Hausaufgaben habe ich auf?', 'Du hast 2 Hausaufgaben auf. Mathematik, bis morgen: S. 42 Nr. 3. Deutsch, bis am Montag, 11. Januar: Gedicht lernen.'],
+    ['Welche Hausaufgaben habe ich auf?', 'Du hast 2 Hausaufgaben auf. Mathematik, bis morgen: S. 42 Nr. 3. Deutsch, bis Montag, 11. Januar: Gedicht lernen.'],
     ['Was habe ich für morgen auf?', 'Du hast eine Hausaufgabe auf. Mathematik, bis morgen: S. 42 Nr. 3.'],
     ['Was haben wir in Englisch auf?', 'Du hast keine offenen Hausaufgaben in Englisch.'],
     ['Wann habe ich wieder Schule?', 'Schule hast du wieder morgen, ab 8 Uhr 45.'],
@@ -124,7 +124,7 @@ describe('answers', () => {
 
   it('counts homework you told, and leaves out what you ticked off', async () => {
     saveTasks([{ id: 't', text: 'Vokabeln', at: 1, subject: 'Englisch', due: '2027-01-08' }, { id: 'u', text: 'x', at: 1, untis: 'a', done: 5 }]);
-    expect(await say('Welche Hausaufgaben habe ich auf?')).toBe('Du hast 2 Hausaufgaben auf. Englisch, bis morgen: Vokabeln. Deutsch, bis am Montag, 11. Januar: Gedicht lernen.');
+    expect(await say('Welche Hausaufgaben habe ich auf?')).toBe('Du hast 2 Hausaufgaben auf. Englisch, bis morgen: Vokabeln. Deutsch, bis Montag, 11. Januar: Gedicht lernen.');
   });
 
   it('says what the school does not give out', async () => {

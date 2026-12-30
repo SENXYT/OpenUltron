@@ -64,7 +64,7 @@ export function DayCard({ s, date, now, onDay }: { s: School; date: string; now:
   );
 }
 
-function Work({ s, now }: { s: School; now: Date }) {
+function Work({ s, now, onOpen }: { s: School; now: Date; onOpen: (task: string) => void }) {
   const work = openHomework(now, s);
   const exams = comingExams(now, s);
   const hidden = (what: RegExp) => s.notes.some((n) => what.test(n));
@@ -73,7 +73,7 @@ function Work({ s, now }: { s: School; now: Date }) {
       {(work.length > 0 || !hidden(/Hausaufgaben/)) && <h3>Hausaufgaben</h3>}
       {work.length > 0 ? (
         <ul className="xp-card" aria-label="Hausaufgaben">
-          {work.map((h) => <li key={h.id} className="xp-row"><span>{h.text}<small>{[h.subject && fullName(h.subject, s.lessons), sayDue(h.due)].filter(Boolean).join(', ')}</small></span></li>)}
+          {work.map((h) => <li key={h.id}><button className="xs-pick" onClick={() => onOpen(`untis-${h.id}`)}><span>{h.text}<small>{[h.subject && fullName(h.subject, s.lessons), sayDue(h.due)].filter(Boolean).join(', ')}</small></span><ChevronRight size={20} aria-hidden /></button></li>)}
         </ul>
       ) : (
         !hidden(/Hausaufgaben/) && <p className="xp-small">Nichts offen.</p>
@@ -197,7 +197,7 @@ export function Account({ u, busy, problem, now, onSync, onEvery, onNotes, onSig
   );
 }
 
-export default function SchoolPage({ onClose, arg }: PageProps) {
+export default function SchoolPage({ onClose, arg, show }: PageProps) {
   const [s, setS] = useState(school);
   const [u, setU] = useState<Untis | null | undefined>(undefined); // null: not on the tablet
   const [day, setDay] = useState(() => firstDay(arg, school()));
@@ -241,7 +241,7 @@ export default function SchoolPage({ onClose, arg }: PageProps) {
         {out && u.again && <p role="alert">{u.error}</p>}
         {out && <SignIn key={u.school} last={u.school} busy={busy} problem={problem} onSearch={(text) => run('Ich suche …', () => searchSchools(text))} onSignIn={(at, user, password) => enter(() => signIn(at, user, password))} onCode={(code) => enter(() => signInCode(code))} onScan={() => setScan(true)} />}
         {s && s.lessons.length > 0 && <DayCard s={s} date={day} now={now} onDay={setDay} />}
-        {s && <Work s={s} now={now} />}
+        {s && <Work s={s} now={now} onOpen={(task) => show('homework', task)} />}
         {u === null && <p className="xp-small">Bei WebUntis anmelden kannst du dich in der App auf dem Tablet oder Handy.</p>}
         {u && u.signedIn && <Account u={u} busy={busy} problem={out ? '' : problem} now={now} onSync={() => void run('Ich sehe nach …', syncNow)} onEvery={(m) => void run('', () => setEvery(m))} onSignOut={() => void run('', signOut)}
           onNotes={() => void run('', async () => {

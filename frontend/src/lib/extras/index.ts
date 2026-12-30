@@ -9,6 +9,7 @@ import { diary } from './diary';
 import { evening } from './evening';
 import { focusTime } from './focus';
 import { grades } from './grades';
+import { homework } from './homework';
 import { morning } from './morning';
 import { read } from './read';
 import { remind } from './remind';
@@ -20,7 +21,7 @@ import { dock } from './dock';
 import { week } from './week';
 
 /** The first one that answers wins. */
-const EXTRAS: Extra[] = [remind, evening, morning, diary, study, bag, week, schoolExtra, calendar, circle, read, grades, focusTime, tasks, dock, alarms];
+const EXTRAS: Extra[] = [remind, evening, morning, diary, study, bag, week, homework, schoolExtra, calendar, circle, read, grades, focusTime, tasks, dock, alarms];
 
 const PATIENCE = 3 * 60_000; // an answer that comes later belongs to something else
 const LATE = 10 * 60_000;

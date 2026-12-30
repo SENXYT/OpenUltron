@@ -117,7 +117,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                 stops[args.id] = { work.execute { conn.disconnect() } }
                 conn.instanceFollowRedirects = false // the key goes nowhere else
                 conn.connectTimeout = 10_000
-                conn.readTimeout = 30_000
+                conn.readTimeout = 75_000 // the page gives up sooner (brain.ts), homework may think for long
                 conn.requestMethod = "POST"
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")

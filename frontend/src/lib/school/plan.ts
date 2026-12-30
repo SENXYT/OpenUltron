@@ -1,5 +1,5 @@
 /** Answers from the timetable, the homework and the exams (school.ts), without an AI. What stands in them was written by the school: only ever text. */
-import { readTasks, stamp, type Task } from '../extras/tasks';
+import { readTasks, stamp, taskShelf, type Task } from '../extras/tasks';
 import { DAYS, day0 } from '../extras/when';
 import { school, type Exam, type Homework, type Lesson, type School } from './school';
 
@@ -88,9 +88,10 @@ const NONE: Lesson = { date: '', from: '', to: '', subject: '', name: '', room: 
 
 // ------------------------------------------------------------------ homework and exams
 
-/** Not done, neither in WebUntis nor on your list, and not over. The most urgent first. */
+/** Not done, neither in WebUntis nor on your list, not deleted from it, and not over. The most urgent first. */
 export function openHomework(now = new Date(), s: School | null = school(), tasks: Task[] = readTasks()): Homework[] {
-  const done = new Set(tasks.filter((t) => t.done && t.untis).map((t) => t.untis));
+  const gone = taskShelf.rows().filter((r) => 'gone' in r && r.id.startsWith('untis-')).map((r) => r.id.slice(6));
+  const done = new Set([...tasks.filter((t) => t.done && t.untis).map((t) => t.untis), ...gone]);
   return (s?.homework ?? []).filter((h) => !h.done && !done.has(h.id) && h.due >= stamp(now, false)).sort((a, b) => (a.due < b.due ? -1 : 1));
 }
 export const comingExams = (now = new Date(), s: School | null = school()): Exam[] =>

@@ -1,10 +1,11 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Dices, Download, NotebookPen, PenLine, Plus, RotateCcw, Share2, Trash2, Undo2 } from 'lucide-react';
 import { ink, outline } from '../lib/hand/ink';
-import { makeFont, PAGE, plain, write, type Paper, type Written } from '../lib/hand/layout';
+import { makeFont, PAGE, plain, type Paper, type Written } from '../lib/hand/layout';
 import { ALL, GROUPS, hintOf, MOST, nameOf, tooSmall, WANTED, type Samples, type Variant } from '../lib/hand/model';
-import { drawPage, makePdf, makePng, type Sheet } from '../lib/hand/page';
-import { base64, saveFile, shareFiles, type Out } from '../lib/hand/share';
+import { drawPage, type Sheet } from '../lib/hand/page';
+import { filesOf, hueColor, INKS, layOut, loadSettings, MOST_PAGES, readSettings, saveSettings, sheetOf, type Settings } from '../lib/hand/pages';
+import { saveFile, shareFiles, type Out } from '../lib/hand/share';
 import { deleteSamples, loadSamples, saveSample } from '../lib/hand/store';
 import { Guides, WritingField } from '../lib/hand/WritingField';
 import { useDialogFocus } from '../lib/useDialogFocus';
@@ -14,49 +15,12 @@ import { useBack } from './PhoneHud';
  * "Meine Handschrift": you write every character a few times, then any text comes out in your writing.
  * The samples stay in this app on the tablet. No AI and no network is involved anywhere in here.
  */
-type Settings = { paper: Paper; ink: Ink; hue: number; size: number; pen: number; lively: number; cursive: boolean; as: 'pdf' | 'png'; words: number; letters: number; slant: number; lines: number };
-type Ink = 'blue' | 'black' | 'red' | 'green' | 'own';
-const INKS: Record<Exclude<Ink, 'own'>, [name: string, color: string]> = { blue: ['Blau', '#1c3f94'], black: ['Schwarz', '#1b1b1d'], red: ['Rot', '#bf2418'], green: ['Grün', '#1d6b3c'] };
 const PAPERS: [Paper, string][] = [['blank', 'Leer'], ['lined', 'Liniert'], ['squared', 'Kariert']];
-const DEFAULTS: Settings = { paper: 'lined', ink: 'blue', hue: 285, size: 10, pen: 0.5, lively: 0.5, cursive: false, as: 'pdf', words: 1, letters: 1, slant: 0, lines: 1 };
 type Spacing = 'tight' | 'normal' | 'wide';
 const SPACINGS: Record<Spacing, [name: string, factor: number]> = { tight: ['Eng', 0.85], normal: ['Normal', 1], wide: ['Weit', 1.4] };
 const width = (n: number) => (n < 0.95 ? 'eng' : n > 1.05 ? 'weit' : 'normal');
-const KEY = 'ultron.hand';
 const LONGEST = 10_000; // characters
-const MOST_PAGES = 30;
-
-export function readSettings(raw: string | null): Settings {
-  let s: Partial<Settings>;
-  try {
-    s = (JSON.parse(raw ?? '{}') as Partial<Settings> | null) ?? {};
-  } catch {
-    s = {};
-  }
-  const num = (n: unknown, lo: number, hi: number, or: number) => (typeof n === 'number' && n >= lo && n <= hi ? n : or);
-  return {
-    paper: PAPERS.some(([p]) => p === s.paper) ? s.paper! : DEFAULTS.paper,
-    ink: s.ink === 'own' || Object.keys(INKS).includes(s.ink as string) ? s.ink! : DEFAULTS.ink,
-    hue: num(s.hue, 0, 359, DEFAULTS.hue),
-    size: num(s.size, 7, 18, DEFAULTS.size),
-    pen: num(s.pen, 0.2, 1.2, DEFAULTS.pen),
-    lively: num(s.lively, 0, 1, DEFAULTS.lively),
-    cursive: s.cursive === true,
-    as: s.as === 'png' ? 'png' : 'pdf',
-    words: num(s.words, 0.6, 1.4, DEFAULTS.words),
-    letters: num(s.letters, 0.4, 1.6, DEFAULTS.letters),
-    slant: num(s.slant, -0.3, 0.3, DEFAULTS.slant),
-    lines: num(s.lines, 0.85, 1.4, DEFAULTS.lines),
-  };
-}
-/** Dark enough to read on white, whatever the hue. */
-export function hueColor(h: number): string {
-  const part = (n: number) => {
-    const k = (n + h / 30) % 12;
-    return Math.round(255 * (0.34 - 0.24 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
-  };
-  return `#${part(0)}${part(8)}${part(4)}`;
-}
+export { hueColor, readSettings };
 
 let before = ''; // the text a spoken one took the place of
 let draft = ''; // your text is still there when you close this page and come back
@@ -296,7 +260,7 @@ const pad = (v: Variant[]) => [...v, ...Array.from({ length: Math.max(0, WANTED 
 // ---------------------------------------------------------------- a text in your writing
 type TextProps = { samples: Samples; words: string; none: boolean; old: string; onOld: () => void; onWords: (t: string) => void; onWrite: (chars: string[]) => void; onChars: () => void };
 function WriteText({ samples, words, none, old, onOld, onWords, onWrite, onChars }: TextProps) {
-  const [s, setS] = useState(() => readSettings(localStorage.getItem(KEY)));
+  const [s, setS] = useState(loadSettings);
   const [seed, setSeed] = useState(1);
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState('');
@@ -304,34 +268,24 @@ function WriteText({ samples, words, none, old, onOld, onWords, onWrite, onChars
   const set = (patch: Partial<Settings>) => {
     const next = { ...s, ...patch };
     setS(next);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch { /* full: only this time then */ }
+    saveSettings(next);
   };
 
   const font = useMemo(() => makeFont(samples), [samples]);
   const [text, look] = useDeferredValue(useMemo(() => [words, s] as const, [words, s]));
   const { paper, size, pen, lively, cursive, words: apart, letters, slant, lines } = look;
-  const out = useMemo(() => write(text, font, { paper, size, pen, lively, cursive, words: apart, letters, slant, lines, seed }), [text, font, paper, size, pen, lively, cursive, apart, letters, slant, lines, seed]);
+  const out = useMemo(() => layOut(text, font, { paper, size, pen, lively, cursive, words: apart, letters, slant, lines }, seed), [text, font, paper, size, pen, lively, cursive, apart, letters, slant, lines, seed]);
   // on ruled paper the lines can't come closer than the printed ones allow
   const spacings = (Object.keys(SPACINGS) as Spacing[]).filter((k) => s.paper === 'blank' || k !== 'tight');
   const spacing: Spacing = s.lines > 1 ? 'wide' : s.lines < 1 && s.paper === 'blank' ? 'tight' : 'normal';
-  const color = look.ink === 'own' ? hueColor(look.hue) : INKS[look.ink][1];
+  const { color } = sheetOf(look);
   const sheet = useMemo<Sheet>(() => ({ paper: look.paper, color, pen: look.pen }), [look.paper, color, look.pen]);
   useEffect(() => setNote(''), [out, sheet]); // it was about the text as it was
   const page = Math.min(at, out.pages.length - 1);
   const many = out.pages.length > MOST_PAGES;
   const ready = !busy && !many && !none && words.trim() !== '';
 
-  const files = async function* (): AsyncGenerator<Out> {
-    const name = `Handschrift ${stamp(new Date())}`;
-    const step = (i: number) => setBusy(`Seite ${i + 1} von ${out.pages.length} …`);
-    if (look.as === 'pdf') return yield { name: `${name}.pdf`, mime: 'application/pdf', data: await base64(new Blob([(await makePdf(out.pages, sheet, step)) as BlobPart])) };
-    for (const [i, p] of out.pages.entries()) {
-      step(i);
-      yield { name: `${name}${out.pages.length > 1 ? ` Seite ${i + 1}` : ''}.png`, mime: 'image/png', data: await base64(await makePng(p, sheet)) };
-    }
-  };
+  const files = () => filesOf(out.pages, sheet, look.as, `Handschrift ${stamp(new Date())}`, (i) => setBusy(`Seite ${i + 1} von ${out.pages.length} …`));
   const run = async (act: () => Promise<string>) => {
     setNote('');
     setBusy('Einen Moment …');
@@ -446,7 +400,7 @@ export function Lacking({ out, onWrite }: { out: Pick<Written, 'missing' | 'repl
   );
 }
 
-function Preview({ out, page, sheet }: { out: Written; page: number; sheet: Sheet }) {
+export function Preview({ out, page, sheet }: { out: Written; page: number; sheet: Sheet }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
