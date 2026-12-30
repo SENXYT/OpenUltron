@@ -37,6 +37,7 @@ import { asksScreen, goodbye, needsThought, readScreen, tools as toolsFor, TOOLS
 import { pace } from '../lib/pace';
 import { NO_WORDS, parseWriting, wording, write } from '../lib/write';
 import { handWish } from '../lib/hand/ask';
+import { loadSamples } from '../lib/hand/store';
 import { Handwriting } from '../components/Handwriting';
 import { WriteCard } from '../components/WriteCard';
 import { hydrateVault } from '../lib/vault';
@@ -1269,7 +1270,9 @@ export function UltronPage() {
         if (wish && 'what' in wish && !words.trim()) return tell(NO_WORDS);
         setHand({ text: words });
         if (behind()) await liveFront().catch(() => undefined);
-        return tell(words ? 'Hier ist dein Text in deiner Handschrift.' : 'Hier ist deine Handschrift.');
+        const known = await loadSamples().then((r) => Object.keys(r.samples).length > 0, () => true);
+        if (runId !== runIdRef.current) return;
+        return tell(known ? (words ? 'Hier ist dein Text in deiner Handschrift.' : 'Hier ist deine Handschrift.') : 'Ich kenne deine Schrift noch nicht. Schreib zuerst jedes Zeichen ein paar Mal mit dem S Pen.');
       }
       const newLook = onNativePhone() && !task && !noticed ? lookCommand(text) : null;
       if (newLook) setLook(newLook);
