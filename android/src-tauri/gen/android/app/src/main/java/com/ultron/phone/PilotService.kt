@@ -4,6 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -17,9 +20,13 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.Message
+import android.os.PersistableBundle
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.text.style.URLSpan
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -101,6 +108,16 @@ class PilotService : AccessibilityService() {
     }
 
     private fun hangUp() = calls.toList().forEach { c -> Thread { c.disconnect() }.start() }
+
+    /** The words on the screen, because you asked what is there. Same limits as Pilot: no bank, no passwords, not while locked. */
+    fun showing(): Pair<Boolean, String> {
+        if (!claim()) return false to BUSY
+        return try {
+            val seen = read()
+            if (seen.pkg.isEmpty() || seen.pkg == packageName) false to "Vorne bin nur ich. Öffne zuerst die App, die ich lesen soll, und frag mich dann dort."
+            else true to seen.text
+        } catch (e: Stopped) { false to e.message!! } catch (_: Exception) { false to "Ich konnte den Bildschirm gerade nicht lesen." } finally { running = false }
+    }
 
     /** Does the request, off the main thread. Returns what to tell the user. */
     fun fly(request: String, routes: List<PilotRoute>): String {
@@ -899,6 +916,191 @@ class PilotService : AccessibilityService() {
         SystemClock.sleep(250)
         while (SystemClock.uptimeMillis() - lastEvent < 350 && SystemClock.uptimeMillis() - t < 3000) SystemClock.sleep(50)
         check()
+    }
+
+    // ------------------------------------------------ writing where you ask (WritePlugin, WriteRules)
+    /** One job for WritePlugin. Its answer is one word; whatever stopped it is told apart here. */
+    private fun writing(gone: () -> Boolean, job: () -> String): String {
+        if (!claim()) return "busy"
+        return try {
+            if (gone()) "stopped" else job()
+        } catch (_: Stopped) {
+            // check() stops for you or the lock, everything else for a bank or password app.
+            try { check(); "blocked" } catch (_: Stopped) { if (stopped.isNotEmpty()) "stopped" else "locked" }
+        } catch (_: Exception) {
+            "failed"
+        } finally {
+            running = false
+            main.post { if (!running) hide() }
+        }
+    }
+
+    /** Puts [text] into the app called [name], or (no name) into the one in front. It never sends. */
+    fun type(name: String, text: String, gone: () -> Boolean): String = writing(gone) { typeInto(name, text) }
+
+    private fun typeInto(name: String, text: String): String {
+        if (!PilotRules.typable(text)) return "password"
+        val here = name.isEmpty()
+        var app = ""
+        if (!here) {
+            val all = apps()
+            val label = WriteRules.app(name, all.map { it.first }) ?: return "noapp"
+            app = all.first { it.first == label }.second
+            if (app == packageName) return "self"
+            guard(app)
+            show("„$label“ öffnen", listOf(STOP))
+            startActivity((packageManager.getLaunchIntentForPackage(app) ?: return "failed").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        val start = SystemClock.uptimeMillis()
+        var asked = 0L
+        while (true) {
+            if (!here && asked == 0L) settle() else check() // while it loads, its one box could be the first of several
+            val there = inFront(app)
+            val now = SystemClock.uptimeMillis()
+            if (here && !there) return "self"
+            if (there) {
+                val boxes = boxes(readOnce(), app)
+                val at = pick(boxes, here, asked > 0)
+                if (at == WriteRules.SECRET) return "password"
+                if (at != WriteRules.NONE) return insert(boxes[at], text)
+            } else if (asked == 0L && now - start > 8_000) return "failed"
+            if (asked > 0 && now - asked > 20_000) return "nofield"
+            if (asked == 0L && there && (here || now - start > 3_000)) {
+                asked = now
+                show("Tippe in das Feld, dann schreibe ich.", listOf(STOP))
+            }
+            SystemClock.sleep(250)
+        }
+    }
+
+    /** Is [app] on the screen? No name: any app but Ultron. */
+    private fun inFront(app: String) = windows.any { w ->
+        val pkg = if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) w.root?.packageName?.toString() else null
+        pkg != null && if (app.isEmpty()) pkg != packageName else pkg == app
+    }
+
+    private fun pick(boxes: List<Item>, here: Boolean = false, asked: Boolean = false) =
+        WriteRules.choose(boxes.map { WriteRules.Field(it.label, codeName(it.node), it.node.isFocused, secret(it)) }, here, asked)
+
+    /**
+     * A new note in Samsung Notes: [share] hands it the text, and Ultron looks whether it arrived. Without a share it taps "Neue Notiz"
+     * itself. Once shared it never pastes: when it can't see the text it says so ("sent") instead of writing it twice.
+     */
+    fun notes(text: String, share: Intent?, gone: () -> Boolean): String = writing(gone) {
+        show("In Notes schreiben", listOf(STOP))
+        val shared = share != null && try { startActivity(share); true } catch (_: Exception) { false }
+        if (!shared && !launch(packageManager.getLaunchIntentForPackage(WriteRules.NOTES) ?: return@writing "noapp")) return@writing "failed"
+        val unseen = if (shared) "sent" else "failed"
+        try { newNote(text, shared) ?: unseen } catch (why: Stopped) { throw why } catch (_: Exception) { unseen }
+    }
+
+    private fun newNote(text: String, shared: Boolean): String? {
+        val load = if (shared) 4_000 else 1_000
+        val end = SystemClock.uptimeMillis() + 14_000
+        var hands = 0L // off, until Notes had time to show it
+        var added = false
+        while (SystemClock.uptimeMillis() < end) {
+            SystemClock.sleep(300)
+            check()
+            if (!inFront(WriteRules.NOTES)) continue
+            val screen = readOnce()
+            val items = screen.items.filter { it.pkg == WriteRules.NOTES }
+            val now = SystemClock.uptimeMillis()
+            if (hands == 0L) hands = now + load
+            val boxes = boxes(screen, WriteRules.NOTES)
+            // On a tablet an open note has a button for the next one too: once there is a box to write in, that isn't meant.
+            val add = items.firstOrNull { it.node.isClickable && !it.node.isEditable && WriteRules.newNote(it.label, codeName(it.node)) }.takeIf { boxes.isEmpty() || !(shared || added) }
+            val shown = ArrayList<Pair<String, Boolean>>()
+            for (w in windows) w.root?.takeIf { it.packageName == WriteRules.NOTES }?.let { texts(it, shown) }
+            if ((shared || added) && WriteRules.arrived(shown, text, add != null || items.any { WriteRules.cancels(it.label) })) return "done"
+            if (now < hands) continue
+            if (add != null) {
+                if (shared && WriteRules.arrived(shown, text, false)) return null // there, or a preview: a second note would be worse
+                if (!added) { added = true; push(add.node); hands = now + load }
+                continue
+            }
+            if (!shared && !added) continue // some old note: never write into that
+            val below = boxes.filterNot { WriteRules.title(it.label, codeName(it.node)) }
+            val box = below.getOrNull(pick(below))
+            if (box != null && box.node.refresh() && content(box.node).isBlank()) return insert(box, text, paste = !shared).takeIf { it != "failed" }
+            if (shared) return null
+        }
+        return null
+    }
+
+    /** Every box you can write in, the one that has the cursor first. */
+    private fun boxes(screen: Screen, app: String): List<Item> {
+        val f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable && it.packageName != packageName && (app.isEmpty() || it.packageName == app) }
+        return listOfNotNull(f?.let { Item(it, own(it), it.packageName?.toString() ?: "") }) + screen.items.filter { it.node.isEditable && it.node.isEnabled && it.node != f && (app.isEmpty() || it.pkg == app) }
+    }
+
+    private fun secret(i: Item) = i.node.isPassword || WriteRules.passwordType(i.node.inputType) || PilotRules.secretField(i.label, codeName(i.node))
+
+    /** What is written in a box, without its grey hint. */
+    private fun content(n: AccessibilityNodeInfo): String = n.text?.toString()?.takeUnless { n.isShowingHintText || it == n.hintText?.toString() } ?: ""
+
+    private fun texts(n: AccessibilityNodeInfo, out: MutableList<Pair<String, Boolean>>, depth: Int = 0) {
+        if (depth > 40 || out.size > 400 || !n.isVisibleToUser) return
+        if (n.isEditable) out.add(content(n) to true) else (n.text ?: n.contentDescription)?.let { out.add(it.toString() to false) }
+        for (i in 0 until n.childCount) n.getChild(i)?.let { texts(it, out, depth + 1) }
+    }
+
+    /** At the cursor, or at the end. What was there stays, and Ultron reads it back. */
+    private fun insert(item: Item, text: String, paste: Boolean = true): String {
+        val n = item.node
+        guard(item.pkg)
+        if (!n.refresh()) return "failed"
+        if (secret(item)) return "password"
+        val inIt = n.isFocused
+        if (!inIt) { n.performAction(AccessibilityNodeInfo.ACTION_FOCUS); SystemClock.sleep(150); check(); if (!n.refresh()) return "failed" }
+        val old = content(n)
+        val caret = if (inIt) maxOf(n.textSelectionStart, n.textSelectionEnd) else old.length // marked words stay
+        val want = WriteRules.join(old, caret, text)
+        fun select(at: Int) = n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply { putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, at); putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, at) })
+        // Setting the text would drop pictures, links and a mail's formatting: there it is only ever pasted.
+        val styled = (n.text as? Spanned)?.run { getSpans(0, length, StyleSpan::class.java).isNotEmpty() || getSpans(0, length, URLSpan::class.java).isNotEmpty() } == true
+        val rich = old.isNotEmpty() && (styled || '\uFFFC' in old || old.length > 50_000 || onPage(n)) // Android may cut a very long text short
+        if (!rich && n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, want.all) })) {
+            val now = reread(n, old, want)
+            if (now == WriteRules.Now.THERE) { select(want.at); return "done" }
+            // A box that tells nothing may well have taken it.
+            if (now == WriteRules.Now.OTHER || old.isEmpty()) return "sent"
+        }
+        if (!paste) return "failed"
+        check()
+        if (old.isNotEmpty()) {
+            select(caret.takeIf { it in 0..old.length } ?: old.length)
+            if (!n.refresh() || n.textSelectionStart != n.textSelectionEnd) return "failed" // it would replace marked words
+        }
+        val board = getSystemService(ClipboardManager::class.java)
+        val before = try { board.primaryClip } catch (_: Exception) { null } // Android mostly keeps it from apps in the background
+        board.setPrimaryClip(ClipData.newPlainText("Ultron", want.add).apply {
+            if (android.os.Build.VERSION.SDK_INT >= 33) description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        })
+        try {
+            if (!n.performAction(AccessibilityNodeInfo.ACTION_PASTE)) return "failed"
+            return when (reread(n, old, want)) { WriteRules.Now.THERE -> "done"; WriteRules.Now.SAME -> if (old.isEmpty()) "sent" else "failed"; else -> "sent" }
+        } finally {
+            if (before != null) board.setPrimaryClip(before) else if (android.os.Build.VERSION.SDK_INT >= 28) board.clearPrimaryClip()
+        }
+    }
+
+    private fun reread(n: AccessibilityNodeInfo, old: String, want: WriteRules.Joined): WriteRules.Now {
+        var now = WriteRules.Now.SAME
+        repeat(12) {
+            SystemClock.sleep(125)
+            if (!n.refresh()) return WriteRules.Now.OTHER
+            now = WriteRules.look(old, content(n), want)
+            if (now == WriteRules.Now.THERE) return now
+        }
+        return now
+    }
+
+    /** Part of a web page, as the body of a mail is. */
+    private fun onPage(n: AccessibilityNodeInfo): Boolean {
+        var up: AccessibilityNodeInfo? = n
+        repeat(40) { if (up?.className?.contains("WebView") == true) return true; up = up?.parent ?: return false }
+        return false
     }
 
     // --------------------------------------------------------------- asking

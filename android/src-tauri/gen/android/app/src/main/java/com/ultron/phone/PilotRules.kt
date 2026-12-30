@@ -66,7 +66,7 @@ object PilotRules {
      * German for comparing: small letters, "ae" for "ä", "ss" for "ß", so LÖSCHEN is loeschen. Long German names
      * carry invisible breaks (soft hyphens) and hard spaces: gone too.
      */
-    private fun fold(text: String) = Normalizer.normalize(text, Normalizer.Form.NFC).lowercase()
+    internal fun fold(text: String) = Normalizer.normalize(text, Normalizer.Form.NFC).lowercase()
         .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
         .replace(UNSEEN, "").replace(GAP, " ").trim()
     private val UNSEEN = Regex("""[\u00AD\u200B-\u200D\u2060]""")
@@ -372,7 +372,7 @@ press enter"""
         Regex("""\b(search|find|address|url|filter|web address)\b|खोज""", RegexOption.IGNORE_CASE).containsMatchIn(it) || SEARCH_DE.containsMatchIn(fold(it))
     }
 
-    private fun words(codeName: String) =
+    internal fun words(codeName: String) =
         codeName.substringAfterLast('/').replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_.-]"), " ")
 
     private val BLOCKED = Regex(

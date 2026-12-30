@@ -3,6 +3,7 @@
  * A provider dropped a model or has a better one? Change it here, nowhere else.
  *
  * text:   for questions, tried in this order
+ * smart:  the same for questions that need thought (lib/mind.ts), with smartMore instead of more
  * sees:   for questions with a picture
  * drives: can steer other apps (Pilot). Only models that did it reliably in a test: the light ones
  *         tap at random. No entry means the AI never drives, until it passes the test in
@@ -19,10 +20,13 @@ export type Cloud = {
   name: string;
   base: string;
   text: string[];
+  smart?: string[];
+  smartMore?: object;
   sees: string[];
   drives?: string[];
   more: object;
   tune?: Record<string, object>;
+  smartTune?: Record<string, object>;
 };
 
 export const CLOUDS: Record<Provider, Cloud> = {
@@ -30,6 +34,8 @@ export const CLOUDS: Record<Provider, Cloud> = {
     name: 'Google',
     base: 'https://generativelanguage.googleapis.com/v1beta/openai',
     text: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
+    smart: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'], // flash: only about 20 free requests a day, so not for small talk
+    smartMore: { reasoning_effort: 'medium', max_tokens: 5000 },
     sees: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
     drives: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'], // lite: when flash is overloaded (issue #312)
     more: { reasoning_effort: 'low', max_tokens: 2000 }, // it can't stop thinking, and that counts as length
@@ -38,6 +44,7 @@ export const CLOUDS: Record<Provider, Cloud> = {
     name: 'NVIDIA',
     base: 'https://integrate.api.nvidia.com/v1',
     text: ['nvidia/nemotron-3.5-lightning-30b-a3b'],
+    smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
     sees: ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', 'nvidia/nemotron-3.5-super-vl-120b-a12b'],
     drives: ['nvidia/nemotron-3.5-super-vl-120b-a12b'],
     more: { reasoning_effort: 'none' }, // answer now instead of thinking silently first
@@ -46,6 +53,7 @@ export const CLOUDS: Record<Provider, Cloud> = {
     name: 'OpenRouter',
     base: 'https://openrouter.ai/api/v1',
     text: ['nvidia/nemotron-3.5-lightning:free', 'z-ai/glm-5.3:free'],
+    smart: ['z-ai/glm-5.3:free', 'nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free'],
     sees: ['google/gemma-4-26b-a4b-it:free', 'google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free'],
     drives: ['nvidia/nemotron-3.5-super-vl:free', 'z-ai/glm-5.3:free'],
     more: { reasoning_effort: 'none' },
@@ -55,6 +63,8 @@ export const CLOUDS: Record<Provider, Cloud> = {
     base: 'https://api.groq.com/openai/v1',
     text: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
     sees: ['qwen/qwen3.8-27b'],
+    smartMore: { max_tokens: 2500 },
+    smartTune: { 'openai/gpt-oss-120b': { reasoning_effort: 'medium' }, 'openai/gpt-oss-20b': { reasoning_effort: 'medium' } },
     more: { max_tokens: 1200 }, // thinking counts, and so does the whole of it towards 8,000 tokens a minute
     tune: {
       'openai/gpt-oss-120b': { reasoning_effort: 'low', include_reasoning: false },

@@ -1,3 +1,4 @@
+import { behind } from '../lib/behind';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { X } from 'lucide-react';
 import { ALLOW_CAMERA, isBlack, type Cam } from '../lib/phone';
@@ -78,14 +79,14 @@ export function PhoneVision({ cam, onCam, onExit, onAsk }: { cam: Cam; onCam: (c
   const front = useRef<HTMLVideoElement>(null);
   const [big, setBig] = useState<Side>('back');
   const [note, setNote] = useState('');
-  const [shown, setShown] = useState(!document.hidden);
+  const [shown, setShown] = useState(!behind());
   const opened = useRef(0);
   const camRef = useRef(onCam);
   camRef.current = onCam;
 
   // Leaving the app turns the cameras off; coming back turns them on again.
   useEffect(() => {
-    const f = () => setShown(!document.hidden);
+    const f = () => setShown(!behind());
     document.addEventListener('visibilitychange', f);
     return () => document.removeEventListener('visibilitychange', f);
   }, []);

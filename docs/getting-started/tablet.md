@@ -28,13 +28,45 @@ Die App heißt **Mein Ultron** und läuft neben dem Original.
 - Ist ein Gratis-Limit erreicht, antwortet die nächste KI. Später geht es von selbst zurück.
 - Oben im Bild steht, welche KI antwortet und wie viele Anfragen du heute gemacht hast. Gezählt wird nur, was diese App schickt.
 
+### Schnell oder gründlich
+
+- Kurze Fragen beantwortet eine schnelle KI. Bei schweren Fragen („Erklär mir …“, „Vergleiche …“) nimmt Ultron die klügste und denkt länger nach.
+  Umstellen: **Einstellungen > Gespräch > Nachdenken**.
+- Schweigt eine KI zu lange, fragt Ultron zusätzlich die nächste. Die erste Antwort zählt, der Zähler zählt beide.
+- Online-KIs dürfen selbst im Internet nachsehen und Harmloses tun: Timer, Wecker, Erinnerung, App öffnen, Musik, Lautstärke, Licht, sich etwas merken.
+  Haben sie gerade etwas aus dem Internet gelesen, tun sie in derselben Antwort nichts mehr auf dem Tablet.
+- **Am schnellsten** ist Groq. Schieb es nach oben, wenn dir Tempo am wichtigsten ist.
+- **Einstellungen > Info und Hilfe > Tempo** zeigt, wie lange die letzten Antworten gedauert haben.
+
+### Bildschirm lesen
+
+„Was siehst du auf meinem Bildschirm?“ oder „Fass diese Seite zusammen“: Nur dann liest Ultron den Text der App, die vorne ist, und schickt ihn an die KI.
+Dafür muss **Pilot** in Android erlaubt sein. Bank- und Passwort-Apps, Passwortfelder und ein gesperrtes Tablet liest er nie. Bilder sieht er so nicht.
+
+## Schreiben auf Ansage
+
+- „Schreib in Notes eine Einkaufsliste mit Milch, Eiern und Brot“ legt eine neue Notiz in Samsung Notes an.
+- „Schreib hier: Ich komme später“ schreibt in das Feld, in dem du gerade bist. „Schreib in WhatsApp: …“ öffnet die App. Gibt es dort mehrere Felder, tippst du kurz in das richtige.
+- „Schreib in Notes einen kurzen Text über Katzen“: Den Text denkt sich die KI aus. Deine eigenen Worte gehen an keine KI,
+  außer bei einer Liste ohne Pausen, damit sie richtig getrennt wird.
+- Für Samsung Notes reicht die App. Ist **Pilot** in Android erlaubt, schaut Ultron zusätzlich nach, ob der Text angekommen ist. Für andere Apps braucht er Pilot.
+- Gesendet wird nie etwas. In Bank-Apps und Passwortfelder schreibt er nicht. Klappt es nicht, sagt er es und zeigt den Text zum Kopieren.
+- Seltene Apps erkennt er nur so: „Schreib in der App Obsidian …“ oder mit einer Pause nach dem Namen.
+- Es entsteht immer eine neue Notiz. Eine vorhandene Liste ergänzen kann er noch nicht.
+
+## Stimme
+
+- „Sprich leiser“, „Sprich tiefer“, „Sprich langsamer“, „Sprich normal“. Oder die Regler unter **Einstellungen > Stimme und Sprache**.
+- „Leiser“ allein ändert die Lautstärke des Tablets, wie bisher.
+- „Ich brauche dich nicht mehr“ beendet das Gespräch. „Schalte dich aus“ schaltet ihn ganz aus.
+
 ## Privates bleibt auf dem Tablet
 
 - Fängt dein Satz mit „Privat“ oder „Tagebuch“ an, antwortet nur Gemma. Mit dem Schloss über dem Chat gilt das für den ganzen Chat.
 - Fragen zu Gemerktem beantwortet ebenfalls nur Gemma, außer du erlaubst es den Online-KIs in **KI und Schlüssel**.
 - Ohne Gemma sagt Ultron das und schickt nichts ins Internet.
 - **Ausnahme Sprechen:** Aus deiner Stimme macht die Spracherkennung von Android Text. Je nach Einstellung nutzt sie dafür Google-Server.
-  Willst du das nicht, tippe Privates ein. Vorgelesen wird Privates nur mit einer Stimme, die auf dem Tablet liegt.
+  Willst du das nicht, schalte unter **Stimme und Sprache** „Nur auf dem Tablet zuhören“ ein oder tippe Privates ein. Vorgelesen wird Privates nur mit einer Stimme, die auf dem Tablet liegt.
 
 ## Wie gut ist Gemma?
 

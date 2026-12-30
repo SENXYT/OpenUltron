@@ -263,8 +263,12 @@ async function web(query: string, signal: AbortSignal): Promise<string[]> {
 /** A note for the AI with what was found, '' when nothing had to be looked up. Never throws. */
 export async function facts(said: string, signal: AbortSignal): Promise<string> {
   const want = wants(said);
-  if (!want) return '';
-  const soon = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
+  return want ? lookUp(want, signal) : '';
+}
+
+/** The same for something the AI itself wants to know. */
+export async function lookUp(want: Want, signal: AbortSignal): Promise<string> {
+  const soon = AbortSignal.any([signal, AbortSignal.timeout(7_000)]);
   const day = new Date().toDateString();
   try {
     if (want.kind === 'weather') return ` Live data, ${day}. ${await weather(want.query, soon)} Give round numbers.`;

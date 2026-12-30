@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Crosshair, Ear, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage, why } from '../lib/brain';
 import { onWebPhone, type PhoneLink } from '../lib/phone';
+import { paceLine, paces } from '../lib/pace';
 import { APP_VERSION, NOTES, type Notes } from '../lib/releaseNotes';
 import { candidates, isProven, testPilot } from '../lib/pilotTest';
 import { pilotRoutes } from '../lib/pilot';
@@ -15,8 +16,8 @@ import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
  * Settings on the phone, laid out like Android's own: a short menu with the current value under
  * each name, every topic on its own page, and "About and help" last. The PC keeps its drawer.
  */
-export type SettingsPage = 'menu' | 'ai' | 'gemma' | 'other' | 'pilot' | 'live' | 'pc' | 'voice' | 'talk' | 'look' | 'about' | 'help' | 'notes';
-const PARENT: Partial<Record<SettingsPage, SettingsPage>> = { gemma: 'ai', other: 'ai', help: 'about', notes: 'about' };
+export type SettingsPage = 'menu' | 'ai' | 'gemma' | 'other' | 'pilot' | 'live' | 'pc' | 'voice' | 'talk' | 'look' | 'about' | 'help' | 'notes' | 'pace';
+const PARENT: Partial<Record<SettingsPage, SettingsPage>> = { gemma: 'ai', other: 'ai', help: 'about', notes: 'about', pace: 'about' };
 /** Where "back" goes; null closes Settings. */
 export const pageBefore = (page: SettingsPage): SettingsPage | null => (page === 'menu' ? null : PARENT[page] ?? 'menu');
 
@@ -34,6 +35,7 @@ const TITLES: Record<SettingsPage, string> = {
   about: 'Info und Hilfe',
   help: 'Was du sagen kannst',
   notes: 'Was ist neu',
+  pace: 'Tempo',
 };
 const LANGS: Record<Settings['lang'], string> = {
   'de-DE': 'Deutsch',
@@ -56,6 +58,10 @@ const HELP: [title: string, text: string, say?: string][] = [
   ['Sprechen', 'Tippe auf die Kugel und sprich, oder schreib unten.', 'Wie wird das Wetter in Köln?'],
   ['Sofortbefehle', 'Wecker, Timer, Musik, Lautstärke und Apps öffnen gehen sofort und ohne KI.', 'Stell einen Timer auf 10 Minuten'],
   ['Im Hintergrund', 'Schalte unter Einstellungen, Hintergrund „Ultron läuft“ ein. Dann reicht sein Name, auch in anderen Apps. Sag ihn, warte kurz und stell dann deine Frage.', 'Ultron'],
+  ['Schreiben lassen', 'In Samsung Notes oder in eine andere App: „Schreib hier: …“ nimmt das Feld, in dem du bist. Gesendet wird nie etwas. Klappt es nicht, kannst du den Text kopieren.', 'Schreib in Notes eine Einkaufsliste mit Milch, Eiern und Brot'],
+  ['Bildschirm lesen', 'Ultron liest die App, die gerade vorne ist, nur wenn du danach fragst. Der Text geht an die KI. Dafür muss Pilot erlaubt sein. Bank-Apps und Passwörter liest er nie.', 'Was siehst du auf meinem Bildschirm?'],
+  ['Stimme ändern', 'Leiser, lauter, tiefer, höher, langsamer oder schneller.', 'Sprich etwas tiefer'],
+  ['Aufhören', 'Danach wartet Ultron wieder auf seinen Namen. „Schalte dich aus“ beendet ihn ganz.', 'Ich brauche dich nicht mehr'],
   ['Etwas zeigen', 'Tippe auf die Kamera, halte sie auf eine Speisekarte, eine Pflanze oder eine Seite und frag.', 'Übersetze das'],
   ['Apps bedienen lassen', 'Tippe auf das Fadenkreuz und sag die Aufgabe. Pilot fragt vor dem Senden, Kaufen und Löschen. STOPP hält ihn an.', 'Öffne den Rechner und rechne 5 plus 4'],
   ['Merken', 'Ultron merkt sich, was du ihm sagst, auf dem Tablet.', 'Merk dir, dass ich auf Ebene 3 parke'],
@@ -70,6 +76,7 @@ type Props = {
   onPage: (p: SettingsPage | null) => void;
   settings: Settings;
   update: (patch: Partial<Settings>) => void;
+  onTry: () => void; // hear the voice
   onReset: () => void;
   onLook: (look: Settings['look'], orb: Settings['orb']) => void;
   accents: Record<Settings['accent'], { label: string; c: string }>;
@@ -206,6 +213,23 @@ export function PhoneSettings(p: Props) {
               <span>Sprechtempo <output>{s.rate.toFixed(2)}×</output></span>
               <input type="range" min="0.7" max="1.5" step="0.05" value={s.rate} onChange={(e) => update({ rate: Number(e.target.value) })} />
             </label>
+            {!web && !p.linked && (
+              <>
+                <label>
+                  <span>Tonhöhe <output>{s.pitch < 0.98 ? 'tiefer' : s.pitch > 1.02 ? 'höher' : 'normal'}</output></span>
+                  <input type="range" min="0.6" max="1.4" step="0.05" value={s.pitch} onChange={(e) => update({ pitch: Number(e.target.value) })} />
+                </label>
+                <label>
+                  <span>Lautstärke der Stimme <output>{Math.round(s.volume * 100)} %</output></span>
+                  <input type="range" min="0.1" max="1" step="0.05" value={s.volume} onChange={(e) => update({ volume: Number(e.target.value) })} />
+                </label>
+                <button className="jv-reset" onClick={p.onTry}>Probe hören</button>
+                <p className="jv-hint">Du kannst es auch sagen: „Sprich leiser“, „Sprich tiefer“ oder „Sprich normal“.</p>
+                <Card>
+                  <Switch name="Nur auf dem Tablet zuhören" now="Kein Ton geht an Google. Dafür versteht Ultron dich vielleicht etwas schlechter" on={s.earsOffline} onFlip={(on) => update({ earsOffline: on })} />
+                </Card>
+              </>
+            )}
             <Card>
               <Switch name="Erst auf „Ultron“ hören" now="Nach einer Antwort kannst du 30 Sekunden lang ohne das Wort weiterreden" on={s.wakeWord} onFlip={(on) => update({ wakeWord: on })} />
             </Card>
@@ -214,6 +238,8 @@ export function PhoneSettings(p: Props) {
 
         {page === 'talk' && (
           <>
+            {!web && <Pick name="Nachdenken" now={s.mind} from={[['auto', 'Automatisch'], ['fast', 'Schnell'], ['smart', 'Gründlich']]} onPick={(v) => update({ mind: v })} />}
+            {!web && <p className="jv-hint">{s.mind === 'auto' ? 'Kurze Fragen beantworte ich schnell. Bei schweren Fragen denke ich länger nach und nehme die klügsten KIs.' : s.mind === 'fast' ? 'Immer die schnellsten KIs, auch bei schweren Fragen.' : 'Immer die klügsten KIs. Das dauert länger, und ihr Gratis-Limit ist schneller erreicht.'}</p>}
             <Pick name="Antworten" now={s.replyStyle} from={[['short', 'Kurz'], ['detailed', 'Ausführlich']]} onPick={(v) => update({ replyStyle: v })} />
             <label>
               Ultron nennt dich
@@ -256,6 +282,7 @@ export function PhoneSettings(p: Props) {
           <>
             <Card>
               {!web && <Row name="Was ist neu" now="Was sich in jeder Version geändert hat" onClick={() => go('notes')} />}
+              {!web && <Row name="Tempo" now="Wie lange die letzten Antworten gedauert haben" onClick={() => go('pace')} />}
               <Row name="Was du sagen kannst" now="Beispiele für alles, was Ultron kann" onClick={() => go('help')} />
             </Card>
             <Links from={[['releases', 'Neue Version holen', `Du hast ${APP_VERSION}. Öffnet deine Download-Seite`], ['privacy', 'Datenschutz', 'Was das Tablet verlässt und wohin es geht'], ['star', 'Quellcode', 'Mein Ultron auf GitHub'], ['original', 'Originalprojekt', 'Open Ultron von Nitish und anderen']]} />
@@ -264,6 +291,7 @@ export function PhoneSettings(p: Props) {
             <Reset onReset={p.onReset} />
           </>
         )}
+        {page === 'pace' && <Paces />}
         {page === 'help' && (
           <Card>
             {HELP.filter(([name]) => !web || WEB_HELP.includes(name)).map(([name, text, say]) => (
@@ -346,6 +374,18 @@ function Links({ from }: { from: [page: Parameters<typeof openKeyPage>[0], name:
         {from.map(([page, name, now]) => <Row key={page} out name={name} now={now} onClick={() => (setNote(''), void openKeyPage(page).catch((e) => setNote(errorText(e))))} />)}
       </Card>
       {note && <p className="jv-hint" role="alert">{note}</p>}
+    </>
+  );
+}
+
+function Paces() {
+  const [list] = useState(() => paces().reverse());
+  return (
+    <>
+      <p className="jv-hint">Hier stehen nur Zeiten, keine Wörter. Hängt Ultron einmal, mach ein Bildschirmfoto von dieser Seite.</p>
+      <Card>
+        {list.length ? list.map((x) => <div key={x.at} className="ps-text"><b>{new Date(x.at).toLocaleTimeString('de-DE')}</b><p>{paceLine(x)}</p></div>) : <div className="ps-text"><p>Noch keine Antworten gemessen.</p></div>}
+      </Card>
     </>
   );
 }

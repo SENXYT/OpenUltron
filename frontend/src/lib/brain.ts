@@ -95,9 +95,9 @@ export const gemmaFirst = (link: PhoneLink): boolean => orderOf(link.order)[0] =
 
 /**
  * Everything that may answer, in your order. Your own key wins over the PC's. Never a paid AI you didn't switch on.
- * pilot: only those that steer apps reliably, and never Gemma.
+ * pilot: only those that steer apps reliably, and never Gemma. smart: the clever models first, with more thinking.
  */
-export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: string | null, gemma: boolean, extra: object = {}, pilot = false): Route[] {
+export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: string | null, gemma: boolean, extra: object = {}, pilot = false, smart = false): Route[] {
   const proven = pilot ? provenPilots() : [];
   const make = (name: string, o: Other, more: object = {}): CloudRoute => {
     const body: Record<string, unknown> = { ...extra, ...more, model: o.model, messages: withImage(messages, image) };
@@ -113,8 +113,8 @@ export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: stri
     const c = CLOUDS[p];
     const key = link[p] || pc[p];
     if (!key) return [];
-    const models = pilot ? [...new Set([...(c.drives ?? []), ...c.text.filter((m) => proven.includes(`${c.name} ${m}`))])] : image ? c.sees : c.text;
-    return models.map((model) => make(c.name, { base: c.base, key, model }, { ...c.more, ...c.tune?.[model] }));
+    const models = pilot ? [...new Set([...(c.drives ?? []), ...c.text.filter((m) => proven.includes(`${c.name} ${m}`))])] : image ? c.sees : (smart && c.smart) || c.text;
+    return models.map((model) => make(c.name, { base: c.base, key, model }, { ...c.more, ...(smart && c.smartMore), ...c.tune?.[model], ...(smart && c.smartTune?.[model]) }));
   };
   const other = link.cloudKey ? make('Deine KI', { base: link.cloudBase, key: link.cloudKey, model: link.cloudModel }) : pc.other && make('KI vom PC', pc.other);
   const paid = !link.paid ? [] : link.paid !== 'other' ? from(link.paid) : other && (!pilot || proven.includes(other.id)) ? [other] : [];
@@ -131,8 +131,14 @@ export function awake<R extends Route>(all: R[], now = Date.now()): R[] {
 }
 
 // --------------------------------------------------------------------- asking
+/** Something the AI wants done or looked up (lib/mind.ts). */
+export type Call = { name: string; args: Record<string, unknown> };
+type Delta = { content?: string; tool_calls?: { index?: number; function?: { name?: string; arguments?: string } }[] };
+
 /** One line of a streamed answer: its text, or null for anything else. Throws the service's error. */
-export function sseText(line: string): string | null {
+export const sseText = (line: string): string | null => sseDelta(line)?.content || null;
+
+function sseDelta(line: string): Delta | null {
   if (!line.startsWith('data:')) return null;
   let j;
   try {
@@ -142,7 +148,7 @@ export function sseText(line: string): string | null {
   }
   // A limit can also arrive inside a stream that began well.
   if (j.error) throw /^(?:429|402|5\d\d)$/.test(String(j.error.code)) ? new AiError(Number(j.error.code), '', line.slice(5, 4000)) : new Error(j.error.message || 'stream error');
-  return j.choices?.[0]?.delta?.content || null;
+  return j.choices?.[0]?.delta ?? null;
 }
 
 /** BrainPlugin.kt refuses with `429 {"retry":"37","body":"…"}`, or just a word. */
@@ -158,7 +164,9 @@ function toAiError(text: string): Error {
 }
 
 /** Text as the app's own code (BrainPlugin.kt) sends it. */
+let asked = 0;
 async function* native(command: string, args: object, signal: AbortSignal): AsyncGenerator<string> {
+  const id = ++asked; // two may run at once (race): stop only this one
   const got: string[] = [];
   let over = false;
   let failed: unknown = null;
@@ -170,11 +178,11 @@ async function* native(command: string, args: object, signal: AbortSignal): Asyn
     wake();
   };
   const stop = () => {
-    void invoke('plugin:ultronbrain|aistop').catch(() => undefined);
+    void invoke('plugin:ultronbrain|aistop', { id }).catch(() => undefined);
     wake();
   };
   signal.addEventListener('abort', stop);
-  invoke(`plugin:ultronbrain|${command}`, { ...args, onData }).catch((e) => {
+  invoke(`plugin:ultronbrain|${command}`, { ...args, id, onData }).catch((e) => {
     failed = e ?? 'failed';
     wake();
   });
@@ -221,7 +229,10 @@ export function gemmaArgs(messages: Msg[], image: string | null) {
 
 const PATIENCE = 20_000; // a cloud that says nothing for this long hands over to the next
 
-export async function* answer(route: Route, messages: Msg[], image: string | null, signal: AbortSignal): AsyncGenerator<string> {
+const handless = new Set<string>(); // models that refused a request with tools
+
+/** Its words as they come. With *hands* it may ask for tools: then *hands.calls* is filled at the end, and '' comes when the first one begins. */
+export async function* answer(route: Route, messages: Msg[], image: string | null, signal: AbortSignal, hands?: { tools: object[]; calls: Call[] }): AsyncGenerator<string> {
   counted(route.name);
   if (!('url' in route)) return yield* native('gemma', gemmaArgs(messages, image), signal);
   const quiet = new AbortController();
@@ -229,19 +240,45 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
   const watch = () => setTimeout(() => quiet.abort(new Error('slow')), PATIENCE);
   let timer = watch();
   const both = AbortSignal.any([signal, quiet.signal]);
-  const body = JSON.stringify({ ...route.body, stream: true });
+  const armed = hands && hands.tools.length && !handless.has(route.id) ? hands : null;
+  const wanted: { name: string; args: string }[] = [];
+  const body = JSON.stringify({ ...route.body, messages: withImage(messages, image), ...(armed && { tools: armed.tools }), stream: true });
+  let spoke = false;
   try {
     for await (const line of NO_CORS.test(route.url)
       ? native('cloud', { url: route.url, key: route.key, body }, both)
       : web(route.url, route.key, body, both)) {
-      const text = sseText(line);
-      if (!text) continue;
+      const delta = sseDelta(line);
+      const parts = armed ? delta?.tool_calls : undefined;
+      if (!delta?.content && !parts?.length) continue;
       clearTimeout(timer);
       timer = watch();
-      worked(route.id);
-      yield text;
+      if (!spoke) worked(route.id);
+      spoke = true;
+      parts?.forEach((p, i) => {
+        const w = (wanted[p.index ?? i] ??= { name: '', args: '' });
+        if (p.function?.name) w.name = p.function.name;
+        w.args += p.function?.arguments ?? '';
+      });
+      yield delta?.content ?? '';
+    }
+    for (const w of wanted) {
+      if (!w?.name) continue;
+      try {
+        const args: unknown = JSON.parse(w.args || '{}');
+        if (args && typeof args === 'object') armed?.calls.push({ name: w.name, args: args as Record<string, unknown> });
+      } catch {
+        /* cut off in the middle: not done rather than guessed */
+      }
     }
   } catch (e) {
+    // Some models take no tools: then without, and from now on at once.
+    if (armed && !spoke && !signal.aborted && e instanceof AiError && (e.status === 400 || e.status === 404 || e.status === 422)) {
+      clearTimeout(timer);
+      yield* answer(route, messages, image, signal);
+      handless.add(route.id);
+      return;
+    }
     // Its limit is used up, or it is overloaded: the next questions go straight to someone else for a while.
     if (!signal.aborted && e instanceof AiError && (e.status === 429 || e.status === 402 || e.status >= 500)) pause(route.id, e.status >= 500 ? 'slow' : e);
     else if (!signal.aborted && quiet.signal.aborted) pause(route.id, 'slow');
@@ -249,6 +286,77 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
   } finally {
     clearTimeout(timer);
   }
+}
+
+export type Said = { route: Route; text: string; calls: Call[] };
+type Race = {
+  ask: (r: Route) => Msg[];
+  image: string | null;
+  signal: AbortSignal;
+  hedge: number; // ms until the next one is asked too
+  tools?: object[];
+  failed: (r: Route, e: unknown) => void; // null: it said nothing
+};
+/**
+ * The first one that answers. An AI that says nothing for *hedge* ms gets company from the next one, of another provider
+ * if there is one, and whoever speaks first goes on alone. Gemma never runs beside another: it needs the whole tablet.
+ */
+export async function* race(all: Route[], o: Race): AsyncGenerator<Said> {
+  type Runner = { route: Route; stop: AbortController; calls: Call[]; it: AsyncGenerator<string>; first: Promise<{ r: Runner; got?: IteratorResult<string>; e?: unknown }> };
+  const left = [...all];
+  const running = new Set<Runner>();
+  const start = (i: number) => {
+    const [route] = left.splice(i, 1);
+    const stop = new AbortController();
+    const calls: Call[] = [];
+    const it = answer(route, o.ask(route), o.image, AbortSignal.any([o.signal, stop.signal]), o.tools?.length ? { tools: o.tools, calls } : undefined);
+    const r = { route, stop, calls, it } as Runner;
+    r.first = it.next().then((got) => ({ r, got }), (e: unknown) => ({ r, e }));
+    running.add(r);
+  };
+  const beside = () => {
+    const i = left.findIndex((x) => 'url' in x && ![...running].some((r) => r.route.name === x.name || !('url' in r.route)));
+    return running.size < 3 ? i : -1;
+  };
+  try {
+    while (left.length || running.size) {
+      o.signal.throwIfAborted();
+      if (!running.size) start(0);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = beside() < 0 ? [] : [new Promise<null>((r) => (timer = setTimeout(() => r(null), o.hedge)))];
+      const now = await Promise.race([...[...running].map((r) => r.first), ...late]).finally(() => clearTimeout(timer));
+      if (!now) {
+        start(beside());
+        continue;
+      }
+      const { r, got, e } = now;
+      running.delete(r);
+      if (!got || got.done) {
+        o.signal.throwIfAborted();
+        o.failed(r.route, e ?? null);
+        continue;
+      }
+      // It was too slow: the next questions go straight to the quicker one for a minute.
+      for (const slow of running) {
+        slow.stop.abort();
+        if ('id' in slow.route && all.indexOf(slow.route) < all.indexOf(r.route)) pause(slow.route.id, 'slow');
+      }
+      running.clear();
+      yield { route: r.route, text: got.value, calls: r.calls };
+      for await (const text of r.it) yield { route: r.route, text, calls: r.calls };
+      return;
+    }
+  } finally {
+    running.forEach((r) => r.stop.abort());
+  }
+}
+
+/** Opens the line to the first AI while you still speak: saves a moment of the answer. */
+export function preconnect(route: Route | undefined): void {
+  if (!route || !('url' in route) || NO_CORS.test(route.url)) return;
+  const l = Object.assign(document.createElement('link'), { rel: 'preconnect', href: new URL(route.url).origin, crossOrigin: 'anonymous' });
+  document.head.append(l);
+  setTimeout(() => l.remove(), 10_000);
 }
 
 /** An error's own words. Android's plugins reject with an object that isn't an Error: String() of it says nothing. */
