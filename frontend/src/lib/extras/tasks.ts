@@ -63,7 +63,7 @@ const split = (what: string): string[] => {
   const parts = what.split(/\s*,\s*/).filter(Boolean);
   const last = parts[parts.length - 1] ?? '';
   const and = last.match(/^(\S+(?: \S+)?) und (\S+(?: \S+)?)$/u);
-  return and && (parts.length > 1 || !/(?:en|ern|eln)$/.test(and[2]) || /^\p{Lu}/u.test(and[2])) && [and[1], and[2]].every((w) => /^(?:\d+ )?\p{Lu}/u.test(w)) ? [...parts.slice(0, -1), and[1], and[2]] : parts;
+  return and && (parts.length > 1 || /(?:^| )\p{Lu}\S*$/u.test(and[2])) && [and[1], and[2]].every((w) => /^(?:\d+ )?\p{Lu}/u.test(w)) ? [...parts.slice(0, -1), and[1], and[2]] : parts;
 };
 const words = (s: string) => new Set(s.toLocaleLowerCase('de').match(/[\p{L}\p{N}]{3,}/gu) ?? []);
 /** The open tasks that sentence is about. */
